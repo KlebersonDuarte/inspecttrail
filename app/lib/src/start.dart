@@ -14,6 +14,8 @@ Future<void> start(AppKind kind) async {
   LicenseRegistry.addLicense(_fontLicense);
   Environment.check();
 
+  // Without this, a page reload sends the local session to the real service.
+  FirebaseAuth.persistWebEmulatorOrigin = Environment.authEmulator.isNotEmpty;
   await Firebase.initializeApp(
     options: const FirebaseOptions(
       apiKey: Environment.firebaseApiKey,
