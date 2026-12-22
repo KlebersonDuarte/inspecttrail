@@ -83,4 +83,6 @@ adb install app-debug.apk
 | `docker build --target app-check .` | root | The same app checks, without installing Flutter |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 
+The smoke test leaves records named "Smoke" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+
 If Smart App Control blocks Flutter's shader compiler on Windows, use `flutter test --no-test-assets` or the Docker command.
