@@ -1,0 +1,16 @@
+*
+!api/global.json
+!api/Directory.Build.props
+!api/src
+!app/pubspec.*
+!app/analysis_options.yaml
+!app/lib
+!app/test
+!app/web
+!app/assets
+!app/config
+!sign-in-emulator
+**/bin
+**/obj
+**/node_modules
+app/web/firebase

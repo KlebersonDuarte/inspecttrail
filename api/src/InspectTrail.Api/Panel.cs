@@ -4,6 +4,12 @@ namespace InspectTrail.Api;
 
 public static class Panel
 {
+    private static readonly StaticFileOptions Files = new()
+    {
+        ServeUnknownFileTypes = true,
+        OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache"
+    };
+
     public static void UsePanel(this WebApplication app, FirebaseSettings firebase)
     {
         var signIn = firebase.UsesEmulator
@@ -31,12 +37,12 @@ public static class Panel
             return next();
         });
         app.UseDefaultFiles();
-        app.UseStaticFiles();
+        app.UseStaticFiles(Files);
     }
 
     public static void MapPanel(this WebApplication app)
     {
         app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
-        app.MapFallbackToFile("index.html").AllowAnonymous();
+        app.MapFallbackToFile("index.html", Files).AllowAnonymous();
     }
 }
