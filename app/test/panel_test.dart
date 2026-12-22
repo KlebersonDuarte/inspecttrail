@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/design/tag.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -83,6 +85,38 @@ void main() {
         'dueOn': '2026-12-22',
       });
     }, variant: _mouse);
+
+    testWidgets('the keyboard shows which tag it opens', (tester) async {
+      await openPanel(tester);
+      final tag = find.ancestor(
+        of: find.text('EQ-000001'),
+        matching: find.byType(TagCard),
+      );
+      BorderSide? outline() =>
+          (tester
+                      .widget<Material>(
+                        find
+                            .descendant(
+                              of: tag,
+                              matching: find.byType(Material),
+                            )
+                            .first,
+                      )
+                      .shape!
+                  as TagBorder)
+              .side;
+      expect(outline(), isNull);
+
+      for (var i = 0; i < 12 && outline() == null; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+      expect(outline(), isNotNull);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('Inspection of EQ-000001'), findsOneWidget);
+    });
 
     testWidgets('an overdue tag changes technician without a new date', (
       tester,

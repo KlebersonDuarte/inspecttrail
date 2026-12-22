@@ -46,13 +46,20 @@ ThemeData inspectTrailTheme(Brightness brightness) {
         borderSide: BorderSide(color: color, width: width),
       );
 
+  WidgetStateBorderSide focusRing(Color color, {BorderSide? idle}) =>
+      WidgetStateBorderSide.resolveWith(
+        (states) => states.contains(WidgetState.focused)
+            ? BorderSide(color: color, width: 3)
+            : idle,
+      );
+
   return ThemeData(
     brightness: brightness,
     fontFamily: 'Archivo',
     splashFactory: InkRipple.splashFactory,
     extensions: [palette],
     scaffoldBackgroundColor: palette.wall,
-    focusColor: Palette.tag.withValues(alpha: 0.35),
+    focusColor: palette.ink.withValues(alpha: 0.22),
     dividerTheme: DividerThemeData(color: palette.line, space: 1, thickness: 1),
     colorScheme:
         ColorScheme.fromSeed(
@@ -90,20 +97,30 @@ ThemeData inspectTrailTheme(Brightness brightness) {
       labelLarge: button,
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        shape: cutCorners,
-        padding: buttonPadding,
-        textStyle: button,
-      ),
+      style:
+          FilledButton.styleFrom(
+            shape: cutCorners,
+            padding: buttonPadding,
+            textStyle: button,
+          ).copyWith(
+            side: focusRing(
+              brightness == Brightness.light ? Palette.tag : Palette.tagInk,
+            ),
+          ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(
-        shape: cutCorners,
-        padding: buttonPadding,
-        textStyle: button,
-        foregroundColor: palette.ink,
-        side: BorderSide(color: palette.ink, width: 1.4),
-      ),
+      style:
+          OutlinedButton.styleFrom(
+            shape: cutCorners,
+            padding: buttonPadding,
+            textStyle: button,
+            foregroundColor: palette.ink,
+          ).copyWith(
+            side: focusRing(
+              palette.ink,
+              idle: BorderSide(color: palette.ink, width: 1.4),
+            ),
+          ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -111,7 +128,10 @@ ThemeData inspectTrailTheme(Brightness brightness) {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         textStyle: button,
         foregroundColor: palette.ink,
-      ),
+      ).copyWith(side: focusRing(palette.ink)),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(side: focusRing(palette.ink)),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -171,6 +191,11 @@ ThemeData _onTag(ThemeData base) {
           (states) => states.contains(WidgetState.disabled)
               ? disabledInk
               : Colors.white,
+        ),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.focused)
+              ? const BorderSide(color: Colors.white, width: 3)
+              : null,
         ),
       ),
     ),

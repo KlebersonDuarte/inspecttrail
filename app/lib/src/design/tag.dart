@@ -78,7 +78,7 @@ class TagBorder extends ShapeBorder {
       TagBorder(cut: cut * t, holeRadius: holeRadius * t, side: side?.scale(t));
 }
 
-class TagCard extends StatelessWidget {
+class TagCard extends StatefulWidget {
   const TagCard({
     required this.child,
     this.color = yellow,
@@ -105,12 +105,32 @@ class TagCard extends StatelessWidget {
   final bool selected;
 
   @override
+  State<TagCard> createState() => _TagCardState();
+}
+
+class _TagCardState extends State<TagCard> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
+    final TagCard(
+      :child,
+      :color,
+      :tape,
+      :cut,
+      :holeRadius,
+      :padding,
+      :onTap,
+      :lifted,
+      :selected,
+    ) = widget;
     final palette = Palette.of(context);
     final border = TagBorder(
       cut: cut,
       holeRadius: holeRadius,
-      side: selected ? BorderSide(color: palette.ink, width: 3) : null,
+      side: selected || _focused
+          ? BorderSide(color: palette.ink, width: 3)
+          : null,
     );
     return CustomPaint(
       painter: _TagShadow(border, palette.shadow, lifted ? 9 : 3),
@@ -120,6 +140,8 @@ class TagCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          onFocusChange: (focused) => setState(() => _focused = focused),
+          focusColor: Colors.transparent,
           customBorder: border,
           child: DefaultTextStyle.merge(
             style: const TextStyle(color: Palette.tagInk),

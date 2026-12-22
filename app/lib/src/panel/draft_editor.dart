@@ -303,9 +303,11 @@ class _ItemEditor extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Checkbox(
-          value: value,
-          onChanged: (checked) => onChanged(() => change(checked!)),
+        ExcludeFocus(
+          child: Checkbox(
+            value: value,
+            onChanged: (checked) => onChanged(() => change(checked!)),
+          ),
         ),
         Flexible(child: Text(label)),
         const SizedBox(width: 10),
