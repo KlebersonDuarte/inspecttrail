@@ -1,0 +1,234 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../dates.dart';
+import '../today.dart';
+import 'attempt.dart';
+import 'catalog.dart';
+import 'models.dart';
+
+Future<DateTime?> pickDueDate(
+  BuildContext context,
+  DateTime today, {
+  DateTime? initial,
+}) => showDatePicker(
+  context: context,
+  firstDate: today,
+  lastDate: addDays(today, 730),
+  initialDate: initial == null || initial.isBefore(today) ? today : initial,
+  helpText: 'Inspection due on',
+);
+
+Future<bool> assignEquipment(
+  BuildContext context,
+  WidgetRef ref,
+  Equipment equipment,
+  Technician technician,
+  DateTime dueOn,
+) => attempt(
+  context,
+  () => ref
+      .read(catalogProvider.notifier)
+      .assign(equipment, technician.id, dueOn),
+  done: '${equipment.code} assigned to ${technician.name}.',
+);
+
+Future<bool> moveAssignment(
+  BuildContext context,
+  WidgetRef ref,
+  Assignment assignment,
+  Technician technician,
+  DateTime dueOn,
+) async {
+  if (technician.id == assignment.technicianId && dueOn == assignment.dueOn) {
+    return true;
+  }
+  final controller = ref.read(catalogProvider.notifier);
+  final equipment = ref
+      .read(catalogProvider)
+      .requireValue
+      .equipmentOf(assignment);
+  final today = ref.read(todayProvider);
+  final canGoBack =
+      dueOn == assignment.dueOn || !assignment.dueOn.isBefore(today);
+  return attempt(
+    context,
+    () => controller.move(assignment, technician.id, dueOn),
+    done:
+        '${equipment.code} is with ${technician.name}. '
+        '${dueText(today, dueOn)}.',
+    undo: canGoBack
+        ? () => controller.move(
+            assignment.moveTo(technician.id, dueOn),
+            assignment.technicianId,
+            assignment.dueOn,
+          )
+        : null,
+  );
+}
+
+Future<bool> cancelAssignment(
+  BuildContext context,
+  WidgetRef ref,
+  Assignment assignment,
+) {
+  final controller = ref.read(catalogProvider.notifier);
+  final equipment = ref
+      .read(catalogProvider)
+      .requireValue
+      .equipmentOf(assignment);
+  return attempt(
+    context,
+    () => controller.cancel(assignment),
+    done: 'Inspection of ${equipment.code} cancelled.',
+    undo: assignment.dueOn.isBefore(ref.read(todayProvider))
+        ? null
+        : () => controller.assign(
+            equipment,
+            assignment.technicianId,
+            assignment.dueOn,
+          ),
+  );
+}
+
+Future<void> showAssignmentDialog(
+  BuildContext context,
+  Equipment equipment, {
+  Assignment? assignment,
+}) => showDialog(
+  context: context,
+  builder: (_) => _AssignmentDialog(equipment, assignment),
+);
+
+class _AssignmentDialog extends ConsumerStatefulWidget {
+  const _AssignmentDialog(this.equipment, this.assignment);
+
+  final Equipment equipment;
+  final Assignment? assignment;
+
+  @override
+  ConsumerState<_AssignmentDialog> createState() => _AssignmentDialogState();
+}
+
+class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
+  late DateTime _dueOn = widget.assignment?.dueOn ?? ref.read(todayProvider);
+  late String? _technicianId = _technicians
+      .where((item) => item.id == widget.assignment?.technicianId)
+      .firstOrNull
+      ?.id;
+  bool _busy = false;
+
+  List<Technician> get _technicians => [
+    for (final item in ref.read(catalogProvider).requireValue.technicians)
+      if (item.active) item,
+  ];
+
+  Future<void> _run(Future<bool> Function() change) async {
+    setState(() => _busy = true);
+    final done = await change();
+    if (!mounted) return;
+    if (done) {
+      Navigator.pop(context);
+    } else {
+      setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final equipment = widget.equipment;
+    final assignment = widget.assignment;
+    final catalog = ref.watch(catalogProvider).requireValue;
+    final site = catalog.siteOf(equipment);
+    final technicians = _technicians;
+    final technician = technicians
+        .where((item) => item.id == _technicianId)
+        .firstOrNull;
+
+    return AlertDialog(
+      scrollable: true,
+      title: Text(
+        assignment == null
+            ? 'Assign ${equipment.code}'
+            : 'Inspection of ${equipment.code}',
+      ),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(equipment.name),
+            Text(
+              '${site.name}, ${site.address}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 20),
+            DropdownButtonFormField<String>(
+              initialValue: technician?.id,
+              isExpanded: true,
+              style: Theme.of(context).textTheme.bodyLarge,
+              decoration: const InputDecoration(labelText: 'Technician'),
+              items: [
+                for (final item in technicians)
+                  DropdownMenuItem(value: item.id, child: Text(item.name)),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() => _technicianId = value),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.event_sharp),
+              label: Text(dueText(ref.watch(todayProvider), _dueOn)),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final date = await pickDueDate(
+                        context,
+                        ref.read(todayProvider),
+                        initial: _dueOn,
+                      );
+                      if (date != null) setState(() => _dueOn = date);
+                    },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (assignment != null)
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _run(() => cancelAssignment(context, ref, assignment)),
+            child: const Text('Cancel inspection'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+        FilledButton(
+          onPressed: _busy || technician == null
+              ? null
+              : () => _run(
+                  () => assignment == null
+                      ? assignEquipment(
+                          context,
+                          ref,
+                          equipment,
+                          technician,
+                          _dueOn,
+                        )
+                      : moveAssignment(
+                          context,
+                          ref,
+                          assignment,
+                          technician,
+                          _dueOn,
+                        ),
+                ),
+          child: Text(assignment == null ? 'Assign' : 'Save changes'),
+        ),
+      ],
+    );
+  }
+}

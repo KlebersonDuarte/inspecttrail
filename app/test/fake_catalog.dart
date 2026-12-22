@@ -1,0 +1,307 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/dates.dart';
+
+final today = DateTime(2026, 12, 22);
+
+typedef Json = Map<String, Object?>;
+
+/// Keeps the records a supervisor works with, like the real service does.
+class FakeCatalog {
+  FakeCatalog({this.role = 'supervisor', this.name = 'Carla Demo'}) {
+    _assign('e1', 't1', -2);
+    _assign('e2', 't1', 0);
+    _assign('e3', 't2', 1);
+    _assign('e4', 't3', 3);
+    _assign('e6', 't1', 2);
+    _assign('e7', 't2', 0);
+    _assign('e8', 't3', 1);
+    _assign('e10', 't3', 9);
+    _assign('e11', 't2', 4);
+  }
+
+  FakeCatalog.empty({this.role = 'supervisor', this.name = 'Carla Demo'}) {
+    sites.clear();
+    equipment.clear();
+    checklists.clear();
+  }
+
+  final String role;
+  final String name;
+  final requests = <http.Request>[];
+  http.Response? nextChange;
+
+  final sites = <Json>[
+    _site('s1', 'Harbor Warehouse', '12 Quay Street, dock B'),
+    _site('s2', 'Northside Clinic', '480 Alder Avenue'),
+    _site('s3', 'Mill Road Workshop', '7 Mill Road, rear entrance'),
+  ];
+
+  final equipment = <Json>[
+    _equipment(1, 'Fire extinguisher, loading dock', 's1', 'c1'),
+    _equipment(2, 'Fire extinguisher, cold room', 's1', 'c1'),
+    _equipment(3, 'Chain hoist 2 t, bay 3', 's1', 'c3'),
+    _equipment(4, 'Main electrical panel', 's1', 'c2'),
+    _equipment(5, 'Fire extinguisher, office stairs', 's1', 'c1'),
+    _equipment(6, 'Fire extinguisher, reception', 's2', 'c1'),
+    _equipment(7, 'Generator panel, basement', 's2', 'c2'),
+    _equipment(8, 'Fire extinguisher, X-ray room', 's2', 'c1'),
+    _equipment(9, 'Patient hoist, room 12', 's2', 'c3'),
+    _equipment(10, 'Welding area panel', 's3', 'c2'),
+    _equipment(11, 'Engine hoist 1 t', 's3', 'c3'),
+    _equipment(12, 'Fire extinguisher, paint booth', 's3', 'c1'),
+    _equipment(13, 'Compressor panel', 's3', 'c2', active: false),
+  ];
+
+  final assignments = <Json>[];
+
+  final checklists = <Json>[
+    _checklist('c1', 'Fire extinguisher', [
+      _item('Nothing blocks access to the extinguisher', photo: true),
+      _item(
+        'Pressure',
+        kind: 'number',
+        minimum: 10,
+        maximum: 14.5,
+        unit: 'bar',
+        photo: true,
+        critical: true,
+      ),
+      _item('Pin and tamper seal are in place', critical: true),
+      _item('Serial number on the cylinder', kind: 'text'),
+    ]),
+    _checklist('c2', 'Electrical panel', [_item('Door closes and locks')]),
+    _checklist('c3', 'Lifting hoist', [_item('Emergency stop works')]),
+  ];
+
+  static Json _site(String id, String name, String address) => {
+    'id': id,
+    'name': name,
+    'address': address,
+  };
+
+  static Json _equipment(
+    int number,
+    String name,
+    String siteId,
+    String checklistId, {
+    bool active = true,
+  }) => {
+    'id': 'e$number',
+    'code': 'EQ-${'$number'.padLeft(6, '0')}',
+    'name': name,
+    'siteId': siteId,
+    'checklistId': checklistId,
+    'active': active,
+  };
+
+  static Json _item(
+    String prompt, {
+    String kind = 'pass_fail',
+    num? minimum,
+    num? maximum,
+    String? unit,
+    bool photo = false,
+    bool critical = false,
+  }) => {
+    'itemKey': prompt,
+    'prompt': prompt,
+    'kind': kind,
+    'required': true,
+    'minimum': minimum,
+    'maximum': maximum,
+    'unit': unit,
+    'photoOnFailure': photo,
+    'critical': critical,
+  };
+
+  static Json _checklist(String id, String name, List<Json> items) => {
+    'id': id,
+    'name': name,
+    'nextVersion': 2,
+    'versions': <Json>[
+      {'number': 1, 'publishedAt': '2026-12-01T12:00:00+00:00', 'items': items},
+    ],
+  };
+
+  Json _assign(String equipmentId, String technicianId, int days) {
+    final assignment = <String, Object?>{
+      'id': 'a${assignments.length + 1}-$equipmentId',
+      'equipmentId': equipmentId,
+      'technicianId': technicianId,
+      'dueOn': isoDate(addDays(today, days)),
+      'status': 'open',
+    };
+    assignments.add(assignment);
+    return assignment;
+  }
+
+  static List<Json> _versions(Json checklist) =>
+      checklist['versions']! as List<Json>;
+
+  static Json _summary(Json checklist, List<Json> equipment) {
+    final versions = _versions(checklist);
+    return {
+      'id': checklist['id'],
+      'name': checklist['name'],
+      'publishedVersion': versions
+          .where((version) => version['publishedAt'] != null)
+          .firstOrNull?['number'],
+      'hasDraft': versions.any((version) => version['publishedAt'] == null),
+      'equipmentCount': equipment
+          .where((item) => item['checklistId'] == checklist['id'])
+          .length,
+    };
+  }
+
+  List<Json> _own() => [
+    for (final assignment in assignments)
+      if (assignment['technicianId'] == 't1')
+        () {
+          final item = _find(equipment, assignment['equipmentId']);
+          final site = _find(sites, item['siteId']);
+          final checklist = _find(checklists, item['checklistId']);
+          return {
+            'id': assignment['id'],
+            'dueOn': assignment['dueOn'],
+            'equipmentCode': item['code'],
+            'equipmentName': item['name'],
+            'siteName': site['name'],
+            'siteAddress': site['address'],
+            'checklistName': checklist['name'],
+            'itemCount': (_versions(checklist).first['items']! as List).length,
+          };
+        }(),
+  ];
+
+  static Json _find(List<Json> records, Object? id) =>
+      records.singleWhere((record) => record['id'] == id);
+
+  static http.Response _json(Object? body, [int status = 200]) =>
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
+
+  Json lastBody() => jsonDecode(requests.last.body) as Json;
+
+  Iterable<http.Request> get changes =>
+      requests.where((request) => request.method != 'GET');
+
+  http.Response answer(http.Request request) {
+    requests.add(request);
+    final path = request.url.pathSegments.skip(2).toList();
+    if (request.method != 'GET') {
+      if (nextChange case final refused?) {
+        nextChange = null;
+        return refused;
+      }
+    }
+    final body = request.body.isEmpty
+        ? const <String, Object?>{}
+        : jsonDecode(request.body) as Json;
+
+    switch ((request.method, path)) {
+      case ('GET', ['me']):
+        return _json({'id': 't1', 'displayName': name, 'role': role});
+      case ('GET', ['users']):
+        return _json([
+          for (final (id, name) in const [
+            ('t1', 'Ana Demo'),
+            ('t2', 'Bruno Demo'),
+            ('t3', 'Davi Demo'),
+          ])
+            {
+              'id': id,
+              'displayName': name,
+              'role': 'technician',
+              'active': true,
+            },
+          {
+            'id': 'u1',
+            'displayName': 'Carla Demo',
+            'role': 'supervisor',
+            'active': true,
+          },
+        ]);
+      case ('GET', ['sites']):
+        return _json(sites);
+      case ('GET', ['equipment']):
+        return _json(equipment);
+      case ('GET', ['equipment', final id, 'label']):
+        final code = _find(equipment, id)['code'];
+        return http.Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 100">'
+          '<rect width="60" height="100" fill="#fff"/>'
+          '<text x="30" y="75" text-anchor="middle">$code</text></svg>',
+          200,
+        );
+      case ('GET', ['checklists']):
+        return _json([
+          for (final checklist in checklists) _summary(checklist, equipment),
+        ]);
+      case ('GET', ['checklists', final id]):
+        return _json(_find(checklists, id));
+      case ('GET', ['assignments']):
+        return _json(assignments);
+      case ('GET', ['assignments', 'mine']):
+        return _json(_own());
+      case ('POST', ['sites']):
+        sites.add({'id': 's${sites.length + 1}', ...body});
+        return _json(sites.last, 201);
+      case ('POST', ['equipment']):
+        final number = equipment.length + 1;
+        equipment.add({
+          'id': 'e$number',
+          'code': 'EQ-${'$number'.padLeft(6, '0')}',
+          'active': true,
+          ...body,
+        });
+        return _json(equipment.last, 201);
+      case ('PATCH', [final kind, final id]):
+        final record = _find(switch (kind) {
+          'sites' => sites,
+          'equipment' => equipment,
+          _ => assignments,
+        }, id)..addAll(body);
+        return _json(record);
+      case ('POST', ['assignments']):
+        final created = _assign(
+          body['equipmentId']! as String,
+          body['technicianId']! as String,
+          daysBetween(today, DateTime.parse(body['dueOn']! as String)),
+        );
+        return _json(created, 201);
+      case ('POST', ['assignments', final id, 'cancel']):
+        final cancelled = _find(assignments, id);
+        assignments.remove(cancelled);
+        return _json(cancelled);
+      case ('POST', ['checklists']):
+        checklists.add({
+          'id': 'c${checklists.length + 1}',
+          'nextVersion': 1,
+          'versions': <Json>[],
+          ...body,
+        });
+        return _json(checklists.last, 201);
+      case ('PUT', ['checklists', final id, 'draft']):
+        final checklist = _find(checklists, id);
+        _versions(checklist)
+          ..removeWhere((version) => version['publishedAt'] == null)
+          ..insert(0, {
+            'number': body['version'],
+            'publishedAt': null,
+            'items': [
+              for (final item in body['items']! as List<Object?>)
+                {...item! as Json, 'itemKey': (item as Json)['prompt']},
+            ],
+          });
+        return _json(checklist);
+      case ('POST', ['checklists', final id, 'publish']):
+        final checklist = _find(checklists, id);
+        _versions(checklist).first['publishedAt'] = '2026-12-22T12:00:00+00:00';
+        checklist['nextVersion'] = (checklist['nextVersion']! as int) + 1;
+        return _json(checklist);
+      default:
+        return http.Response('', 404);
+    }
+  }
+}

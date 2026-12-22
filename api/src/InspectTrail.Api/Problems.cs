@@ -9,6 +9,9 @@ public static class Problems
     public static Task WriteAsync(HttpContext context, int status, string code, string detail) =>
         Create(status, code, detail).ExecuteAsync(context);
 
+    public static IResult NotFound() =>
+        Create(StatusCodes.Status404NotFound, "not_found", "This record does not exist.");
+
     public static IResult Create(int status, string code, string detail) =>
         Results.Problem(detail, statusCode: status, extensions: new Dictionary<string, object?> { ["code"] = code });
 }

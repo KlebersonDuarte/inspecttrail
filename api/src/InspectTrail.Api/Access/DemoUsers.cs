@@ -16,6 +16,7 @@ public static class DemoUsers
     [
         new("Ana", UserRole.Technician),
         new("Bruno", UserRole.Technician),
+        new("Davi", UserRole.Technician),
         new("Carla", UserRole.Supervisor),
         new("Guest", null)
     ];

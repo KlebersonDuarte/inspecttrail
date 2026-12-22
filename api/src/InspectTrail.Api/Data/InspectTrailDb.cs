@@ -1,23 +1,109 @@
+using System.Text.Json;
 using InspectTrail.Api.Access;
+using InspectTrail.Api.Assignments;
+using InspectTrail.Api.Catalog;
+using InspectTrail.Api.Checklists;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace InspectTrail.Api.Data;
 
 public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<Site> Sites => Set<Site>();
+    public DbSet<Equipment> Equipment => Set<Equipment>();
+    public DbSet<Checklist> Checklists => Set<Checklist>();
+    public DbSet<Assignment> Assignments => Set<Assignment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasSequence<int>("equipment_code");
+
         modelBuilder.Entity<User>(user =>
         {
             user.HasIndex(u => u.FirebaseUid).IsUnique();
             user.Property(u => u.FirebaseUid).HasMaxLength(128);
             user.Property(u => u.DisplayName).HasMaxLength(100);
-            user.Property(u => u.Role).HasMaxLength(20).HasConversion(
-                role => role.ToString().ToLowerInvariant(),
-                text => Enum.Parse<UserRole>(text, ignoreCase: true));
-            user.ToTable(table => table.HasCheckConstraint("ck_users_role", "role IN ('technician', 'supervisor')"));
+            HasNames(user, u => u.Role, "users", "role");
+        });
+
+        modelBuilder.Entity<Site>(site =>
+        {
+            site.Property(s => s.Id).ValueGeneratedNever();
+            site.Property(s => s.Name).HasMaxLength(100);
+            site.Property(s => s.Address).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<Equipment>(equipment =>
+        {
+            equipment.Property(e => e.Id).ValueGeneratedNever();
+            equipment.Property(e => e.Code).HasMaxLength(20).ValueGeneratedOnAdd()
+                .HasDefaultValueSql("'EQ-' || lpad(nextval('equipment_code')::text, 6, '0')");
+            equipment.Property(e => e.Name).HasMaxLength(100);
+            equipment.HasIndex(e => e.Code).IsUnique();
+            equipment.HasOne<Site>().WithMany().HasForeignKey(e => e.SiteId).OnDelete(DeleteBehavior.Restrict);
+            equipment.HasOne<Checklist>().WithMany().HasForeignKey(e => e.ChecklistId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<Checklist>(checklist =>
+        {
+            checklist.Property(c => c.Id).ValueGeneratedNever();
+            checklist.Property(c => c.Name).HasMaxLength(100);
+            checklist.Ignore(c => c.Draft).Ignore(c => c.NextNumber);
+        });
+
+        modelBuilder.Entity<ChecklistVersion>(version =>
+        {
+            version.ToTable("checklist_versions");
+            version.Property(v => v.Id).ValueGeneratedNever();
+            version.HasOne<Checklist>().WithMany(c => c.Versions).HasForeignKey(v => v.ChecklistId)
+                .OnDelete(DeleteBehavior.Restrict);
+            version.HasIndex(v => new { v.ChecklistId, v.Number }).IsUnique();
+            version.HasIndex(v => v.ChecklistId, "ix_checklist_versions_one_draft").IsUnique()
+                .HasFilter("published_at IS NULL");
+        });
+
+        modelBuilder.Entity<ChecklistItem>(item =>
+        {
+            item.ToTable("checklist_items");
+            item.Property(i => i.Id).ValueGeneratedNever();
+            item.Property(i => i.Prompt).HasMaxLength(200);
+            item.Property(i => i.Unit).HasMaxLength(20);
+            item.Property(i => i.Minimum).HasPrecision(12, 3);
+            item.Property(i => i.Maximum).HasPrecision(12, 3);
+            item.HasOne<ChecklistVersion>().WithMany(v => v.Items).HasForeignKey(i => i.VersionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            item.HasIndex(i => new { i.VersionId, i.Position }).IsUnique();
+            item.HasIndex(i => new { i.VersionId, i.ItemKey }).IsUnique();
+            HasNames(item, i => i.Kind, "checklist_items", "kind");
+        });
+
+        modelBuilder.Entity<Assignment>(assignment =>
+        {
+            assignment.Property(a => a.Id).ValueGeneratedNever();
+            assignment.HasOne<Equipment>().WithMany().HasForeignKey(a => a.EquipmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            assignment.HasOne<User>().WithMany().HasForeignKey(a => a.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+            assignment.HasIndex(a => a.EquipmentId, "ix_assignments_one_open").IsUnique()
+                .HasFilter("status = 'open'");
+            HasNames(assignment, a => a.Status, "assignments", "status");
         });
     }
+
+    private static void HasNames<TEntity, TEnum>(
+        EntityTypeBuilder<TEntity> entity, System.Linq.Expressions.Expression<Func<TEntity, TEnum>> property,
+        string table, string column)
+        where TEntity : class where TEnum : struct, Enum
+    {
+        var names = Enum.GetValues<TEnum>().ToDictionary(value => value, Name);
+        entity.Property(property).HasMaxLength(20).HasConversion(
+            value => Name(value), text => names.Single(pair => pair.Value == text).Key);
+        entity.ToTable(table, builder => builder.HasCheckConstraint(
+            $"ck_{table}_{column}", $"{column} IN ({string.Join(", ", names.Values.Select(name => $"'{name}'"))})"));
+    }
+
+    private static string Name<TEnum>(TEnum value) where TEnum : struct, Enum =>
+        JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
 }

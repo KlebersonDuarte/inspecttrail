@@ -1,0 +1,151 @@
+using InspectTrail.Api.Access;
+using InspectTrail.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace InspectTrail.Api.Assignments;
+
+public sealed record AssignmentInput(Guid? EquipmentId, Guid? TechnicianId, DateOnly? DueOn);
+public sealed record AssignmentChange(Guid? TechnicianId, DateOnly? DueOn);
+
+public sealed record OwnAssignment(
+    Guid Id, DateOnly DueOn, string EquipmentCode, string EquipmentName, string SiteName, string SiteAddress,
+    string ChecklistName, int ItemCount);
+
+public static class AssignmentEndpoints
+{
+    public static void MapAssignments(this IEndpointRouteBuilder api)
+    {
+        api.MapGet("/assignments/mine", ListOwnAsync);
+
+        var assignments = api.MapGroup("/assignments").RequireAuthorization(AccessSetup.Supervisor);
+        assignments.MapGet("/", ListAsync);
+        assignments.MapPost("/", CreateAsync);
+        assignments.MapPatch("/{id:guid}", UpdateAsync);
+        assignments.MapPost("/{id:guid}/cancel", CancelAsync);
+    }
+
+    private static async Task<IResult> ListAsync(
+        string? status, InspectTrailDb db, CancellationToken cancellation)
+    {
+        AssignmentStatus? wanted = Enum.TryParse<AssignmentStatus>(status, ignoreCase: true, out var parsed)
+            ? parsed
+            : null;
+        if (new Validation().Require(status is null || wanted is not null, "status", "Unknown status.")
+                .Problem is { } problem)
+            return problem;
+
+        return Results.Ok(await db.Assignments.AsNoTracking()
+            .Where(a => wanted == null || a.Status == wanted)
+            .OrderBy(a => a.DueOn).ThenBy(a => a.Id)
+            .ToListAsync(cancellation));
+    }
+
+    private static Task<List<OwnAssignment>> ListOwnAsync(
+        CurrentUser current, InspectTrailDb db, CancellationToken cancellation) =>
+        (from assignment in db.Assignments
+         where assignment.TechnicianId == current.User.Id && assignment.Status == AssignmentStatus.Open
+         join equipment in db.Equipment on assignment.EquipmentId equals equipment.Id
+         join site in db.Sites on equipment.SiteId equals site.Id
+         join checklist in db.Checklists on equipment.ChecklistId equals checklist.Id
+         orderby assignment.DueOn, assignment.Id
+         select new OwnAssignment(
+             assignment.Id, assignment.DueOn, equipment.Code, equipment.Name, site.Name, site.Address, checklist.Name,
+             checklist.Versions.Where(v => v.PublishedAt != null).OrderByDescending(v => v.Number)
+                 .Select(v => v.Items.Count).FirstOrDefault()))
+        .ToListAsync(cancellation);
+
+    private static async Task<IResult> CreateAsync(
+        AssignmentInput input, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+    {
+        var validation = new Validation()
+            .Require(input.EquipmentId is not null, "equipmentId", "Choose the equipment.")
+            .Require(input.TechnicianId is not null, "technicianId", "Choose a technician.")
+            .Require(input.DueOn is not null, "dueOn", "Choose a date.");
+        await CheckAsync(validation, input.TechnicianId, input.DueOn, db, time, cancellation);
+        if (validation.Problem is { } problem) return problem;
+
+        var equipment = await db.Equipment.AsNoTracking()
+            .SingleOrDefaultAsync(e => e.Id == input.EquipmentId, cancellation);
+        if (equipment is null) return Problems.NotFound();
+        if (!equipment.Active)
+            return Conflict("equipment_inactive", "This equipment is inactive. Activate it before assigning.");
+        if (!await db.Set<Checklists.ChecklistVersion>()
+                .AnyAsync(v => v.ChecklistId == equipment.ChecklistId && v.PublishedAt != null, cancellation))
+            return Conflict("checklist_not_published", "Publish the checklist of this equipment before assigning.");
+
+        var assignment = new Assignment
+        {
+            Id = Guid.CreateVersion7(),
+            EquipmentId = equipment.Id,
+            TechnicianId = input.TechnicianId!.Value,
+            DueOn = input.DueOn!.Value
+        };
+        db.Assignments.Add(assignment);
+        try
+        {
+            await db.SaveChangesAsync(cancellation);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        })
+        {
+            return Conflict("already_assigned", "This equipment already has an open assignment.");
+        }
+
+        return Results.Created((string?)null, assignment);
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid id, AssignmentChange change, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+    {
+        var validation = new Validation();
+        await CheckAsync(validation, change.TechnicianId, change.DueOn, db, time, cancellation);
+        if (validation.Problem is { } problem) return problem;
+
+        return await ChangeOpenAsync(id, db, assignment =>
+        {
+            assignment.TechnicianId = change.TechnicianId ?? assignment.TechnicianId;
+            assignment.DueOn = change.DueOn ?? assignment.DueOn;
+        }, cancellation);
+    }
+
+    private static Task<IResult> CancelAsync(Guid id, InspectTrailDb db, CancellationToken cancellation) =>
+        ChangeOpenAsync(id, db, assignment => assignment.Status = AssignmentStatus.Cancelled, cancellation);
+
+    private static async Task<IResult> ChangeOpenAsync(
+        Guid id, InspectTrailDb db, Action<Assignment> change, CancellationToken cancellation)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        var assignment = await db.Assignments
+            .FromSql($"SELECT * FROM assignments WHERE id = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellation);
+        if (assignment is null) return Problems.NotFound();
+        if (assignment.Status != AssignmentStatus.Open)
+            return Conflict("assignment_closed", "This assignment was already completed or cancelled.");
+
+        change(assignment);
+        await db.SaveChangesAsync(cancellation);
+        await transaction.CommitAsync(cancellation);
+        return Results.Ok(assignment);
+    }
+
+    private static async Task CheckAsync(
+        Validation validation, Guid? technicianId, DateOnly? dueOn, InspectTrailDb db, TimeProvider time,
+        CancellationToken cancellation)
+    {
+        if (technicianId is not null)
+            validation.Require(
+                await db.Users.AnyAsync(
+                    u => u.Id == technicianId && u.Active && u.Role == UserRole.Technician, cancellation),
+                "technicianId", "Choose an active technician.");
+
+        // "Today" can still be yesterday in UTC terms for a supervisor in the Americas.
+        var earliest = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime).AddDays(-1);
+        validation.Require(dueOn is null || dueOn >= earliest, "dueOn", "Choose today or a later date.");
+    }
+
+    private static IResult Conflict(string code, string detail) =>
+        Problems.Create(StatusCodes.Status409Conflict, code, detail);
+}
