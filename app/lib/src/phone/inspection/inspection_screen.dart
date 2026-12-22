@@ -1,0 +1,236 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../design/motion.dart';
+import '../../design/palette.dart';
+import '../phone_page.dart';
+import '../store/inspection_store.dart';
+import '../store/phone_database.dart';
+import '../work.dart';
+import 'punch_strip.dart';
+import 'question_page.dart';
+import 'review_page.dart';
+import 'rules.dart';
+
+class InspectionScreen extends ConsumerStatefulWidget {
+  const InspectionScreen(this.id, {super.key});
+
+  final String id;
+
+  @override
+  ConsumerState<InspectionScreen> createState() => _InspectionScreenState();
+}
+
+class _InspectionScreenState extends ConsumerState<InspectionScreen> {
+  PageController? _pages;
+  int _page = 0;
+  bool _finishing = false;
+  bool _justFinished = false;
+
+  InspectionStore get _store => ref.read(inspectionStoreProvider);
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  /// Opens where the person stopped.
+  PageController _controllerFor(WorkItem work) {
+    if (_pages case final pages?) return pages;
+    final next = work.assessment.outcomes.indexOf(Outcome.unanswered);
+    _page = next < 0 ? work.items.length : next;
+    return _pages = PageController(initialPage: _page);
+  }
+
+  void _show(int page) {
+    FocusScope.of(context).unfocus();
+    if (reducesMotion(context)) {
+      _pages!.jumpToPage(page);
+    } else {
+      unawaited(
+        _pages!.animateToPage(
+          page,
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  void _notify(String text) => ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _save(Answer answer) async {
+    try {
+      await _store.saveAnswer(answer);
+    } on Object {
+      if (mounted) {
+        _notify('The last answer was not saved. Check the phone storage.');
+      }
+    }
+  }
+
+  Future<void> _finish() async {
+    setState(() => _finishing = true);
+    try {
+      await _store.finish(widget.id, ref.read(clockProvider)());
+      _justFinished = true;
+      await Future<void>.delayed(const Duration(milliseconds: 330));
+      unawaited(HapticFeedback.heavyImpact());
+    } on StateError {
+      if (mounted) _notify('Some questions still need an answer.');
+    } finally {
+      if (mounted) setState(() => _finishing = false);
+    }
+  }
+
+  Future<void> _discard(WorkItem work) async {
+    final discard = await showHangingDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Discard this inspection?'),
+        content: Text(
+          'The answers of ${work.equipment.code} are deleted from this phone '
+          'and cannot be recovered.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Discard answers'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep inspecting'),
+          ),
+        ],
+      ),
+    );
+    if (discard != true || !mounted) return;
+    final router = GoRouter.of(context);
+    await _store.discard(widget.id);
+    router.go('/');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(inspectionProvider(widget.id));
+    final work = state.value;
+    if (work == null) {
+      return PhonePage(
+        title: 'Inspection',
+        body: Center(
+          child: state.isLoading
+              ? const CircularProgressIndicator(semanticsLabel: 'Loading')
+              : const Padding(
+                  padding: EdgeInsets.all(28),
+                  child: Text('This inspection is no longer on this phone.'),
+                ),
+        ),
+      );
+    }
+    if (work.inspection!.finishedAt != null) {
+      return PhonePage(
+        title: 'Finished inspection',
+        bottom: ShelfButton(
+          label: 'Back to my inspections',
+          onPressed: () => context.go('/'),
+        ),
+        body: ReviewPage(work: work, slams: _justFinished),
+      );
+    }
+
+    final pages = _controllerFor(work);
+    final total = work.items.length;
+    final assessment = work.assessment;
+    final reviewing = _page == total;
+    return PhonePage(
+      title: work.equipment.code,
+      actions: [
+        IconButton(
+          tooltip: 'Discard inspection',
+          icon: const Icon(Icons.delete_outline_sharp),
+          onPressed: () => _discard(work),
+        ),
+      ],
+      bottom: Row(
+        spacing: 10,
+        children: [
+          if (_page > 0)
+            IconButton(
+              tooltip: 'Previous question',
+              iconSize: 28,
+              color: Palette.of(context).onStructure,
+              icon: const Icon(Icons.arrow_back_sharp),
+              onPressed: () => _show(_page - 1),
+            ),
+          Expanded(
+            child: reviewing
+                ? ShelfButton(
+                    label: 'Finish inspection',
+                    onPressed: _finishing || !assessment.isComplete
+                        ? null
+                        : _finish,
+                  )
+                : ShelfButton(
+                    label: _page == total - 1
+                        ? 'Review answers'
+                        : 'Next question',
+                    onPressed: () => _show(_page + 1),
+                  ),
+          ),
+        ],
+      ),
+      body: Column(
+        verticalDirection: VerticalDirection.up,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: PageView.builder(
+              controller: pages,
+              onPageChanged: (page) => setState(() => _page = page),
+              itemCount: total + 1,
+              itemBuilder: (_, index) => index == total
+                  ? ReviewPage(work: work, onSelect: _show)
+                  : _question(work, index),
+            ),
+          ),
+          PunchStrip(
+            outcomes: assessment.outcomes,
+            current: _page,
+            onSelect: _show,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _question(WorkItem work, int index) {
+    final item = work.items[index];
+    return QuestionPage(
+      key: ValueKey(item.id),
+      number: index + 1,
+      total: work.items.length,
+      item: item,
+      answer:
+          work.answers[item.id] ??
+          Answer(
+            inspectionId: widget.id,
+            itemId: item.id,
+            value: '',
+            note: '',
+            notApplicable: false,
+          ),
+      onChanged: _save,
+      onAdvance: () {
+        if (mounted && _page == index) _show(index + 1);
+      },
+    );
+  }
+}

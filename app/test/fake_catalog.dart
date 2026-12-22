@@ -155,25 +155,39 @@ class FakeCatalog {
     };
   }
 
-  List<Json> _own() => [
-    for (final assignment in assignments)
-      if (assignment['technicianId'] == 't1')
-        () {
-          final item = _find(equipment, assignment['equipmentId']);
-          final site = _find(sites, item['siteId']);
-          final checklist = _find(checklists, item['checklistId']);
-          return {
-            'id': assignment['id'],
-            'dueOn': assignment['dueOn'],
-            'equipmentCode': item['code'],
-            'equipmentName': item['name'],
-            'siteName': site['name'],
-            'siteAddress': site['address'],
-            'checklistName': checklist['name'],
-            'itemCount': (_versions(checklist).first['items']! as List).length,
-          };
-        }(),
-  ];
+  Json _phoneData() {
+    final own = [
+      for (final assignment in assignments)
+        if (assignment['technicianId'] == 't1') assignment,
+    ];
+    return {
+      'technicianId': 't1',
+      'sites': sites,
+      'equipment': [
+        for (final item in equipment)
+          if (item['active']! as bool) item,
+      ],
+      'checklists': [
+        for (final checklist in checklists)
+          for (final version in _versions(checklist).take(1))
+            {
+              'versionId': '${checklist['id']}-v${version['number']}',
+              'checklistId': checklist['id'],
+              'name': checklist['name'],
+              'number': version['number'],
+              'items': [
+                for (final (index, item)
+                    in (version['items']! as List<Json>).indexed)
+                  {
+                    ...item,
+                    'id': '${checklist['id']}-v${version['number']}-$index',
+                  },
+              ],
+            },
+      ],
+      'assignments': own,
+    };
+  }
 
   static Json _find(List<Json> records, Object? id) =>
       records.singleWhere((record) => record['id'] == id);
@@ -242,8 +256,8 @@ class FakeCatalog {
         return _json(_find(checklists, id));
       case ('GET', ['assignments']):
         return _json(assignments);
-      case ('GET', ['assignments', 'mine']):
-        return _json(_own());
+      case ('GET', ['sync']):
+        return _json(_phoneData());
       case ('POST', ['sites']):
         sites.add({'id': 's${sites.length + 1}', ...body});
         return _json(sites.last, 201);
