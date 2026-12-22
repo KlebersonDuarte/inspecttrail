@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/rail.dart';
 import '../design/tag.dart';
@@ -39,7 +40,7 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
       setState(() => _selectedId = _selectedId == item.id ? null : item.id);
       return;
     }
-    showDialog<void>(
+    showHangingDialog<void>(
       context: context,
       builder: (context) => Dialog(
         child: SizedBox(
@@ -78,7 +79,7 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
                 child: TextField(
                   onChanged: (value) => setState(() => _search = value),
                   decoration: InputDecoration(
-                    labelText: 'Find by code, name or site',
+                    labelText: 'Code, name or site',
                     prefixIcon: const Icon(Icons.search_sharp),
                     isDense: true,
                     fillColor: palette.sheet,
@@ -123,11 +124,7 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: wall),
-          AnimatedSize(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
+          Revealing(
             alignment: Alignment.topLeft,
             child: selectedId == null
                 ? const SizedBox(width: 0, height: double.infinity)
@@ -157,7 +154,12 @@ class _Hint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 8, 28, 24),
+    padding: EdgeInsets.fromLTRB(
+      pageMargin(context),
+      8,
+      pageMargin(context),
+      24,
+    ),
     child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
   );
 }
@@ -182,7 +184,12 @@ class _SiteWall extends ConsumerWidget {
     final palette = Palette.of(context);
     final today = ref.watch(todayProvider);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 6, 28, 22),
+      padding: EdgeInsets.fromLTRB(
+        pageMargin(context),
+        6,
+        pageMargin(context),
+        22,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -214,24 +221,27 @@ class _SiteWall extends ConsumerWidget {
               spacing: 18,
               runSpacing: 6,
               children: [
-                for (final item in equipment)
+                for (final (index, item) in equipment.indexed)
                   SizedBox(
                     key: ValueKey(item.id),
                     width: 172 * MediaQuery.textScalerOf(context).scale(1),
-                    child: HangingTag(
-                      stringLength: 20,
-                      degrees: item.id.hashCode.isEven ? 5 : -4,
-                      followsPointer: true,
-                      child: EquipmentTag(
-                        equipment: item,
-                        tape: catalog.tapeOf(site),
-                        color: item.active ? null : Palette.idleTag,
-                        selected: item.id == selectedId,
-                        onTap: () => onSelect(item),
-                        note: _Due(
+                    child: Arriving(
+                      index: index,
+                      child: HangingTag(
+                        stringLength: 20,
+                        degrees: item.id.hashCode.isEven ? 5 : -4,
+                        followsPointer: true,
+                        child: EquipmentTag(
                           equipment: item,
-                          assignment: catalog.assignmentOf(item),
-                          today: today,
+                          tape: catalog.tapeOf(site),
+                          color: item.active ? null : Palette.idleTag,
+                          selected: item.id == selectedId,
+                          onTap: () => onSelect(item),
+                          note: _Due(
+                            equipment: item,
+                            assignment: catalog.assignmentOf(item),
+                            today: today,
+                          ),
                         ),
                       ),
                     ),

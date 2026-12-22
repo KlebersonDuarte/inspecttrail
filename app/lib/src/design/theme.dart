@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
 import 'palette.dart';
 
 abstract final class LetterWidth {
@@ -103,6 +106,7 @@ ThemeData inspectTrailTheme(Brightness brightness) {
             padding: buttonPadding,
             textStyle: button,
           ).copyWith(
+            foregroundBuilder: sinkingLabel,
             side: focusRing(
               brightness == Brightness.light ? Palette.tag : Palette.tagInk,
             ),
@@ -116,6 +120,7 @@ ThemeData inspectTrailTheme(Brightness brightness) {
             textStyle: button,
             foregroundColor: palette.ink,
           ).copyWith(
+            foregroundBuilder: sinkingLabel,
             side: focusRing(
               palette.ink,
               idle: BorderSide(color: palette.ink, width: 1.4),
@@ -128,7 +133,7 @@ ThemeData inspectTrailTheme(Brightness brightness) {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         textStyle: button,
         foregroundColor: palette.ink,
-      ).copyWith(side: focusRing(palette.ink)),
+      ).copyWith(foregroundBuilder: sinkingLabel, side: focusRing(palette.ink)),
     ),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(side: focusRing(palette.ink)),
@@ -148,7 +153,6 @@ ThemeData inspectTrailTheme(Brightness brightness) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      width: 460,
       shape: cutCorners,
       backgroundColor: Palette.tagInk,
       contentTextStyle: archivo(14.5, color: Colors.white),
@@ -169,6 +173,14 @@ ThemeData inspectTrailTheme(Brightness brightness) {
     progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.ink),
   );
 }
+
+/// A notice keeps its distance from the edges of a narrow screen.
+ThemeData withNoticeWidth(ThemeData theme, double screenWidth) =>
+    theme.copyWith(
+      snackBarTheme: theme.snackBarTheme.copyWith(
+        width: min(460, screenWidth - 32),
+      ),
+    );
 
 /// Controls printed on a tag keep the same ink in light and dark mode.
 final onTagTheme = _onTag(inspectTrailTheme(Brightness.light));

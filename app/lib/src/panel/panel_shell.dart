@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/rail.dart';
 import '../design/tag.dart';
@@ -9,6 +10,10 @@ import '../design/theme.dart';
 import '../session/session.dart';
 import 'attempt.dart';
 import 'catalog.dart';
+
+/// Every section starts at the same distance from the edge.
+double pageMargin(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < 860 ? 16 : 28;
 
 class PanelShell extends ConsumerWidget {
   const PanelShell({required this.navigation, super.key});
@@ -120,7 +125,12 @@ class PanelShell extends ConsumerWidget {
                 ),
               ),
             ],
-            Expanded(child: navigation),
+            Expanded(
+              child: SlidingSection(
+                index: navigation.currentIndex,
+                child: navigation,
+              ),
+            ),
           ],
         ),
       ),
@@ -245,7 +255,12 @@ class PageHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 14, 28, 16),
+    padding: EdgeInsets.fromLTRB(
+      pageMargin(context),
+      14,
+      pageMargin(context),
+      16,
+    ),
     child: Wrap(
       spacing: 24,
       runSpacing: 14,

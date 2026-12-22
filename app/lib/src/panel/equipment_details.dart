@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api_client.dart';
 import '../dates.dart';
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/theme.dart';
 import '../session/session.dart';
@@ -12,6 +13,7 @@ import 'assignment_dialog.dart';
 import 'attempt.dart';
 import 'catalog.dart';
 import 'catalog_forms.dart';
+import 'missing_equipment.dart';
 import 'models.dart';
 import 'print_label.dart';
 
@@ -22,9 +24,7 @@ final _labelProvider = FutureProvider.autoDispose.family<String, String>((
   ref.watch(
     catalogProvider.select(
       (catalog) => switch (catalog.value) {
-        final catalog? => switch (catalog.equipment
-            .where((item) => item.id == equipmentId)
-            .firstOrNull) {
+        final catalog? => switch (catalog.equipmentWith(equipmentId)) {
           final item? => (item.name, catalog.siteOf(item).name),
           null => null,
         },
@@ -52,9 +52,8 @@ class EquipmentDetails extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final catalog = ref.watch(catalogProvider).requireValue;
-    final equipment = catalog.equipment.firstWhere(
-      (item) => item.id == equipmentId,
-    );
+    final equipment = catalog.equipmentWith(equipmentId);
+    if (equipment == null) return MissingEquipment(onClose: onClose);
     final assignment = catalog.assignmentOf(equipment);
     final checklist = catalog.checklistOf(equipment);
     final label = ref.watch(_labelProvider(equipmentId));
@@ -144,9 +143,12 @@ class EquipmentDetails extends ConsumerWidget {
               child: switch (label) {
                 AsyncData(:final value) => Padding(
                   padding: const EdgeInsets.all(16),
-                  child: SvgPicture.string(
-                    value,
-                    semanticsLabel: 'Label of ${equipment.code}',
+                  child: Swinging(
+                    followsPointer: true,
+                    child: SvgPicture.string(
+                      value,
+                      semanticsLabel: 'Label of ${equipment.code}',
+                    ),
                   ),
                 ),
                 AsyncError(:final error) => Center(

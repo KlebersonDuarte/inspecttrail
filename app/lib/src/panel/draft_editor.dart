@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/theme.dart';
 import 'attempt.dart';
@@ -13,7 +14,7 @@ class DraftGuard {
 
   Future<bool> mayLeave(BuildContext context) async {
     if (!changed) return true;
-    final leave = await showDialog<bool>(
+    final leave = await showHangingDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Discard your changes?'),
@@ -146,7 +147,7 @@ class _DraftEditorState extends ConsumerState<DraftEditor> {
 
   Future<void> _publish() async {
     if (!_form.currentState!.validate()) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showHangingDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Publish version $_version?'),
@@ -219,17 +220,19 @@ class _DraftEditorState extends ConsumerState<DraftEditor> {
                   _change(() => _items.insert(to, _items.removeAt(from))),
               proxyDecorator: (child, _, _) =>
                   Material(color: palette.sheet, elevation: 6, child: child),
-              itemBuilder: (_, index) => _ItemEditor(
+              itemBuilder: (_, index) => Arriving(
                 key: _items[index].key,
-                index: index,
-                item: _items[index],
-                onChanged: _change,
-                onRemove: () => _change(() {
-                  final removed = _items.removeAt(index);
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => removed.dispose(),
-                  );
-                }),
+                child: _ItemEditor(
+                  index: index,
+                  item: _items[index],
+                  onChanged: _change,
+                  onRemove: () => _change(() {
+                    final removed = _items.removeAt(index);
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => removed.dispose(),
+                    );
+                  }),
+                ),
               ),
             ),
             const Divider(),
@@ -276,7 +279,6 @@ class _ItemEditor extends StatelessWidget {
     required this.item,
     required this.onChanged,
     required this.onRemove,
-    super.key,
   });
 
   final int index;
@@ -403,37 +405,40 @@ class _ItemEditor extends StatelessWidget {
                     onChanged: (_) => onChanged(),
                   ),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      SizedBox(
-                        width: 168,
-                        child: DropdownButtonFormField<ItemKind>(
-                          initialValue: item.kind,
-                          isExpanded: true,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                          decoration: const InputDecoration(
-                            labelText: 'Answer',
+                  Revealing(
+                    alignment: Alignment.topLeft,
+                    child: Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 168,
+                          child: DropdownButtonFormField<ItemKind>(
+                            initialValue: item.kind,
+                            isExpanded: true,
+                            style: Theme.of(context).textTheme.bodyLarge,
+                            decoration: const InputDecoration(
+                              labelText: 'Answer',
+                            ),
+                            items: [
+                              for (final kind in ItemKind.values)
+                                DropdownMenuItem(
+                                  value: kind,
+                                  child: Text(kind.label),
+                                ),
+                            ],
+                            onChanged: (kind) =>
+                                onChanged(() => item.kind = kind!),
                           ),
-                          items: [
-                            for (final kind in ItemKind.values)
-                              DropdownMenuItem(
-                                value: kind,
-                                child: Text(kind.label),
-                              ),
-                          ],
-                          onChanged: (kind) =>
-                              onChanged(() => item.kind = kind!),
                         ),
-                      ),
-                      if (item.kind == ItemKind.number) ...[
-                        field(item.minimum, 'Minimum', 112),
-                        field(item.maximum, 'Maximum', 112),
-                        field(item.unit, 'Unit', 88),
+                        if (item.kind == ItemKind.number) ...[
+                          field(item.minimum, 'Minimum', 112),
+                          field(item.maximum, 'Maximum', 112),
+                          field(item.unit, 'Unit', 88),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Wrap(
