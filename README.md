@@ -15,8 +15,8 @@ Under construction, in parts.
 | 1 | Sign-in and roles in the app, the panel and the API | Ready |
 | 2 | Sites, equipment, checklists and assignments | Ready |
 | 3 | Offline inspection | Ready |
-| 4 | Synchronization and conflicts | Next |
-| 5 | Photos, signature, seal and independent verifier in Rust | Planned |
+| 4 | Synchronization and conflicts | Ready |
+| 5 | Photos, signature, seal and independent verifier in Rust | Next |
 | 6 | Review and PDF report | Planned |
 | 7 | SupportFlow tickets and notifications | Planned |
 | 8 | Final tests and release | Planned |
@@ -39,6 +39,7 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 
 - Hangs inspections on a board by dragging a tag to a technician and a day. Every drag also has a button.
 - Registers sites and equipment, and prints a label with a QR code for each one.
+- Follows what arrives from the field, with a flag on anything unusual: done twice, moved to someone else, older checklist, wrong phone clock.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
 ## What a technician does
@@ -46,7 +47,7 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Opens the app without internet and sees the inspections of the last download, the most urgent first.
 - Points the camera at the QR code of the equipment, or types the number of a damaged label.
 - Answers one question at a time. Every key is saved on the phone, so a dead battery loses nothing.
-- Finishes the inspection, which then waits on the phone. Sending it is part 4.
+- Finishes the inspection, which is sent as soon as a connection works. A refused one stays on the phone with the reason.
 
 The interface comes from the inspection tags that hang on real equipment: the tag is an equipment, the rail holds the work of one technician, and the colored tape marks the site.
 
@@ -54,9 +55,12 @@ The interface comes from the inspection tags that hang on real equipment: the ta
 
 | Decision | Reason | Cost |
 |---|---|---|
-| One request downloads everything for the phone | The local copy is replaced in one transaction, never half old and half new | Larger answers when there is a lot of equipment |
+| One request downloads everything for the phone, and answers 304 when nothing changed | The local copy is replaced in one transaction and repairs itself. No change can be skipped | Everything is sent again after any change |
+| The document is written once, when the inspection is finished | Every attempt sends the same bytes, so the server can tell a repetition from a change | A mistake found later needs a new inspection |
+| No inspection wins over another | Two technicians can finish the same work without a connection. Both are stored, the first completes the assignment and the other is flagged | The supervisor decides |
+| Only a refusal with a known code is final | Hotel networks and proxies also answer 200, 401 and 404 | The phone may repeat a request that will never work |
 | A finished inspection keeps the checklist version it started with | A new version cannot change the meaning of answers already given | Old versions stay on the phone while an inspection uses them |
-| The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API must repeat them when it receives the inspection, in part 4 |
+| The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API repeats them when it receives the inspection |
 
 ## Run it
 
@@ -95,10 +99,11 @@ adb install app-debug.apk
 | Command | Where | What it proves |
 |---|---|---|
 | `dotnet test --solution InspectTrail.slnx` | `api` | Roles, versions, simultaneous requests and database permissions, on a real PostgreSQL |
-| `flutter test` | `app` | Sign-in, board, forms, checklist versions, lost connection, a complete offline inspection, small and large screens, large text |
+| `flutter test` | `app` | Sign-in, board, forms, checklist versions, lost connection, a complete offline inspection, repeated and interrupted sending, update from an older phone database, small and large screens, large text |
 | `docker build --target app-check .` | root | The same app checks, without installing Flutter |
+| `flutter test test_system` | `app` | The code of the phone against the running API: 20 offline inspections arrive exactly once while requests are lost and the API restarts |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 
-The smoke test leaves records named "Smoke" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+The last two leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
 
 If Smart App Control blocks Flutter's shader compiler on Windows, use `flutter test --no-test-assets` or the Docker command.

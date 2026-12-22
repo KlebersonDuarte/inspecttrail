@@ -78,6 +78,13 @@ assignment=$(field id <<<"$answer")
 check "repeated assignment is refused" 409 "$(status "$(send POST /assignments "$order")")"
 contains "technician sees the assignment" "$assignment" \
   "$(call /api/v1/sync -H "Authorization: Bearer $ana")"
+version=$(curl -sD - -o /dev/null "$api/api/v1/sync" -H "Authorization: Bearer $ana" | sed -n 's/^[Ee][Tt]ag: *\(.*\)\r$/\1/p')
+check "unchanged phone data is not sent again" 304 \
+  "$(status "$(call /api/v1/sync -H "Authorization: Bearer $ana" -H "If-None-Match: $version")")"
+check "supervisor reads received inspections" 200 "$(status "$(call /api/v1/inspections "${as_carla[@]}")")"
+check "technician does not read them" 403 "$(status "$(call /api/v1/inspections -H "Authorization: Bearer $ana")")"
+answer=$(call "/api/v1/inspections/$equipment" -X PUT -H "Authorization: Bearer $ana" --data-binary 'not a document')
+check "unreadable inspection is refused" document_unreadable "$(field code <<<"$answer")"
 check "supervisor does not download phone data" 403 "$(status "$(call /api/v1/sync "${as_carla[@]}")")"
 check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
