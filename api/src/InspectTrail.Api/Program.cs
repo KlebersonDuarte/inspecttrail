@@ -6,6 +6,7 @@ using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Synchronization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -47,6 +48,7 @@ api.MapSites();
 api.MapEquipment();
 api.MapChecklists();
 api.MapAssignments();
+api.MapSync();
 app.MapPanel();
 
 if (firebase.UsesEmulator && app.Configuration["Demo:Password"] is { Length: > 0 } demoPassword)

@@ -3,15 +3,23 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'app_kind.dart';
+import 'design/broken_view.dart';
 import 'environment.dart';
 
-Future<void> start(AppKind kind) async {
+Future<void> start(
+  AppKind kind,
+  RouteBase home, {
+  List<Override> overrides = const [],
+}) async {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicense);
+  if (kReleaseMode) BrokenView.install();
   Environment.check();
 
   // Without this, a page reload sends the local session to the real service.
@@ -35,7 +43,11 @@ Future<void> start(AppKind kind) async {
 
   runApp(
     ProviderScope(
-      overrides: [appKindProvider.overrideWithValue(kind)],
+      overrides: [
+        appKindProvider.overrideWithValue(kind),
+        homeRouteProvider.overrideWithValue(home),
+        ...overrides,
+      ],
       child: const InspectTrailApp(),
     ),
   );

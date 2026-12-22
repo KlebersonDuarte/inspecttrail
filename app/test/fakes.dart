@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:inspecttrail/src/api_client.dart';
@@ -49,7 +52,7 @@ class FakeSignInService implements SignInService {
 
 http.Response profileOf(String role, {String name = 'Ana Demo'}) =>
     http.Response(
-      jsonEncode({'id': '1', 'displayName': name, 'role': role}),
+      jsonEncode({'id': 't1', 'displayName': name, 'role': role}),
       200,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
@@ -59,17 +62,22 @@ http.Response refusal(int status, String code) => http.Response(
   status,
 );
 
+final _emptyHome = GoRoute(path: '/', builder: (_, _) => const SizedBox());
+
 Future<void> openApp(
   WidgetTester tester, {
   required FakeSignInService signIn,
   FutureOr<http.Response> Function()? api,
   FutureOr<http.Response> Function(http.Request request)? server,
   AppKind kind = AppKind.technician,
+  RouteBase? home,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appKindProvider.overrideWithValue(kind),
+        homeRouteProvider.overrideWithValue(home ?? _emptyHome),
         todayProvider.overrideWithValue(today),
         signInServiceProvider.overrideWithValue(signIn),
         apiClientProvider.overrideWithValue(
@@ -84,6 +92,7 @@ Future<void> openApp(
             token: signIn.token,
           ),
         ),
+        ...overrides,
       ],
       child: const InspectTrailApp(),
     ),

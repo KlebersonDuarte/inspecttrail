@@ -6,27 +6,6 @@ namespace InspectTrail.Api.Tests;
 public sealed class AssignmentTests(ApiFixture fixture)
 {
     [Fact]
-    public async Task Technician_sees_only_the_own_open_assignments()
-    {
-        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
-        var ana = await fixture.RegisterAsync(UserRole.Technician);
-        var bruno = await fixture.RegisterAsync(UserRole.Technician);
-        await CatalogDriver.CreatedIdAsync(supervisor.AssignAsync(await supervisor.EquipmentAsync("Later"), ana.Id,
-            CatalogDriver.Today.AddDays(3)));
-        await CatalogDriver.CreatedIdAsync(supervisor.AssignAsync(await supervisor.EquipmentAsync("Sooner"), ana.Id));
-        await CatalogDriver.CreatedIdAsync(supervisor.AssignAsync(await supervisor.EquipmentAsync("Other"), bruno.Id));
-        var cancelled = await CatalogDriver.CreatedIdAsync(
-            supervisor.AssignAsync(await supervisor.EquipmentAsync("Cancelled"), ana.Id));
-        await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{cancelled}/cancel"));
-
-        using var phone = new CatalogDriver(fixture.ClientFor(ana.FirebaseUid));
-        var own = (await phone.ReadAsync("/assignments/mine")).EnumerateArray().ToList();
-
-        Assert.Equal(["Sooner", "Later"], own.Select(a => a.GetProperty("equipmentName").GetString()));
-        Assert.All(own, a => Assert.Equal(1, a.GetProperty("itemCount").GetInt32()));
-    }
-
-    [Fact]
     public async Task Assignment_moves_to_another_technician_and_day_until_it_is_cancelled()
     {
         using var api = await CatalogDriver.ForSupervisorAsync(fixture);

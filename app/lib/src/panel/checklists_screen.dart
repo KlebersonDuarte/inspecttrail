@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/stamp.dart';
 import '../design/theme.dart';
@@ -21,16 +22,30 @@ class ChecklistsScreen extends StatefulWidget {
 
 class _ChecklistsScreenState extends State<ChecklistsScreen> {
   final _draft = DraftGuard();
+  final _sheet = GlobalKey();
   String? _selectedId;
 
   Future<void> _select(String id) async {
     if (id == _selectedId || !await _draft.mayLeave(context)) return;
-    if (mounted) setState(() => _selectedId = id);
+    if (!mounted) return;
+    setState(() => _selectedId = id);
+    if (_isWide) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sheet = _sheet.currentContext;
+      if (sheet == null || !sheet.mounted) return;
+      Scrollable.ensureVisible(
+        sheet,
+        duration: Duration(milliseconds: reducesMotion(sheet) ? 0 : 420),
+        curve: Curves.easeOutCubic,
+      );
+    });
   }
+
+  bool get _isWide => MediaQuery.sizeOf(context).width >= 940;
 
   Future<void> _create() async {
     if (!await _draft.mayLeave(context) || !mounted) return;
-    final created = await showDialog<String>(
+    final created = await showHangingDialog<String>(
       context: context,
       builder: (_) => const _NewChecklistDialog(),
     );
@@ -40,7 +55,6 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
   @override
   Widget build(BuildContext context) => CatalogView(
     builder: (context, catalog) {
-      final wide = MediaQuery.sizeOf(context).width >= 940;
       final selected =
           catalog.checklists
               .where((item) => item.id == _selectedId)
@@ -78,7 +92,7 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
             ],
           ),
           Expanded(
-            child: wide
+            child: _isWide
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -97,9 +111,16 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
                       ),
                     ],
                   )
-                : ListView(
+                : SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-                    children: [...list, const SizedBox(height: 18), ?sheet],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ...list,
+                        SizedBox(key: _sheet, height: 18),
+                        ?sheet,
+                      ],
+                    ),
                   ),
           ),
         ],
@@ -177,46 +198,54 @@ class _ChecklistEntry extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Semantics(
         selected: selected,
-        child: Material(
-          color: selected ? palette.sheet : palette.wallShade,
-          shape: Border(
-            left: BorderSide(
-              color: selected ? Palette.tag : palette.line,
-              width: 6,
+        child: AnimatedContainer(
+          duration: Duration(milliseconds: reducesMotion(context) ? 0 : 240),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            color: selected ? palette.sheet : palette.wallShade,
+            border: Border(
+              left: BorderSide(
+                color: selected ? Palette.tag : palette.line,
+                width: selected ? 12 : 6,
+              ),
             ),
           ),
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    checklist.name,
-                    style: archivo(
-                      16,
-                      weight: 700,
-                      height: 1.25,
-                      color: palette.ink,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      checklist.name,
+                      style: archivo(
+                        16,
+                        weight: 700,
+                        height: 1.25,
+                        color: palette.ink,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    [
-                      if (version == null)
-                        'Never published'
-                      else
-                        'Version $version',
-                      if (checklist.hasDraft && version != null) 'with a draft',
-                    ].join(' '),
-                    style: archivo(13.5, color: palette.softInk),
-                  ),
-                  Text(
-                    equipment == 1 ? '1 equipment' : '$equipment equipment',
-                    style: archivo(13.5, color: palette.softInk),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        if (version == null)
+                          'Never published'
+                        else
+                          'Version $version',
+                        if (checklist.hasDraft && version != null)
+                          'with a draft',
+                      ].join(' '),
+                      style: archivo(13.5, color: palette.softInk),
+                    ),
+                    Text(
+                      equipment == 1 ? '1 equipment' : '$equipment equipment',
+                      style: archivo(13.5, color: palette.softInk),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -306,25 +335,28 @@ class _ChecklistSheetState extends ConsumerState<_ChecklistSheet> {
                 ],
               ),
             ),
-            _Paper(
-              child: shown == null
-                  ? DraftEditor(
-                      key: ValueKey((widget.id, draftNumber)),
-                      checklist: checklist,
-                      initial: draft?.items ?? latest?.items ?? const [],
-                      isSaved: draft != null,
-                      guard: widget.draft,
-                      onPublished: () => _published(draftNumber),
-                    )
-                  : _PublishedVersion(
-                      checklist: checklist,
-                      version: shown,
-                      slams: _justPublished == shown.number,
-                      onEdit: shown.number == latest?.number
-                          ? () => _show(draftNumber)
-                          : null,
-                      hasDraft: draft != null,
-                    ),
+            Arriving(
+              key: ValueKey(number),
+              child: _Paper(
+                child: shown == null
+                    ? DraftEditor(
+                        key: ValueKey((widget.id, draftNumber)),
+                        checklist: checklist,
+                        initial: draft?.items ?? latest?.items ?? const [],
+                        isSaved: draft != null,
+                        guard: widget.draft,
+                        onPublished: () => _published(draftNumber),
+                      )
+                    : _PublishedVersion(
+                        checklist: checklist,
+                        version: shown,
+                        slams: _justPublished == shown.number,
+                        onEdit: shown.number == latest?.number
+                            ? () => _show(draftNumber)
+                            : null,
+                        hasDraft: draft != null,
+                      ),
+              ),
             ),
           ],
         ),
@@ -442,7 +474,10 @@ class _PublishedVersion extends StatelessWidget {
         const SizedBox(height: 14),
         for (final (index, item) in version.items.indexed) ...[
           const Divider(),
-          _PrintedItem(number: index + 1, item: item),
+          Arriving(
+            index: index + 2,
+            child: _PrintedItem(number: index + 1, item: item),
+          ),
         ],
         const Divider(),
         if (onEdit case final onEdit?) ...[

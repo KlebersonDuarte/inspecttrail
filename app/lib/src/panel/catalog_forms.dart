@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../design/motion.dart';
 import 'attempt.dart';
 import 'catalog.dart';
 import 'models.dart';
@@ -68,7 +69,7 @@ class _FormDialogState extends State<FormDialog> {
 }
 
 Future<void> showSiteDialog(BuildContext context, {Site? site}) =>
-    showDialog(context: context, builder: (_) => _SiteDialog(site));
+    showHangingDialog(context: context, builder: (_) => _SiteDialog(site));
 
 class _SiteDialog extends ConsumerStatefulWidget {
   const _SiteDialog(this.site);
@@ -122,7 +123,10 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
 Future<void> showEquipmentDialog(
   BuildContext context, {
   Equipment? equipment,
-}) => showDialog(context: context, builder: (_) => _EquipmentDialog(equipment));
+}) => showHangingDialog(
+  context: context,
+  builder: (_) => _EquipmentDialog(equipment),
+);
 
 class _EquipmentDialog extends ConsumerStatefulWidget {
   const _EquipmentDialog(this.equipment);
@@ -172,7 +176,9 @@ class _EquipmentDialogState extends ConsumerState<_EquipmentDialog> {
           validator: _requiredText,
         ),
         DropdownButtonFormField<String>(
-          initialValue: _siteId,
+          initialValue: catalog.sites.any((item) => item.id == _siteId)
+              ? _siteId
+              : null,
           isExpanded: true,
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: const InputDecoration(labelText: 'Site'),
@@ -184,7 +190,10 @@ class _EquipmentDialogState extends ConsumerState<_EquipmentDialog> {
           onChanged: (value) => _siteId = value,
         ),
         DropdownButtonFormField<String>(
-          initialValue: _checklistId,
+          initialValue:
+              catalog.checklists.any((item) => item.id == _checklistId)
+              ? _checklistId
+              : null,
           isExpanded: true,
           style: Theme.of(context).textTheme.bodyLarge,
           decoration: const InputDecoration(labelText: 'Checklist'),

@@ -7,6 +7,7 @@ import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
+import 'phone/open_phone.dart';
 
 void main() {
   final email = find.widgetWithText(TextFormField, 'Email');
@@ -26,7 +27,11 @@ void main() {
 
   testWidgets('a technician signs in and signs out', (tester) async {
     final signIn = FakeSignInService();
-    await openApp(tester, signIn: signIn, api: () => profileOf('technician'));
+    await openPhone(
+      tester,
+      signIn: signIn,
+      profile: () => profileOf('technician'),
+    );
 
     await submit(tester, typedEmail: '  ana@demo.test ');
     expect(find.text('Hello, Ana Demo'), findsOneWidget);
@@ -40,7 +45,11 @@ void main() {
 
   testWidgets('empty fields are not sent', (tester) async {
     final signIn = FakeSignInService();
-    await openApp(tester, signIn: signIn, api: () => profileOf('technician'));
+    await openPhone(
+      tester,
+      signIn: signIn,
+      profile: () => profileOf('technician'),
+    );
 
     await submit(tester, typedEmail: ' ', typedPassword: '');
 
@@ -51,7 +60,11 @@ void main() {
 
   testWidgets('a wrong password keeps the typed email', (tester) async {
     final signIn = FakeSignInService();
-    await openApp(tester, signIn: signIn, api: () => profileOf('technician'));
+    await openPhone(
+      tester,
+      signIn: signIn,
+      profile: () => profileOf('technician'),
+    );
 
     await submit(tester, typedPassword: 'wrong');
 
@@ -64,7 +77,11 @@ void main() {
 
   testWidgets('a double tap sends one request', (tester) async {
     final signIn = FakeSignInService()..hold = Completer<void>();
-    await openApp(tester, signIn: signIn, api: () => profileOf('technician'));
+    await openPhone(
+      tester,
+      signIn: signIn,
+      profile: () => profileOf('technician'),
+    );
 
     await tester.enterText(email, 'ana@demo.test');
     await tester.enterText(passwordField, password);
@@ -94,7 +111,7 @@ void main() {
       in refusals.entries) {
     testWidgets('$name does not enter and leaves no session', (tester) async {
       final signIn = FakeSignInService();
-      await openApp(tester, signIn: signIn, api: () => answer);
+      await openPhone(tester, signIn: signIn, profile: () => answer);
 
       await submit(tester);
 
@@ -124,10 +141,10 @@ void main() {
   testWidgets('a kept session opens without typing the password', (
     tester,
   ) async {
-    await openApp(
+    await openPhone(
       tester,
       signIn: FakeSignInService(signedIn: true),
-      api: () => profileOf('technician', name: 'João Demo'),
+      profile: () => profileOf('technician', name: 'João Demo'),
     );
     expect(find.text('Hello, João Demo'), findsOneWidget);
   });
@@ -135,10 +152,10 @@ void main() {
   testWidgets('a kept session survives an outage', (tester) async {
     final signIn = FakeSignInService(signedIn: true);
     var online = false;
-    await openApp(
+    await openPhone(
       tester,
       signIn: signIn,
-      api: () => online
+      profile: () => online
           ? profileOf('technician')
           : throw http.ClientException('offline'),
     );
@@ -156,10 +173,10 @@ void main() {
 
   testWidgets('a deactivated account loses the kept session', (tester) async {
     final signIn = FakeSignInService(signedIn: true);
-    await openApp(
+    await openPhone(
       tester,
       signIn: signIn,
-      api: () => refusal(403, 'user_inactive'),
+      profile: () => refusal(403, 'user_inactive'),
     );
     expect(
       find.text(SessionProblem.inactive.message(AppKind.technician)),
@@ -176,7 +193,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
     final signIn = FakeSignInService()..failure = SessionProblem.unavailable;
-    await openApp(tester, signIn: signIn, api: () => profileOf('technician'));
+    await openPhone(
+      tester,
+      signIn: signIn,
+      profile: () => profileOf('technician'),
+    );
     await tester.enterText(email, 'ana@demo.test');
     await tester.ensureVisible(passwordField);
     await tester.enterText(passwordField, password);

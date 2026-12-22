@@ -1,0 +1,154 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+import '../../item_kind.dart';
+import '../../session/profile.dart';
+
+part 'phone_database.g.dart';
+
+@DataClassName('SavedProfile')
+class SavedProfiles extends Table {
+  TextColumn get id => text()();
+  TextColumn get displayName => text()();
+  TextColumn get role => textEnum<Role>()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Sites extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get address => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('Equipment')
+class EquipmentTable extends Table {
+  @override
+  String get tableName => 'equipment';
+
+  TextColumn get id => text()();
+  TextColumn get code => text()();
+  TextColumn get name => text()();
+  TextColumn get siteId => text().references(Sites, #id)();
+  TextColumn get checklistId => text()();
+  BoolColumn get available => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class ChecklistVersions extends Table {
+  TextColumn get id => text()();
+  TextColumn get checklistId => text()();
+  TextColumn get name => text()();
+  IntColumn get number => integer()();
+  BoolColumn get current => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class ChecklistItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get versionId =>
+      text().references(ChecklistVersions, #id, onDelete: KeyAction.cascade)();
+  IntColumn get position => integer()();
+  TextColumn get prompt => text()();
+  TextColumn get kind => textEnum<ItemKind>()();
+  BoolColumn get required => boolean()();
+  RealColumn get minimum => real().nullable()();
+  RealColumn get maximum => real().nullable()();
+  TextColumn get unit => text().nullable()();
+  BoolColumn get photoOnFailure => boolean()();
+  BoolColumn get critical => boolean()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Assignments extends Table {
+  TextColumn get id => text()();
+  TextColumn get equipmentId => text().references(EquipmentTable, #id)();
+  TextColumn get technicianId => text()();
+  TextColumn get dueOn => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+enum InspectionResult { passed, failed }
+
+/// A draft until it has a finish time. The assignment is not a foreign key,
+/// because it can be cancelled while the inspection goes on.
+class Inspections extends Table {
+  TextColumn get id => text()();
+  TextColumn get technicianId => text()();
+  TextColumn get equipmentId => text().references(EquipmentTable, #id)();
+  TextColumn get versionId => text().references(ChecklistVersions, #id)();
+  TextColumn get assignmentId => text().nullable()();
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+  TextColumn get result => textEnum<InspectionResult>().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class Answers extends Table {
+  TextColumn get inspectionId =>
+      text().references(Inspections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get itemId => text().references(ChecklistItems, #id)();
+  TextColumn get value => text().withDefault(const Constant(''))();
+  TextColumn get note => text().withDefault(const Constant(''))();
+  BoolColumn get notApplicable =>
+      boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {inspectionId, itemId};
+}
+
+class Downloads extends Table {
+  TextColumn get technicianId => text()();
+  DateTimeColumn get completedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {technicianId};
+}
+
+@DriftDatabase(
+  tables: [
+    SavedProfiles,
+    Sites,
+    EquipmentTable,
+    ChecklistVersions,
+    ChecklistItems,
+    Assignments,
+    Inspections,
+    Answers,
+    Downloads,
+  ],
+)
+class PhoneDatabase extends _$PhoneDatabase {
+  PhoneDatabase([QueryExecutor? executor])
+    : super(executor ?? driftDatabase(name: 'inspecttrail'));
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (migrator) async {
+      await migrator.createAll();
+      await customStatement(
+        'CREATE UNIQUE INDEX one_draft_per_equipment '
+        'ON inspections (technician_id, equipment_id) '
+        'WHERE finished_at IS NULL',
+      );
+    },
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+  );
+}

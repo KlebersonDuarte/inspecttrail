@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
+import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/rail.dart';
 import '../design/tag.dart';
@@ -129,7 +130,12 @@ class _Board extends StatelessWidget {
     ];
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 0, 28, 24),
+      padding: EdgeInsets.fromLTRB(
+        pageMargin(context),
+        0,
+        pageMargin(context),
+        24,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -384,11 +390,18 @@ class _Cell extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final assignment in assignments)
-              _BoardTag(
+              Arriving(
                 key: ValueKey(assignment.id),
-                catalog: catalog,
-                equipment: catalog.equipmentOf(assignment),
-                assignment: assignment,
+                index: switch (slot) {
+                  _Overdue() => 0,
+                  _Day(:final date) => 1 + daysBetween(today, date),
+                  _Later() => 1 + _days,
+                },
+                child: _BoardTag(
+                  catalog: catalog,
+                  equipment: catalog.equipmentOf(assignment),
+                  assignment: assignment,
+                ),
               ),
           ],
         ),
@@ -402,7 +415,6 @@ class _BoardTag extends StatelessWidget {
     required this.catalog,
     required this.equipment,
     this.assignment,
-    super.key,
   });
 
   final Catalog catalog;
@@ -501,7 +513,12 @@ class _Tray extends ConsumerWidget {
                   SizedBox(
                     width: 172 * min(scale, 1.4),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 18, 14, 0),
+                      padding: EdgeInsets.fromLTRB(
+                        pageMargin(context),
+                        18,
+                        14,
+                        0,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -551,10 +568,13 @@ class _Tray extends ConsumerWidget {
                               alignment: Alignment.topCenter,
                               child: SizedBox(
                                 width: 124 * min(scale, 1.6),
-                                child: _BoardTag(
+                                child: Arriving(
                                   key: ValueKey(waiting[index].id),
-                                  catalog: catalog,
-                                  equipment: waiting[index],
+                                  index: index,
+                                  child: _BoardTag(
+                                    catalog: catalog,
+                                    equipment: waiting[index],
+                                  ),
                                 ),
                               ),
                             ),

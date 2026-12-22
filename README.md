@@ -14,8 +14,8 @@ Under construction, in parts.
 |---|---|---|
 | 1 | Sign-in and roles in the app, the panel and the API | Ready |
 | 2 | Sites, equipment, checklists and assignments | Ready |
-| 3 | Offline inspection | Next |
-| 4 | Synchronization and conflicts | Planned |
+| 3 | Offline inspection | Ready |
+| 4 | Synchronization and conflicts | Next |
 | 5 | Photos, signature, seal and independent verifier in Rust | Planned |
 | 6 | Review and PDF report | Planned |
 | 7 | SupportFlow tickets and notifications | Planned |
@@ -28,6 +28,7 @@ flowchart LR
     Phone[Technician app<br/>Flutter, Android] --> API
     Panel[Supervisor panel<br/>Flutter, web] --> API
     Phone & Panel --> SignIn[Firebase Authentication]
+    Phone --> Local[(SQLite<br/>on the phone)]
     API[API<br/>C#, ASP.NET Core] --> DB[(PostgreSQL)]
     API -. checks tokens .-> SignIn
 ```
@@ -40,7 +41,22 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Registers sites and equipment, and prints a label with a QR code for each one.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
+## What a technician does
+
+- Opens the app without internet and sees the inspections of the last download, the most urgent first.
+- Points the camera at the QR code of the equipment, or types the number of a damaged label.
+- Answers one question at a time. Every key is saved on the phone, so a dead battery loses nothing.
+- Finishes the inspection, which then waits on the phone. Sending it is part 4.
+
 The interface comes from the inspection tags that hang on real equipment: the tag is an equipment, the rail holds the work of one technician, and the colored tape marks the site.
+
+## Decisions
+
+| Decision | Reason | Cost |
+|---|---|---|
+| One request downloads everything for the phone | The local copy is replaced in one transaction, never half old and half new | Larger answers when there is a lot of equipment |
+| A finished inspection keeps the checklist version it started with | A new version cannot change the meaning of answers already given | Old versions stay on the phone while an inspection uses them |
+| The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API must repeat them when it receives the inspection, in part 4 |
 
 ## Run it
 
@@ -79,7 +95,7 @@ adb install app-debug.apk
 | Command | Where | What it proves |
 |---|---|---|
 | `dotnet test --solution InspectTrail.slnx` | `api` | Roles, versions, simultaneous requests and database permissions, on a real PostgreSQL |
-| `flutter test` | `app` | Sign-in, board, forms, checklist versions, lost connection, large text |
+| `flutter test` | `app` | Sign-in, board, forms, checklist versions, lost connection, a complete offline inspection, small and large screens, large text |
 | `docker build --target app-check .` | root | The same app checks, without installing Flutter |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 

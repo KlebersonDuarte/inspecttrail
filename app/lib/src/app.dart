@@ -1,17 +1,17 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'app_kind.dart';
 import 'design/theme.dart';
-import 'panel/board_screen.dart';
-import 'panel/checklists_screen.dart';
-import 'panel/equipment_screen.dart';
-import 'panel/panel_shell.dart';
-import 'phone/home_screen.dart';
 import 'session/opening_screen.dart';
 import 'session/session.dart';
 import 'session/sign_in_screen.dart';
+
+/// Each application brings its own screens, so neither carries the other.
+final homeRouteProvider = Provider<RouteBase>(
+  (ref) => throw UnimplementedError('Provided when the app starts.'),
+);
 
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ValueNotifier(ref.read(sessionProvider));
@@ -29,13 +29,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       };
     },
     routes: [
-      switch (ref.read(appKindProvider)) {
-        AppKind.technician => GoRoute(
-          path: '/',
-          builder: (_, _) => const HomeScreen(),
-        ),
-        AppKind.panel => _panel,
-      },
+      ref.read(homeRouteProvider),
       GoRoute(path: '/opening', builder: (_, _) => const OpeningScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
     ],
@@ -47,20 +41,6 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-final _panel = StatefulShellRoute.indexedStack(
-  builder: (_, _, navigation) => PanelShell(navigation: navigation),
-  branches: [
-    for (final (path, screen) in const [
-      ('/', BoardScreen()),
-      ('/equipment', EquipmentScreen()),
-      ('/checklists', ChecklistsScreen()),
-    ])
-      StatefulShellBranch(
-        routes: [GoRoute(path: path, builder: (_, _) => screen)],
-      ),
-  ],
-);
-
 class InspectTrailApp extends ConsumerWidget {
   const InspectTrailApp({super.key});
 
@@ -71,5 +51,17 @@ class InspectTrailApp extends ConsumerWidget {
     theme: inspectTrailTheme(Brightness.light),
     darkTheme: inspectTrailTheme(Brightness.dark),
     routerConfig: ref.watch(routerProvider),
+    builder: (context, child) => Theme(
+      data: withNoticeWidth(
+        Theme.of(context),
+        MediaQuery.sizeOf(context).width,
+      ),
+      child: AnnotatedRegion(
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: child!,
+      ),
+    ),
   );
 }

@@ -1,0 +1,169 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/phone/inspection/rules.dart';
+import 'package:inspecttrail/src/phone/store/inspection_store.dart';
+import 'package:inspecttrail/src/session/session_problem.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../fakes.dart';
+import 'open_phone.dart';
+import 'phone_fixture.dart';
+
+void main() {
+  final offline = find.text(
+    SessionProblem.noConnection.message(AppKind.technician),
+  );
+
+  http.Response noNetwork(http.Request _) =>
+      throw http.ClientException('offline');
+
+  testWidgets('own inspections hang by due date', (tester) async {
+    await openPhone(tester);
+
+    expect(find.text('3 inspections, 2 to do now'), findsOneWidget);
+    expect(find.text('2 days overdue'), findsOneWidget);
+    expect(find.text('12 Quay Street, dock B'), findsOneWidget);
+    expect(find.textContaining('Updated '), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('EQ-000001')).dy,
+      lessThan(tester.getCenter(find.text('EQ-000002')).dy),
+    );
+    expect(find.text('EQ-000003'), findsNothing);
+  });
+
+  testWidgets('a started inspection hangs first', (tester) async {
+    final database = await openPhone(tester);
+    final store = InspectionStore(database);
+    await store.start('e2', 't1', now);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue this inspection'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('EQ-000002')).dy,
+      lessThan(tester.getCenter(find.text('EQ-000001')).dy),
+    );
+  });
+
+  testWidgets('the clock of the phone stays readable after the scanner', (
+    tester,
+  ) async {
+    await openPhone(tester);
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.dark);
+    await tester.tap(find.text('Scan equipment'));
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.light);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.dark);
+  });
+
+  testWidgets('new inspections appear after pulling down', (tester) async {
+    final server = technicianServer()..assignments.clear();
+    await openPhone(tester, server: server.answer);
+    expect(find.text('Nothing to inspect'), findsOneWidget);
+
+    server.assignments.addAll(technicianServer().assignments);
+    await tester.fling(
+      find.text('Nothing to inspect'),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('EQ-000001'), findsOneWidget);
+  });
+
+  testWidgets('the first download offers another attempt', (tester) async {
+    final server = technicianServer();
+    var online = false;
+    await openPhone(
+      tester,
+      server: (request) => online || request.url.path.endsWith('/me')
+          ? server.answer(request)
+          : noNetwork(request),
+    );
+    expect(offline, findsOneWidget);
+
+    online = true;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('EQ-000001'), findsOneWidget);
+  });
+
+  testWidgets('pulling down offline keeps the list and says so', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    var online = true;
+    await openPhone(
+      tester,
+      server: (request) => online ? server.answer(request) : noNetwork(request),
+    );
+
+    online = false;
+    await tester.fling(find.text('EQ-000001'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('EQ-000001'), findsOneWidget);
+    expect(offline, findsOneWidget);
+    expect(find.textContaining('No connection. Updated'), findsOneWidget);
+  });
+
+  testWidgets('opens without a network after the first download', (
+    tester,
+  ) async {
+    final database = await openPhone(tester);
+    await tester.pumpWidget(const SizedBox());
+
+    await openPhone(tester, database: database, server: noNetwork);
+
+    expect(find.text('Hello, Ana Demo'), findsOneWidget);
+    expect(find.text('EQ-000001'), findsOneWidget);
+    expect(find.textContaining('No connection. Updated'), findsOneWidget);
+  });
+
+  testWidgets('a deactivated technician leaves at the next download', (
+    tester,
+  ) async {
+    final signIn = FakeSignInService(signedIn: true);
+    final database = await openPhone(tester, signIn: signIn);
+    await tester.pumpWidget(const SizedBox());
+
+    await openPhone(
+      tester,
+      database: database,
+      signIn: signIn,
+      server: (_) => refusal(403, 'user_inactive'),
+    );
+
+    expect(
+      find.text(SessionProblem.inactive.message(AppKind.technician)),
+      findsOneWidget,
+    );
+    expect(await database.select(database.savedProfiles).get(), isEmpty);
+  });
+
+  testWidgets('signing out warns about inspections that were not sent', (
+    tester,
+  ) async {
+    final database = await openPhone(tester);
+    final store = InspectionStore(database);
+    final id = await store.start('e4', 't1', now);
+    await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 inspection was not sent'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Ana Demo'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hello, Ana Demo'), findsNothing);
+    expect(await database.select(database.inspections).get(), hasLength(1));
+  });
+}

@@ -18,6 +18,15 @@ String weekday(DateTime date) => _weekdays[date.weekday - 1];
 
 String shortDate(DateTime date) => '${date.day} ${_months[date.month - 1]}';
 
+String clockTime(DateTime today, DateTime moment) {
+  final time =
+      '${moment.hour.toString().padLeft(2, '0')}:'
+      '${moment.minute.toString().padLeft(2, '0')}';
+  return daysBetween(moment, today) == 0
+      ? 'today at $time'
+      : '${shortDate(moment)} at $time';
+}
+
 String isoDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-'
     '${date.month.toString().padLeft(2, '0')}-'

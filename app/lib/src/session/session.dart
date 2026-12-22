@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api_client.dart';
 import '../app_kind.dart';
 import 'profile.dart';
+import 'profile_store.dart';
 import 'session_problem.dart';
 import 'sign_in_service.dart';
 
@@ -58,19 +59,19 @@ class SessionController extends Notifier<Session> {
       await _signInService.signIn(email.trim(), password);
       state = SignedIn(await _allowedProfile());
     } on SessionException catch (e) {
-      await _signInService.signOut();
+      await _forget();
       state = SignedOut(problem: e.problem);
     }
   }
 
   Future<void> signOut() async {
-    await _signInService.signOut();
+    await _forget();
     state = const SignedOut();
   }
 
   Future<void> end(SessionProblem problem) async {
     if (state is! SignedIn) return;
-    await _signInService.signOut();
+    await _forget();
     state = SignedOut(problem: problem);
   }
 
@@ -80,13 +81,14 @@ class SessionController extends Notifier<Session> {
         state = const SignedOut();
         return;
       }
-      state = SignedIn(await _allowedProfile());
+      final kept = await _profileStore.read();
+      state = SignedIn(kept ?? await _allowedProfile());
     } on SessionException catch (e) {
       if (e.problem.isTemporary) {
         state = SessionUnreachable(e.problem);
         return;
       }
-      await _signInService.signOut();
+      await _forget();
       state = SignedOut(problem: e.problem);
     }
   }
@@ -96,8 +98,16 @@ class SessionController extends Notifier<Session> {
     if (profile.role != ref.read(appKindProvider).role) {
       throw const SessionException(SessionProblem.wrongRole);
     }
+    await _profileStore.save(profile);
     return profile;
   }
+
+  Future<void> _forget() async {
+    await _profileStore.clear();
+    await _signInService.signOut();
+  }
+
+  ProfileStore get _profileStore => ref.read(profileStoreProvider);
 
   SignInService get _signInService => ref.read(signInServiceProvider);
 }
