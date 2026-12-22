@@ -10,6 +10,7 @@ import '../design/theme.dart';
 import '../session/session.dart';
 import 'attempt.dart';
 import 'catalog.dart';
+import 'received.dart';
 
 /// Every section starts at the same distance from the edge.
 double pageMargin(BuildContext context) =>
@@ -18,7 +19,7 @@ double pageMargin(BuildContext context) =>
 class PanelShell extends ConsumerWidget {
   const PanelShell({required this.navigation, super.key});
 
-  static const _sections = ['Board', 'Equipment', 'Checklists'];
+  static const _sections = ['Board', 'Received', 'Equipment', 'Checklists'];
 
   final StatefulNavigationShell navigation;
 
@@ -33,6 +34,9 @@ class PanelShell extends ConsumerWidget {
       SignedIn(:final profile) => profile.displayName,
       _ => '',
     };
+    final arrivals = ref.watch(
+      receivedProvider.select((received) => received.value?.unseen ?? 0),
+    );
     final account = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -64,6 +68,7 @@ class PanelShell extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: _NavigationTag(
               label: label,
+              count: label == 'Received' ? arrivals : 0,
               selected: navigation.currentIndex == index,
               onTap: () => navigation.goBranch(
                 index,
@@ -141,11 +146,15 @@ class PanelShell extends ConsumerWidget {
 class _NavigationTag extends StatelessWidget {
   const _NavigationTag({
     required this.label,
+    required this.count,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+
+  /// What arrived since this section was last open.
+  final int count;
   final bool selected;
   final VoidCallback onTap;
 
@@ -159,7 +168,7 @@ class _NavigationTag extends StatelessWidget {
     builder: (_, length, child) => HangingTag(
       stringLength: length,
       holeRadius: 4.5,
-      trigger: selected,
+      trigger: (selected, count),
       degrees: selected ? 6 : 3,
       followsPointer: true,
       child: child!,
@@ -175,14 +184,24 @@ class _NavigationTag extends StatelessWidget {
             holeRadius: 4.5,
             padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
             onTap: onTap,
-            child: Text(
-              label,
+            child: Text.rich(
+              TextSpan(
+                text: label,
+                children: [
+                  if (count > 0)
+                    TextSpan(
+                      text: count > 99 ? '  99+' : '  $count',
+                      semanticsLabel: ', $count new',
+                      style: const TextStyle(color: Color(0xFFBF2C1B)),
+                    ),
+                ],
+              ),
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: archivo(
                 15,
-                weight: selected ? 780 : 600,
+                weight: selected || count > 0 ? 780 : 600,
                 width: 106,
                 height: 1.2,
               ),

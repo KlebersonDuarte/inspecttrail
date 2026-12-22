@@ -9,6 +9,7 @@ import 'package:inspecttrail/src/design/broken_view.dart';
 import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/design/tag.dart';
 import 'package:inspecttrail/src/panel/panel_routes.dart';
+import 'package:inspecttrail/src/panel/received.dart' show Flag;
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -446,6 +447,123 @@ void main() {
     });
   });
 
+  group('received', () {
+    testWidgets('an arrival is announced and shown without reloading', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(1);
+      await openPanel(tester, catalog: server);
+      expect(find.text('Received'), findsOneWidget);
+
+      server
+        ..receive(3, failed: true, flags: ['reassigned'])
+        ..assignments.removeWhere((item) => item['equipmentId'] == 'e3');
+      expect(find.text('EQ-000003'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('Received, 1 new'), findsOneWidget);
+      final waiting = server.assignments.length;
+      expect(waiting, 8);
+
+      await tap(tester, find.text('Received, 1 new'));
+      expect(find.text('Received, 1 new'), findsNothing);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Was moved'), findsOneWidget);
+      expect(find.text('EQ-000003'), findsOneWidget);
+
+      server.receive(2);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('EQ-000002'), findsOneWidget);
+    });
+
+    testWidgets('details explain the reading, the notes and the flags', (
+      tester,
+    ) async {
+      final server = FakeCatalog()
+        ..receive(1, failed: true, flags: ['phone_clock_ahead', 'from_future']);
+      await openPanel(tester, catalog: server);
+      await tap(tester, find.text('Received'));
+      await tap(tester, find.text('EQ-000001'));
+
+      expect(find.text('9.2 bar'), findsOneWidget);
+      expect(find.text('Accepted from 10 to 14.5 bar'), findsOneWidget);
+      expect(find.text('Gauge moves slowly'), findsOneWidget);
+      expect(find.text('Not applicable'), findsOneWidget);
+      expect(find.textContaining('after 9 minutes'), findsOneWidget);
+      expect(find.textContaining('times are not reliable'), findsOneWidget);
+      expect(find.text('Needs attention'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close details'));
+      expect(find.text('9.2 bar'), findsNothing);
+    });
+
+    testWidgets('older inspections load after the first fifty', (tester) async {
+      final server = FakeCatalog();
+      for (var i = 1; i <= 70; i++) {
+        server.receive(i, at: today.subtract(Duration(hours: 70 - i)));
+      }
+      await openPanel(tester, catalog: server);
+      await tap(tester, find.text('Received'));
+      final more = find.text('Show older inspections');
+      await tester.scrollUntilVisible(
+        more,
+        600,
+        maxScrolls: 200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      server.receive(71);
+      await tap(tester, more);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+
+      expect(more, findsNothing);
+      final shown = <Object?>{};
+      for (final direction in [600.0, -600.0]) {
+        for (var i = 0; i < 40; i++) {
+          shown.addAll(
+            tester
+                .widgetList<SizedBox>(find.byType(SizedBox))
+                .map((box) => box.key)
+                .whereType<ValueKey<String>>()
+                .map((key) => key.value)
+                .where((id) => RegExp(r'^i\d+$').hasMatch(id)),
+          );
+          await tester.drag(find.byType(ListView).last, Offset(0, -direction));
+          await tester.pumpAndSettle();
+        }
+      }
+      expect(shown, hasLength(71));
+    });
+
+    testWidgets('a lost connection keeps the list and says so', (tester) async {
+      final server = FakeCatalog()..receive(1);
+      var online = true;
+      tester.view.physicalSize = const Size(1360, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await openApp(
+        tester,
+        signIn: FakeSignInService(signedIn: true),
+        server: (request) => online
+            ? server.answer(request)
+            : throw http.ClientException('offline'),
+        kind: AppKind.panel,
+        home: panelRoute,
+      );
+      await tap(tester, find.text('Received'));
+      online = false;
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('Not updated. Trying again'), findsOneWidget);
+      expect(find.text('EQ-000001'), findsOneWidget);
+
+      online = true;
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('Updates by itself'), findsOneWidget);
+    });
+  });
+
   testWidgets('a supervisor deactivated during the work leaves the panel', (
     tester,
   ) async {
@@ -470,8 +588,30 @@ void main() {
     testWidgets('every section fits $name', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await openPanel(tester, size: size);
+      final server = FakeCatalog();
+      for (var i = 1; i <= 12; i++) {
+        server.receive(
+          i,
+          failed: i.isEven,
+          technician: 'Maria Aparecida dos Santos Albuquerque',
+          name: 'Emergency lighting distribution panel, underground garage B2',
+          flags: i == 12
+              ? [
+                  for (final flag in Flag.values)
+                    if (flag != Flag.other) flag.code,
+                ]
+              : const [],
+        );
+      }
+      await openPanel(tester, catalog: server, size: size);
       expect(tester.takeException(), isNull);
+
+      await tap(tester, find.text('Received'));
+      expect(tester.takeException(), isNull, reason: 'received');
+      await tap(tester, find.text('EQ-000012'));
+      expect(find.text('9.2 bar'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'received details');
+      await tap(tester, find.byTooltip('Close details'));
 
       for (final section in ['Equipment', 'Checklists']) {
         await tap(tester, find.text(section).first);

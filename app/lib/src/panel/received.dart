@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api_client.dart';
+import '../session/session.dart';
+import 'catalog.dart';
+import 'models.dart';
+
+const _interval = Duration(seconds: 30);
+
+/// Why an inspection needs the attention of the supervisor.
+enum Flag {
+  duplicateAssignment(
+    'duplicate_assignment',
+    'Done twice',
+    'Another inspection had already completed this assignment. Both are kept.',
+  ),
+  cancelledAssignment(
+    'cancelled_assignment',
+    'Was cancelled',
+    'The assignment was cancelled before this inspection arrived.',
+  ),
+  reassigned(
+    'reassigned',
+    'Was moved',
+    'The assignment had been moved to another technician.',
+  ),
+  outdatedChecklist(
+    'outdated_checklist',
+    'Older checklist',
+    'It was answered on a checklist that is no longer the current one.',
+  ),
+  inactiveEquipment(
+    'inactive_equipment',
+    'Inactive equipment',
+    'The equipment was deactivated before this inspection arrived.',
+  ),
+  phoneClockAhead(
+    'phone_clock_ahead',
+    'Clock ahead',
+    'The clock of the phone was ahead, so its times are not reliable.',
+  ),
+  phoneClockChanged(
+    'phone_clock_changed',
+    'Clock changed',
+    'The clock of the phone changed during the inspection, so its times are '
+        'not reliable.',
+  ),
+  other(
+    '',
+    'Needs attention',
+    'Something unusual happened. Reload the panel to see the reason.',
+  );
+
+  const Flag(this.code, this.label, this.reason);
+
+  final String code;
+  final String label;
+  final String reason;
+
+  static Flag of(Object? code) =>
+      values.firstWhere((flag) => flag.code == code, orElse: () => other);
+}
+
+class ReceivedInspection {
+  ReceivedInspection.fromJson(Json json)
+    : id = json['id']! as String,
+      equipmentId = json['equipmentId']! as String,
+      code = json['equipmentCode']! as String,
+      name = json['equipmentName']! as String,
+      site = json['siteName']! as String,
+      technician = json['technicianName']! as String,
+      failed = json['result'] == 'failed',
+      startedAt = _moment(json['startedAt']),
+      finishedAt = _moment(json['finishedAt']),
+      submittedAt = _moment(json['submittedAt']),
+      flags = [
+        for (final code in json['flags']! as List<Object?>) Flag.of(code),
+      ];
+
+  final String id;
+  final String equipmentId;
+  final String code;
+  final String name;
+  final String site;
+  final String technician;
+  final bool failed;
+  final DateTime startedAt;
+  final DateTime finishedAt;
+  final DateTime submittedAt;
+  final List<Flag> flags;
+
+  static DateTime _moment(Object? text) =>
+      DateTime.parse(text! as String).toLocal();
+}
+
+class ReceivedAnswer {
+  ReceivedAnswer(Json json, Json? item)
+    : prompt = json['prompt']! as String,
+      value = json['value'] as String?,
+      unit = item?['unit'] as String?,
+      minimum = item?['minimum'] as num?,
+      maximum = item?['maximum'] as num?,
+      isCheck = item?['kind'] == ItemKind.passFail.code,
+      note = json['note']! as String,
+      notApplicable = json['notApplicable']! as bool,
+      failed = json['failed']! as bool;
+
+  final String prompt;
+  final String? value;
+  final String? unit;
+  final num? minimum;
+  final num? maximum;
+  final bool isCheck;
+  final String note;
+  final bool notApplicable;
+  final bool failed;
+}
+
+class InspectionDetails {
+  InspectionDetails.fromJson(Json json)
+    : summary = ReceivedInspection.fromJson(json['summary']! as Json),
+      checklistVersion =
+          ((json['document']! as Json)['checklist']! as Json)['number']! as int,
+      answers = _answers(json);
+
+  final ReceivedInspection summary;
+  final int checklistVersion;
+  final List<ReceivedAnswer> answers;
+
+  static List<ReceivedAnswer> _answers(Json json) {
+    final items = {
+      for (final item in listOf(json['items'], (item) => item))
+        item['id']: item,
+    };
+    return listOf(
+      (json['document']! as Json)['answers'],
+      (answer) => ReceivedAnswer(answer, items[answer['itemId']]),
+    );
+  }
+}
+
+class ReceivedList {
+  const ReceivedList({
+    required this.items,
+    required this.hasMore,
+    this.unseen = 0,
+    this.current = true,
+  });
+
+  /// Newest first.
+  final List<ReceivedInspection> items;
+  final bool hasMore;
+  final int unseen;
+
+  /// False when the last update did not work.
+  final bool current;
+
+  ReceivedList copyWith({int? unseen, bool? current}) => ReceivedList(
+    items: items,
+    hasMore: hasMore,
+    unseen: unseen ?? this.unseen,
+    current: current ?? this.current,
+  );
+}
+
+final receivedProvider =
+    AsyncNotifierProvider<ReceivedController, ReceivedList>(
+      ReceivedController.new,
+      retry: (_, _) => null,
+    );
+
+/// Follows what the phones send while the panel is open.
+class ReceivedController extends AsyncNotifier<ReceivedList> {
+  bool _following = false;
+
+  @override
+  Future<ReceivedList> build() {
+    if (ref.watch(signedInUserProvider) == null) {
+      return Future.value(const ReceivedList(items: [], hasMore: false));
+    }
+    final timer = Timer.periodic(_interval, (_) => unawaited(follow()));
+    final lifecycle = AppLifecycleListener(onShow: () => unawaited(follow()));
+    ref
+      ..onDispose(timer.cancel)
+      ..onDispose(lifecycle.dispose);
+    return guardSession(ref, () => _page(1));
+  }
+
+  /// Puts what is new on top of the pages that are already open.
+  Future<void> follow() async {
+    if (state.value == null || _following) return;
+    final user = ref.read(signedInUserProvider);
+    _following = true;
+    try {
+      final newest = await guardSession(ref, () => _page(1));
+      if (!_isCurrent(user)) return;
+      final before = state.requireValue;
+      final known = {for (final item in before.items) item.id};
+      final arrived = newest.items
+          .where((item) => !known.contains(item.id))
+          .length;
+      final continues = arrived < newest.items.length || before.items.isEmpty;
+      final unseen = before.unseen + arrived;
+      state = AsyncData(
+        continues
+            ? _merge(
+                newest,
+                before,
+                before.items.isEmpty ? newest : before,
+              ).copyWith(unseen: unseen)
+            : newest.copyWith(unseen: unseen),
+      );
+      if (arrived > 0) {
+        await ref.read(catalogProvider.notifier).refreshQuietly();
+      }
+    } on Exception {
+      if (_isCurrent(user)) {
+        state = AsyncData(state.requireValue.copyWith(current: false));
+      }
+    } finally {
+      _following = false;
+    }
+  }
+
+  Future<void> loadMore() async {
+    final user = ref.read(signedInUserProvider);
+    final before = state.requireValue;
+    final next = before.items.length ~/ _pageSize + 1;
+    final older = await guardSession(ref, () => _page(next));
+    if (!_isCurrent(user)) return;
+    final latest = state.requireValue;
+    state = AsyncData(
+      _merge(latest, older, older).copyWith(unseen: latest.unseen),
+    );
+  }
+
+  /// An answer for someone who already left is not shown to the next person.
+  bool _isCurrent(String? user) =>
+      ref.mounted && ref.read(signedInUserProvider) == user;
+
+  void markSeen() {
+    if (state.value case ReceivedList(unseen: > 0) && final list) {
+      state = AsyncData(list.copyWith(unseen: 0));
+    }
+  }
+
+  static const _pageSize = 50;
+
+  static ReceivedList _merge(
+    ReceivedList first,
+    ReceivedList second,
+    ReceivedList oldest,
+  ) {
+    final items = {
+      for (final item in [...second.items, ...first.items]) item.id: item,
+    }.values.toList()..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
+    return ReceivedList(items: items, hasMore: oldest.hasMore);
+  }
+
+  Future<ReceivedList> _page(int number) =>
+      ref.read(apiClientProvider).get('/inspections?page=$number', (json) {
+        final page = json! as Json;
+        return ReceivedList(
+          items: listOf(page['items'], ReceivedInspection.fromJson),
+          hasMore: page['hasMore']! as bool,
+        );
+      });
+}
+
+final receivedDetailsProvider = FutureProvider.autoDispose
+    .family<InspectionDetails, String>(
+      (ref, id) => guardSession(
+        ref,
+        () => ref
+            .read(apiClientProvider)
+            .get(
+              '/inspections/$id',
+              (json) => InspectionDetails.fromJson(json! as Json),
+            ),
+      ),
+      retry: (_, _) => null,
+    );
