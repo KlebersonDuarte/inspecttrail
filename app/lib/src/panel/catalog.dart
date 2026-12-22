@@ -24,6 +24,9 @@ class Catalog {
   final List<Technician> technicians;
   final List<Assignment> assignments;
 
+  Equipment? equipmentWith(String id) =>
+      equipment.where((item) => item.id == id).firstOrNull;
+
   Site siteOf(Equipment equipment) =>
       sites.firstWhere((site) => site.id == equipment.siteId);
 
@@ -189,15 +192,43 @@ class CatalogController extends AsyncNotifier<Catalog> {
       (json) => listOf(json, Assignment.fromJson),
     );
     await Future.wait([sites, equipment, checklists, users, assignments]);
+    return _consistent(
+      Catalog(
+        sites: await sites,
+        equipment: await equipment,
+        checklists: await checklists,
+        technicians: [
+          for (final user in await users)
+            if (user.role == 'technician') user,
+        ],
+        assignments: await assignments,
+      ),
+    );
+  }
+
+  /// The lists come from separate requests, so one can be older than another.
+  static Catalog _consistent(Catalog read) {
+    final sites = {for (final item in read.sites) item.id};
+    final checklists = {for (final item in read.checklists) item.id};
+    final technicians = {for (final item in read.technicians) item.id};
+    final equipment = [
+      for (final item in read.equipment)
+        if (sites.contains(item.siteId) &&
+            checklists.contains(item.checklistId))
+          item,
+    ];
+    final known = {for (final item in equipment) item.id};
     return Catalog(
-      sites: await sites,
-      equipment: await equipment,
-      checklists: await checklists,
-      technicians: [
-        for (final user in await users)
-          if (user.role == 'technician') user,
+      sites: read.sites,
+      equipment: equipment,
+      checklists: read.checklists,
+      technicians: read.technicians,
+      assignments: [
+        for (final item in read.assignments)
+          if (known.contains(item.equipmentId) &&
+              technicians.contains(item.technicianId))
+            item,
       ],
-      assignments: await assignments,
     );
   }
 

@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
+import '../design/motion.dart';
 import '../today.dart';
 import 'attempt.dart';
 import 'catalog.dart';
+import 'missing_equipment.dart';
 import 'models.dart';
 
 Future<DateTime?> pickDueDate(
@@ -95,7 +97,7 @@ Future<void> showAssignmentDialog(
   BuildContext context,
   Equipment equipment, {
   Assignment? assignment,
-}) => showDialog(
+}) => showHangingDialog(
   context: context,
   builder: (_) => _AssignmentDialog(equipment, assignment),
 );
@@ -136,9 +138,20 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final equipment = widget.equipment;
     final assignment = widget.assignment;
     final catalog = ref.watch(catalogProvider).requireValue;
+    final equipment = catalog.equipmentWith(widget.equipment.id);
+    if (equipment == null) {
+      return Dialog(
+        child: SizedBox(
+          width: 360,
+          child: MissingEquipment(
+            code: widget.equipment.code,
+            onClose: () => Navigator.pop(context),
+          ),
+        ),
+      );
+    }
     final site = catalog.siteOf(equipment);
     final technicians = _technicians;
     final technician = technicians

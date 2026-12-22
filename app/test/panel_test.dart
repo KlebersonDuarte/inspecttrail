@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/design/broken_view.dart';
+import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/design/tag.dart';
+import 'package:inspecttrail/src/panel/panel_routes.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,6 +32,7 @@ void main() {
       signIn: FakeSignInService(signedIn: true),
       server: server.answer,
       kind: AppKind.panel,
+      home: panelRoute,
     );
     return server;
   }
@@ -363,6 +367,82 @@ void main() {
       expect(find.text('Draft of version 1'), findsOneWidget);
       await tap(tester, find.text('Add item'));
       expect(field('What to check'), findsOneWidget);
+    });
+  });
+
+  group('a record that no longer exists', () {
+    void remove(FakeCatalog server, String equipmentId) {
+      server.assignments.removeWhere(
+        (item) => item['equipmentId'] == equipmentId,
+      );
+      server.equipment.removeWhere((item) => item['id'] == equipmentId);
+    }
+
+    testWidgets('closes the inspection dialog with a way out', (tester) async {
+      final server = await openPanel(tester);
+      await tap(tester, find.text('EQ-000002'));
+      remove(server, 'e2');
+      server.nextChange = refusal(404, 'not_found');
+
+      await tap(tester, find.text('Cancel inspection'));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('EQ-000002 is no longer registered'), findsOneWidget);
+      await tap(tester, find.text('Back to the panel'));
+      expect(find.text('EQ-000002 is no longer registered'), findsNothing);
+      expect(find.text('EQ-000001'), findsOneWidget);
+    }, variant: _mouse);
+
+    for (final (name, size) in const [
+      ('a wide panel', Size(1360, 900)),
+      ('a narrow panel', Size(677, 769)),
+    ]) {
+      testWidgets('closes its details on $name', (tester) async {
+        final server = await openPanel(tester, size: size);
+        await tap(tester, find.text('Equipment').first);
+        await tap(tester, find.text('EQ-000005'));
+        remove(server, 'e5');
+        server.nextChange = refusal(404, 'not_found');
+
+        await tap(tester, find.text('Deactivate'));
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Deactivate'), findsNothing);
+        await tap(tester, find.text('Back to the panel'));
+        expect(find.text('Back to the panel'), findsNothing);
+      });
+    }
+
+    testWidgets('does not break lists read at different moments', (
+      tester,
+    ) async {
+      final server = FakeCatalog();
+      server.equipment.removeWhere((item) => item['id'] == 'e2');
+      server.sites.removeWhere((item) => item['id'] == 's3');
+      await openPanel(tester, catalog: server);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('EQ-000001'), findsOneWidget);
+      expect(find.text('EQ-000002'), findsNothing);
+      expect(find.text('EQ-000011'), findsNothing);
+    });
+
+    testWidgets('never leaves a grey screen without a way out', (tester) async {
+      final standard = ErrorWidget.builder;
+      BrokenView.install();
+      await openPanel(tester);
+      final context = tester.element(find.text('Next seven days'));
+      showHangingDialog<void>(
+        context: context,
+        builder: (_) => Builder(builder: (_) => throw StateError('broken')),
+      ).ignore();
+      await tester.pumpAndSettle();
+      ErrorWidget.builder = standard;
+
+      expect(tester.takeException(), isStateError);
+      expect(find.text('This part could not be shown'), findsOneWidget);
+      await tap(tester, find.text('Close'));
+      expect(find.text('This part could not be shown'), findsNothing);
     });
   });
 
