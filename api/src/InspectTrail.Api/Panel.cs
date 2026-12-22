@@ -19,7 +19,7 @@ public static class Panel
             "default-src 'self'",
             "script-src 'self' 'wasm-unsafe-eval'",
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: blob:",
+            "img-src 'self' data: blob:; frame-src blob:",
             $"connect-src 'self' {signIn}",
             "worker-src 'self' blob:",
             "object-src 'none'",

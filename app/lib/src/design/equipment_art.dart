@@ -74,7 +74,7 @@ void paintGauge(
 }
 
 /// Drawn in a box of 100 by 240.
-void _paintExtinguisher(Canvas canvas, double needle) {
+void _paintExtinguisher(Canvas canvas, double needle, Color rubber) {
   final body = RRect.fromRectAndCorners(
     const Rect.fromLTWH(12, 66, 76, 166),
     topLeft: const Radius.circular(36),
@@ -87,7 +87,7 @@ void _paintExtinguisher(Canvas canvas, double needle) {
       Path()
         ..moveTo(38, 36)
         ..cubicTo(-6, 26, -10, 92, 3, 150),
-      _stroke(_ink, 7),
+      _stroke(rubber, 7),
     )
     ..drawPath(
       Path()
@@ -96,7 +96,7 @@ void _paintExtinguisher(Canvas canvas, double needle) {
         ..lineTo(12, 186)
         ..lineTo(-2, 186)
         ..close(),
-      _fill(_ink),
+      _fill(rubber),
     )
     ..drawRRect(body, _fill(_red))
     ..save()
@@ -130,7 +130,7 @@ void _paintExtinguisher(Canvas canvas, double needle) {
         ..lineTo(94, 12)
         ..moveTo(60, 42)
         ..lineTo(93, 44),
-      _stroke(_ink, 7),
+      _stroke(rubber, 7),
     )
     ..drawCircle(const Offset(79, 30), 6, _stroke(Palette.tag, 2.4));
   paintGauge(canvas, const Offset(49, 41), 11, needle: needle);
@@ -243,7 +243,11 @@ class EquipmentScene extends StatelessWidget {
       duration: const Duration(milliseconds: 2200),
       curve: Curves.elasticOut,
       builder: (_, value, _) => CustomPaint(
-        painter: _ScenePainter(value, Palette.of(context).shadow),
+        painter: _ScenePainter(
+          value,
+          Palette.of(context).shadow,
+          Theme.of(context).brightness == Brightness.dark ? _steelDark : _ink,
+        ),
         size: Size.infinite,
       ),
     ),
@@ -251,10 +255,11 @@ class EquipmentScene extends StatelessWidget {
 }
 
 class _ScenePainter extends CustomPainter {
-  const _ScenePainter(this.pressure, this.shadow);
+  const _ScenePainter(this.pressure, this.shadow, this.rubber);
 
   final double pressure;
   final Color shadow;
+  final Color rubber;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -276,7 +281,7 @@ class _ScenePainter extends CustomPainter {
       });
       place(size.width * 0.225, bottom - 244, 0.92, () {
         canvas.drawRect(const Rect.fromLTWH(20, 72, 84, 168), _fill(shadow));
-        _paintExtinguisher(canvas, needle);
+        _paintExtinguisher(canvas, needle, rubber);
       });
       place(size.width - 62, 0, 1, () {
         _paintPipe(canvas, bottom, bottom * 0.44, needle);
@@ -285,7 +290,7 @@ class _ScenePainter extends CustomPainter {
     }
     if (size.height < 640) return;
     place(size.width * 0.2, size.height - 232, 0.86, () {
-      _paintExtinguisher(canvas, needle);
+      _paintExtinguisher(canvas, needle, rubber);
     });
     place(size.width - 54, 0, 0.86, () {
       final height = size.height / 0.86;
@@ -295,5 +300,5 @@ class _ScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ScenePainter old) =>
-      old.pressure != pressure || old.shadow != shadow;
+      old.pressure != pressure || old.shadow != shadow || old.rubber != rubber;
 }

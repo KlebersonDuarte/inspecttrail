@@ -324,7 +324,7 @@ class _ItemEditor extends StatelessWidget {
       width: width,
       child: TextFormField(
         controller: controller,
-        decoration: InputDecoration(labelText: label, isDense: true),
+        decoration: InputDecoration(labelText: label),
         maxLength: 20,
         buildCounter: (
           _, {
@@ -414,7 +414,6 @@ class _ItemEditor extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodyLarge,
                           decoration: const InputDecoration(
                             labelText: 'Answer',
-                            isDense: true,
                           ),
                           items: [
                             for (final kind in ItemKind.values)

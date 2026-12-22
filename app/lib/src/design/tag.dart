@@ -110,9 +110,7 @@ class TagCard extends StatelessWidget {
     final border = TagBorder(
       cut: cut,
       holeRadius: holeRadius,
-      side: selected
-          ? const BorderSide(color: Palette.tagInk, width: 2.5)
-          : null,
+      side: selected ? BorderSide(color: palette.ink, width: 3) : null,
     );
     return CustomPaint(
       painter: _TagShadow(border, palette.shadow, lifted ? 9 : 3),
