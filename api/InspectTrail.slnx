@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/InspectTrail.Api/InspectTrail.Api.csproj" />
+  <Project Path="tests/InspectTrail.Api.Tests/InspectTrail.Api.Tests.csproj" />
+</Solution>

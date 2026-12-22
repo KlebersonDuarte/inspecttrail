@@ -1,0 +1,80 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:inspecttrail/src/api_client.dart';
+import 'package:inspecttrail/src/app.dart';
+import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/session/session_problem.dart';
+import 'package:inspecttrail/src/session/sign_in_service.dart';
+
+const password = 'correct-password';
+
+class FakeSignInService implements SignInService {
+  FakeSignInService({this.signedIn = false});
+
+  bool signedIn;
+  int attempts = 0;
+  String? lastEmail;
+  SessionProblem? failure;
+  Completer<void>? hold;
+
+  @override
+  Future<bool> hasAccount() async => signedIn;
+
+  @override
+  Future<void> signIn(String email, String typedPassword) async {
+    attempts++;
+    lastEmail = email;
+    await hold?.future;
+    if (failure case final problem?) throw SessionException(problem);
+    if (typedPassword != password) {
+      throw const SessionException(SessionProblem.wrongCredentials);
+    }
+    signedIn = true;
+  }
+
+  @override
+  Future<String> token() async => 'token';
+
+  @override
+  Future<void> signOut() async => signedIn = false;
+}
+
+http.Response profileOf(String role, {String name = 'Ana Demo'}) =>
+    http.Response(
+      jsonEncode({'id': '1', 'displayName': name, 'role': role}),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+
+http.Response refusal(int status, String code) =>
+    http.Response(jsonEncode({'code': code}), status);
+
+Future<void> openApp(
+  WidgetTester tester, {
+  required FakeSignInService signIn,
+  required FutureOr<http.Response> Function() api,
+  AppKind kind = AppKind.technician,
+}) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        appKindProvider.overrideWithValue(kind),
+        signInServiceProvider.overrideWithValue(signIn),
+        apiClientProvider.overrideWithValue(
+          ApiClient(
+            baseUrl: Uri.parse('http://api.test'),
+            client: MockClient((_) async => api()),
+            token: signIn.token,
+          ),
+        ),
+      ],
+      child: const InspectTrailApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
