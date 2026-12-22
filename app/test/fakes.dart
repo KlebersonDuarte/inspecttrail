@@ -10,6 +10,9 @@ import 'package:inspecttrail/src/app.dart';
 import 'package:inspecttrail/src/app_kind.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:inspecttrail/src/session/sign_in_service.dart';
+import 'package:inspecttrail/src/today.dart';
+
+import 'fake_catalog.dart';
 
 const password = 'correct-password';
 
@@ -51,24 +54,33 @@ http.Response profileOf(String role, {String name = 'Ana Demo'}) =>
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
 
-http.Response refusal(int status, String code) =>
-    http.Response(jsonEncode({'code': code}), status);
+http.Response refusal(int status, String code) => http.Response(
+  jsonEncode({'code': code, 'detail': 'Refused: $code.'}),
+  status,
+);
 
 Future<void> openApp(
   WidgetTester tester, {
   required FakeSignInService signIn,
-  required FutureOr<http.Response> Function() api,
+  FutureOr<http.Response> Function()? api,
+  FutureOr<http.Response> Function(http.Request request)? server,
   AppKind kind = AppKind.technician,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         appKindProvider.overrideWithValue(kind),
+        todayProvider.overrideWithValue(today),
         signInServiceProvider.overrideWithValue(signIn),
         apiClientProvider.overrideWithValue(
           ApiClient(
             baseUrl: Uri.parse('http://api.test'),
-            client: MockClient((_) async => api()),
+            client: MockClient(
+              (request) async => switch (request.url.path) {
+                '/api/v1/me' when api != null => api(),
+                _ => (server ?? FakeCatalog().answer)(request),
+              },
+            ),
             token: signIn.token,
           ),
         ),

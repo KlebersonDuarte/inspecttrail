@@ -68,6 +68,12 @@ class SessionController extends Notifier<Session> {
     state = const SignedOut();
   }
 
+  Future<void> end(SessionProblem problem) async {
+    if (state is! SignedIn) return;
+    await _signInService.signOut();
+    state = SignedOut(problem: problem);
+  }
+
   Future<void> _restore() async {
     try {
       if (!await _signInService.hasAccount()) {
@@ -94,4 +100,23 @@ class SessionController extends Notifier<Session> {
   }
 
   SignInService get _signInService => ref.read(signInServiceProvider);
+}
+
+final signedInUserProvider = Provider<String?>(
+  (ref) => switch (ref.watch(sessionProvider)) {
+    SignedIn(:final profile) => profile.id,
+    _ => null,
+  },
+);
+
+/// Leaves the application when the server no longer accepts this person.
+Future<T> guardSession<T>(Ref ref, Future<T> Function() request) async {
+  try {
+    return await request();
+  } on SessionException catch (e) {
+    if (!e.problem.isTemporary) {
+      await ref.read(sessionProvider.notifier).end(e.problem);
+    }
+    rethrow;
+  }
 }

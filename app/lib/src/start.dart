@@ -43,5 +43,5 @@ Future<void> start(AppKind kind) async {
 
 Stream<LicenseEntry> _fontLicense() async* {
   final text = await rootBundle.loadString('assets/fonts/LICENSE.txt');
-  yield LicenseEntryWithLineBreaks(['Roboto'], text);
+  yield LicenseEntryWithLineBreaks(['Archivo'], text);
 }

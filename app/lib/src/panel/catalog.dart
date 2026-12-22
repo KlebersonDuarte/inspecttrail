@@ -1,0 +1,241 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api_client.dart';
+import '../dates.dart';
+import '../design/palette.dart';
+import '../session/session.dart';
+import 'models.dart';
+
+class Catalog {
+  const Catalog({
+    required this.sites,
+    required this.equipment,
+    required this.checklists,
+    required this.technicians,
+    required this.assignments,
+  });
+
+  final List<Site> sites;
+  final List<Equipment> equipment;
+  final List<ChecklistSummary> checklists;
+  final List<Technician> technicians;
+  final List<Assignment> assignments;
+
+  Site siteOf(Equipment equipment) =>
+      sites.firstWhere((site) => site.id == equipment.siteId);
+
+  Equipment equipmentOf(Assignment assignment) =>
+      equipment.firstWhere((item) => item.id == assignment.equipmentId);
+
+  Assignment? assignmentOf(Equipment equipment) => assignments
+      .where((assignment) => assignment.equipmentId == equipment.id)
+      .firstOrNull;
+
+  ChecklistSummary checklistOf(Equipment equipment) =>
+      checklists.firstWhere((item) => item.id == equipment.checklistId);
+
+  Color tapeOf(Site site) =>
+      Palette.tapes[sites.indexOf(site) % Palette.tapes.length];
+
+  Technician technicianOf(Assignment assignment) =>
+      technicians.firstWhere((item) => item.id == assignment.technicianId);
+
+  bool canAssign(Equipment equipment) =>
+      equipment.active &&
+      assignmentOf(equipment) == null &&
+      checklistOf(equipment).publishedVersion != null;
+
+  Catalog withAssignments(List<Assignment> assignments) => Catalog(
+    sites: sites,
+    equipment: equipment,
+    checklists: checklists,
+    technicians: technicians,
+    assignments: assignments,
+  );
+}
+
+final catalogProvider = AsyncNotifierProvider<CatalogController, Catalog>(
+  CatalogController.new,
+  retry: (_, _) => null,
+);
+
+class CatalogController extends AsyncNotifier<Catalog> {
+  ApiClient get _api => ref.read(apiClientProvider);
+
+  @override
+  Future<Catalog> build() {
+    ref.watch(signedInUserProvider);
+    return guardSession(ref, _load);
+  }
+
+  Future<void> refresh() async =>
+      state = AsyncData(await guardSession(ref, _load));
+
+  Future<void> assign(
+    Equipment equipment,
+    String technicianId,
+    DateTime dueOn,
+  ) => _change(
+    () => _api.post('/assignments', {
+      'equipmentId': equipment.id,
+      'technicianId': technicianId,
+      'dueOn': isoDate(dueOn),
+    }, _ignore),
+  );
+
+  /// The tag moves at once and goes back if the server refuses.
+  Future<void> move(
+    Assignment assignment,
+    String technicianId,
+    DateTime dueOn,
+  ) async {
+    final before = state.requireValue;
+    state = AsyncData(
+      before.withAssignments([
+        for (final other in before.assignments)
+          other.id == assignment.id ? other.moveTo(technicianId, dueOn) : other,
+      ]),
+    );
+    try {
+      await _change(
+        () => _api.patch('/assignments/${assignment.id}', {
+          if (technicianId != assignment.technicianId)
+            'technicianId': technicianId,
+          if (dueOn != assignment.dueOn) 'dueOn': isoDate(dueOn),
+        }, _ignore),
+      );
+    } on Object {
+      state = AsyncData(before);
+      rethrow;
+    }
+  }
+
+  Future<void> cancel(Assignment assignment) => _change(
+    () => _api.post('/assignments/${assignment.id}/cancel', const {}, _ignore),
+  );
+
+  Future<void> saveSite(
+    String? id, {
+    required String name,
+    required String address,
+  }) => _save('/sites', id, {'name': name, 'address': address});
+
+  Future<void> saveEquipment(
+    String? id, {
+    required String name,
+    required String siteId,
+    required String checklistId,
+  }) => _save('/equipment', id, {
+    'name': name,
+    'siteId': siteId,
+    'checklistId': checklistId,
+  });
+
+  Future<void> setActive(Equipment equipment, {required bool active}) =>
+      _save('/equipment', equipment.id, {'active': active});
+
+  Future<Checklist> createChecklist(String name) => _change(
+    () => _api.post('/checklists', {
+      'name': name,
+    }, (json) => Checklist.fromJson(json! as Json)),
+  );
+
+  Future<void> _save(String path, String? id, Json body) => _change(
+    () => id == null
+        ? _api.post(path, body, _ignore)
+        : _api.patch('$path/$id', body, _ignore),
+  );
+
+  Future<T> _change<T>(Future<T> Function() request) =>
+      guardSession(ref, () async {
+        final T result;
+        try {
+          result = await request();
+        } on RefusedException {
+          unawaited(_refreshQuietly());
+          rethrow;
+        }
+        await _refreshQuietly();
+        return result;
+      });
+
+  Future<void> _refreshQuietly() async {
+    try {
+      await refresh();
+    } on Exception {
+      return;
+    }
+  }
+
+  Future<Catalog> _load() async {
+    final sites = _api.get('/sites', (json) => listOf(json, Site.fromJson));
+    final equipment = _api.get(
+      '/equipment',
+      (json) => listOf(json, Equipment.fromJson),
+    );
+    final checklists = _api.get(
+      '/checklists',
+      (json) => listOf(json, ChecklistSummary.fromJson),
+    );
+    final users = _api.get(
+      '/users',
+      (json) => listOf(json, Technician.fromJson),
+    );
+    final assignments = _api.get(
+      '/assignments?status=open',
+      (json) => listOf(json, Assignment.fromJson),
+    );
+    await Future.wait([sites, equipment, checklists, users, assignments]);
+    return Catalog(
+      sites: await sites,
+      equipment: await equipment,
+      checklists: await checklists,
+      technicians: [
+        for (final user in await users)
+          if (user.role == 'technician') user,
+      ],
+      assignments: await assignments,
+    );
+  }
+
+  static void _ignore(Object? _) {}
+}
+
+final checklistProvider = AsyncNotifierProvider.autoDispose
+    .family<ChecklistController, Checklist, String>(
+      ChecklistController.new,
+      retry: (_, _) => null,
+    );
+
+class ChecklistController extends AsyncNotifier<Checklist> {
+  ChecklistController(this.id);
+
+  final String id;
+
+  ApiClient get _api => ref.read(apiClientProvider);
+
+  @override
+  Future<Checklist> build() =>
+      guardSession(ref, () => _api.get('/checklists/$id', _parse));
+
+  Future<void> saveDraft(int version, List<ChecklistItem> items) => _change(
+    () => _api.put('/checklists/$id/draft', {
+      'version': version,
+      'items': items,
+    }, _parse),
+  );
+
+  Future<void> publish(int version) => _change(
+    () => _api.post('/checklists/$id/publish', {'version': version}, _parse),
+  );
+
+  Future<void> _change(Future<Checklist> Function() request) async {
+    state = AsyncData(await guardSession(ref, request));
+    await ref.read(catalogProvider.notifier)._refreshQuietly();
+  }
+
+  static Checklist _parse(Object? json) => Checklist.fromJson(json! as Json);
+}

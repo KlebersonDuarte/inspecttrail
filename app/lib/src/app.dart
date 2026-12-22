@@ -2,7 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'home_screen.dart';
+import 'app_kind.dart';
+import 'design/theme.dart';
+import 'panel/board_screen.dart';
+import 'panel/checklists_screen.dart';
+import 'panel/equipment_screen.dart';
+import 'panel/panel_shell.dart';
+import 'phone/home_screen.dart';
 import 'session/opening_screen.dart';
 import 'session/session.dart';
 import 'session/sign_in_screen.dart';
@@ -23,7 +29,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       };
     },
     routes: [
-      GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+      switch (ref.read(appKindProvider)) {
+        AppKind.technician => GoRoute(
+          path: '/',
+          builder: (_, _) => const HomeScreen(),
+        ),
+        AppKind.panel => _panel,
+      },
       GoRoute(path: '/opening', builder: (_, _) => const OpeningScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
     ],
@@ -35,6 +47,20 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+final _panel = StatefulShellRoute.indexedStack(
+  builder: (_, _, navigation) => PanelShell(navigation: navigation),
+  branches: [
+    for (final (path, screen) in const [
+      ('/', BoardScreen()),
+      ('/equipment', EquipmentScreen()),
+      ('/checklists', ChecklistsScreen()),
+    ])
+      StatefulShellBranch(
+        routes: [GoRoute(path: path, builder: (_, _) => screen)],
+      ),
+  ],
+);
+
 class InspectTrailApp extends ConsumerWidget {
   const InspectTrailApp({super.key});
 
@@ -42,20 +68,8 @@ class InspectTrailApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
     title: 'InspectTrail',
     debugShowCheckedModeBanner: false,
-    theme: _theme(Brightness.light),
-    darkTheme: _theme(Brightness.dark),
+    theme: inspectTrailTheme(Brightness.light),
+    darkTheme: inspectTrailTheme(Brightness.dark),
     routerConfig: ref.watch(routerProvider),
-  );
-
-  static ThemeData _theme(Brightness brightness) => ThemeData(
-    fontFamily: 'Roboto',
-    splashFactory: InkRipple.splashFactory,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0B5D5B),
-      brightness: brightness,
-    ),
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
-    ),
   );
 }
