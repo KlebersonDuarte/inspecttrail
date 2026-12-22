@@ -62,8 +62,8 @@ class ReviewPage extends StatelessWidget {
                           ? 'Failed'
                           : 'Passed',
                       color: result == InspectionResult.failed
-                          ? Palette.light.stamp
-                          : Palette.light.pass,
+                          ? Palette.tagStamp
+                          : Palette.tagPass,
                       size: 32,
                       slams: slams,
                     ),
@@ -132,7 +132,7 @@ class _DeliveryNote extends StatelessWidget {
             children: [
               Text(
                 'The server did not accept this inspection.',
-                style: style.copyWith(color: const Color(0xFF8E1A0C)),
+                style: style.copyWith(color: Palette.tagStamp),
               ),
               Text(
                 '${inspection.refusal} It stays on this phone. '

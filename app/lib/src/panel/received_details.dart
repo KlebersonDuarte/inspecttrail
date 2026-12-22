@@ -145,12 +145,17 @@ class _Report extends StatelessWidget {
                       const Icon(
                         Icons.flag_sharp,
                         size: 20,
-                        color: Color(0xFF8E1A0C),
+                        color: Palette.tagStamp,
                       ),
                       Expanded(
                         child: Text(
                           flag.reason,
-                          style: archivo(14.5, weight: 600, height: 1.3),
+                          style: archivo(
+                            14.5,
+                            weight: 600,
+                            height: 1.3,
+                            color: Palette.tagInk,
+                          ),
                         ),
                       ),
                     ],

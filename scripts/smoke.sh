@@ -78,7 +78,7 @@ assignment=$(field id <<<"$answer")
 check "repeated assignment is refused" 409 "$(status "$(send POST /assignments "$order")")"
 contains "technician sees the assignment" "$assignment" \
   "$(call /api/v1/sync -H "Authorization: Bearer $ana")"
-version=$(curl -sD - -o /dev/null "$api/api/v1/sync" -H "Authorization: Bearer $ana" | sed -n 's/^[Ee][Tt]ag: *\(.*\)\r$/\1/p')
+version=$(curl -sD - -o /dev/null "$api/api/v1/sync" -H "Authorization: Bearer $ana" | tr -d '\r' | sed -n 's/^[Ee][Tt]ag: *//p')
 check "unchanged phone data is not sent again" 304 \
   "$(status "$(call /api/v1/sync -H "Authorization: Bearer $ana" -H "If-None-Match: $version")")"
 check "supervisor reads received inspections" 200 "$(status "$(call /api/v1/inspections "${as_carla[@]}")")"

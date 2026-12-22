@@ -192,7 +192,7 @@ class _NavigationTag extends StatelessWidget {
                     TextSpan(
                       text: count > 99 ? '  99+' : '  $count',
                       semanticsLabel: ', $count new',
-                      style: const TextStyle(color: Color(0xFFBF2C1B)),
+                      style: const TextStyle(color: Palette.tagStamp),
                     ),
                 ],
               ),

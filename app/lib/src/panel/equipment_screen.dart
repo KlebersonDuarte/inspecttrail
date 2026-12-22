@@ -286,7 +286,7 @@ class _Due extends StatelessWidget {
               12.5,
               weight: late ? 720 : 520,
               height: 1.2,
-              color: late ? const Color(0xFF8E1A0C) : Palette.tagInk,
+              color: late ? Palette.tagStamp : Palette.tagInk,
             ),
           ),
         ),

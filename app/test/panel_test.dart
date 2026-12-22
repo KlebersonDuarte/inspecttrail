@@ -13,6 +13,7 @@ import 'package:inspecttrail/src/panel/received.dart' show Flag;
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'contrast.dart';
 import 'fake_catalog.dart';
 import 'fakes.dart';
 
@@ -578,6 +579,29 @@ void main() {
     );
     expect(field('Email'), findsOneWidget);
   }, variant: _mouse);
+
+  for (final brightness in Brightness.values) {
+    testWidgets('every text is readable in the ${brightness.name} theme', (
+      tester,
+    ) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final server = FakeCatalog()
+        ..receive(1)
+        ..receive(2, failed: true, flags: ['duplicate_assignment']);
+      await openPanel(tester, catalog: server);
+      await expectReadable(tester, 'board');
+
+      await tap(tester, find.text('Received'));
+      await expectReadable(tester, 'received');
+      await tap(tester, find.text('EQ-000002'));
+      await expectReadable(tester, 'received details');
+      for (final section in ['Equipment', 'Checklists']) {
+        await tap(tester, find.text(section).first);
+        await expectReadable(tester, section);
+      }
+    });
+  }
 
   for (final (name, size, scale) in const [
     ('a phone', Size(390, 780), 1.0),

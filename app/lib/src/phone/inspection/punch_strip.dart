@@ -235,7 +235,7 @@ class _HolePainter extends CustomPainter {
       switch (outcome) {
         case Outcome.failed:
           canvas
-            ..drawCircle(center, radius + 1.6, ring(Palette.light.stamp, 3.4))
+            ..drawCircle(center, radius + 1.6, ring(Palette.tagStamp, 3.4))
             ..drawLine(
               center.translate(-3.4, -3.4),
               center.translate(3.4, 3.4),

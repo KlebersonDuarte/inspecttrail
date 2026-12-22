@@ -96,9 +96,7 @@ class WorkStatus extends StatelessWidget {
           Text(
             dueText(today, dueOn),
             style: style.copyWith(
-              color: dueOn.isBefore(today)
-                  ? const Color(0xFF8E1A0C)
-                  : Palette.tagInk,
+              color: dueOn.isBefore(today) ? Palette.tagStamp : Palette.tagInk,
             ),
           ),
         if (work.inspection != null) ...[

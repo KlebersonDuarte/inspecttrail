@@ -236,7 +236,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       style: archivo(
                         14.5,
                         weight: 620,
-                        color: const Color(0xFF8E1A0C),
+                        color: Palette.tagStamp,
                       ),
                     ),
                   ),

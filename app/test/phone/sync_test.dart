@@ -14,6 +14,7 @@ import 'package:inspecttrail/src/session/profile.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../contrast.dart';
 import '../fake_catalog.dart';
 import '../fakes.dart';
 import 'open_phone.dart';
@@ -312,6 +313,44 @@ void main() {
     expect(await kept(database), isEmpty);
     expect(find.text(sentTitle), findsNothing);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('every state is readable in the ${brightness.name} theme', (
+      tester,
+    ) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(
+        server,
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      final deliveries = DeliveryStore(database);
+      await deliveries.markSent(ids[0], now);
+      await deliveries.markRefused(ids[1], 'The checklist is another one.');
+      await openPhone(
+        tester,
+        database: database,
+        size: const Size(800, 2600),
+        server: (_) => throw http.ClientException('offline'),
+      );
+      await expectReadable(tester, 'home');
+
+      for (final code in ['EQ-000004', 'EQ-000007', 'EQ-000010']) {
+        await tester.tap(find.text(code).last);
+        await tester.pumpAndSettle();
+        await expectReadable(tester, 'review of $code');
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('EQ-000001'));
+      await tester.pumpAndSettle();
+      await expectReadable(tester, 'equipment');
+      await tester.tap(find.text('Start inspection'));
+      await tester.pumpAndSettle();
+      await expectReadable(tester, 'question');
+    });
+  }
 
   testWidgets('every sending state fits a small phone with large text', (
     tester,

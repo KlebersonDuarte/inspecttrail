@@ -466,7 +466,7 @@ class _FinishedNote extends StatelessWidget {
         ),
         Stamp(
           label: failed ? 'Failed' : 'Passed',
-          color: failed ? Palette.light.stamp : Palette.light.pass,
+          color: failed ? Palette.tagStamp : Palette.tagPass,
           degrees: -4,
           size: 14,
         ),

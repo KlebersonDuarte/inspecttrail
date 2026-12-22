@@ -287,7 +287,7 @@ class _ReceivedTag extends StatelessWidget {
             const SizedBox(height: 8),
             Stamp(
               label: item.failed ? 'Failed' : 'Passed',
-              color: item.failed ? Palette.light.stamp : Palette.light.pass,
+              color: item.failed ? Palette.tagStamp : Palette.tagPass,
               degrees: -4,
               size: 14,
             ),
@@ -300,7 +300,7 @@ class _ReceivedTag extends StatelessWidget {
                     const Icon(
                       Icons.flag_sharp,
                       size: 16,
-                      color: Color(0xFF8E1A0C),
+                      color: Palette.tagStamp,
                     ),
                     Expanded(
                       child: Text(
