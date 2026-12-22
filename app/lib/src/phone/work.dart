@@ -1,13 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
-import '../api_client.dart';
-import '../json.dart';
 import '../session/session.dart';
-import '../session/session_problem.dart';
-import '../today.dart';
+import 'store/delivery_store.dart';
 import 'store/inspection_store.dart';
 import 'store/phone_data.dart';
 import 'store/phone_database.dart';
@@ -24,6 +18,10 @@ final downloadStoreProvider = Provider<DownloadStore>(
 
 final inspectionStoreProvider = Provider<InspectionStore>(
   (ref) => InspectionStore(ref.watch(phoneDatabaseProvider)),
+);
+
+final deliveryStoreProvider = Provider<DeliveryStore>(
+  (ref) => DeliveryStore(ref.watch(phoneDatabaseProvider)),
 );
 
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
@@ -60,56 +58,10 @@ final lastDownloadProvider = StreamProvider<DateTime?>(
   retry: (_, _) => null,
 );
 
-class DownloadStatus {
-  const DownloadStatus({this.running = false, this.problem});
-
-  final bool running;
-  final SessionProblem? problem;
-}
-
-final downloadProvider = NotifierProvider<DownloadController, DownloadStatus>(
-  DownloadController.new,
+final sentProvider = StreamProvider<List<SentInspection>>(
+  (ref) => switch (ref.watch(signedInUserProvider)) {
+    null => const Stream.empty(),
+    final user => ref.watch(deliveryStoreProvider).watchSent(user),
+  },
+  retry: (_, _) => null,
 );
-
-/// Updates the phone when the person enters, comes back or asks for it.
-class DownloadController extends Notifier<DownloadStatus> {
-  Future<SessionProblem?>? _current;
-
-  @override
-  DownloadStatus build() {
-    if (ref.watch(signedInUserProvider) == null) return const DownloadStatus();
-    final lifecycle = AppLifecycleListener(
-      onResume: () {
-        ref.invalidate(todayProvider);
-        unawaited(run());
-      },
-    );
-    ref.onDispose(lifecycle.dispose);
-    unawaited(Future.microtask(run));
-    return const DownloadStatus(running: true);
-  }
-
-  Future<SessionProblem?> run() =>
-      _current ??= _download().whenComplete(() => _current = null);
-
-  Future<SessionProblem?> _download() async {
-    if (!ref.mounted) return null;
-    state = DownloadStatus(running: true, problem: state.problem);
-    final store = ref.read(downloadStoreProvider);
-    final now = ref.read(clockProvider);
-    SessionProblem? problem;
-    try {
-      final data = await guardSession(
-        ref,
-        () => ref
-            .read(apiClientProvider)
-            .get('/sync', (json) => PhoneData.fromJson(json! as Json)),
-      );
-      await store.apply(data, now());
-    } on SessionException catch (error) {
-      problem = error.problem;
-    }
-    if (ref.mounted) state = DownloadStatus(problem: problem);
-    return problem;
-  }
-}

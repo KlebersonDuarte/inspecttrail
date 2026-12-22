@@ -62,10 +62,7 @@ void main() {
     expect(find.text('Ready to finish. 1 item failed.'), findsOneWidget);
     await tap(tester, shelf('Finish inspection'));
     expect(find.text('Failed'), findsOneWidget);
-    expect(
-      find.text('Kept on this phone, waiting to be sent.'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
 
     await tap(tester, shelf('Back to my inspections'));
     await tester.scrollUntilVisible(
@@ -73,7 +70,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Finished, waiting to be sent'), findsOneWidget);
+    expect(find.text('Sent to the server'), findsOneWidget);
 
     final answers = await saved(database);
     expect(answers['c1-v1-1']?.value, '9,5');

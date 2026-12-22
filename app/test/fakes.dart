@@ -27,6 +27,7 @@ class FakeSignInService implements SignInService {
   String? lastEmail;
   SessionProblem? failure;
   Completer<void>? hold;
+  int refreshes = 0;
 
   @override
   Future<bool> hasAccount() async => signedIn;
@@ -44,7 +45,10 @@ class FakeSignInService implements SignInService {
   }
 
   @override
-  Future<String> token() async => 'token';
+  Future<String> token({bool refresh = false}) async {
+    if (refresh) refreshes++;
+    return refreshes == 0 ? 'token' : 'token-$refreshes';
+  }
 
   @override
   Future<void> signOut() async => signedIn = false;

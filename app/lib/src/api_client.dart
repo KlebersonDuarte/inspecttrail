@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -33,7 +34,7 @@ class ApiClient {
 
   final Uri baseUrl;
   final http.Client client;
-  final Future<String> Function() token;
+  final Future<String> Function({bool refresh}) token;
   final Duration timeout;
 
   Future<Profile> profile() =>
@@ -42,8 +43,11 @@ class ApiClient {
   Future<T> get<T>(String path, T Function(Object? json) parse) =>
       _send('GET', path, null, parse);
 
-  Future<T> post<T>(String path, Object body, T Function(Object? json) parse) =>
-      _send('POST', path, body, parse);
+  Future<T> post<T>(
+    String path,
+    Object? body,
+    T Function(Object? json) parse,
+  ) => _send('POST', path, body, parse);
 
   Future<T> put<T>(String path, Object body, T Function(Object? json) parse) =>
       _send('PUT', path, body, parse);
@@ -54,6 +58,24 @@ class ApiClient {
     T Function(Object? json) parse,
   ) => _send('PATCH', path, body, parse);
 
+  Future<T> putBytes<T>(
+    String path,
+    Uint8List bytes,
+    T Function(Object? json) parse,
+  ) => _send('PUT', path, bytes, parse);
+
+  /// Returns nothing when the server still has the known version.
+  Future<(T, String?)?> getChanged<T>(
+    String path,
+    String? knownVersion,
+    T Function(Object? json) parse,
+  ) async {
+    final response = await _request('GET', path, null, version: knownVersion);
+    return response.statusCode == 304
+        ? null
+        : (_parsed(response, parse), response.headers['etag']);
+  }
+
   Future<String> text(String path) async =>
       utf8.decode((await _request('GET', path, null)).bodyBytes);
 
@@ -62,8 +84,9 @@ class ApiClient {
     String path,
     Object? body,
     T Function(Object? json) parse,
-  ) async {
-    final response = await _request(method, path, body);
+  ) async => _parsed(await _request(method, path, body), parse);
+
+  static T _parsed<T>(http.Response response, T Function(Object? json) parse) {
     try {
       return parse(jsonDecode(utf8.decode(response.bodyBytes)));
     } on Object {
@@ -74,29 +97,59 @@ class ApiClient {
   Future<http.Response> _request(
     String method,
     String path,
-    Object? body,
-  ) async {
-    final request = http.Request(method, baseUrl.resolve('/api/v1$path'))
-      ..headers['Authorization'] = 'Bearer ${await token()}';
-    if (body != null) {
-      request
-        ..headers['Content-Type'] = 'application/json; charset=utf-8'
-        ..body = jsonEncode(body);
+    Object? body, {
+    String? version,
+  }) async {
+    Future<http.Response> attempt({required bool refresh}) async => _answer(
+      method,
+      path,
+      body,
+      version: version,
+      token: await token(refresh: refresh),
+    );
+
+    var response = await attempt(refresh: false);
+    if (_problemFor(response) == SessionProblem.expired) {
+      response = await attempt(refresh: true);
     }
-    final http.Response response;
+    if (response.statusCode case 200 || 201) return response;
+    if (response.statusCode == 304 && version != null) return response;
+    if (response.statusCode case 404 || 409 || 413 || 422) {
+      if (_refusal(response) case final refusal?) throw refusal;
+    }
+    throw SessionException(_problemFor(response));
+  }
+
+  Future<http.Response> _answer(
+    String method,
+    String path,
+    Object? body, {
+    required String? version,
+    required String token,
+  }) async {
+    final request = http.Request(method, baseUrl.resolve('/api/v1$path'))
+      ..headers['Authorization'] = 'Bearer $token';
+    if (version != null) request.headers['If-None-Match'] = version;
+    switch (body) {
+      case null:
+        break;
+      case final Uint8List bytes:
+        request
+          ..headers['Content-Type'] = 'application/octet-stream'
+          ..bodyBytes = bytes;
+      case _:
+        request
+          ..headers['Content-Type'] = 'application/json; charset=utf-8'
+          ..body = jsonEncode(body);
+    }
     try {
-      response = await client
+      return await client
           .send(request)
           .then(http.Response.fromStream)
           .timeout(timeout);
     } on Exception {
       throw const SessionException(SessionProblem.noConnection);
     }
-    if (response.statusCode case 200 || 201) return response;
-    if (response.statusCode case 404 || 409 || 422) {
-      if (_refusal(response) case final refusal?) throw refusal;
-    }
-    throw SessionException(_problemFor(response));
   }
 
   static RefusedException? _refusal(http.Response response) {
@@ -125,9 +178,11 @@ class ApiClient {
     return null;
   }
 
+  /// An answer without a code did not come from this service, but from a hotel
+  /// network or a proxy on the way.
   static SessionProblem _problemFor(http.Response response) =>
       switch ((response.statusCode, _code(response))) {
-        (401, _) => SessionProblem.expired,
+        (401, String()) => SessionProblem.expired,
         (403, 'user_not_registered') => SessionProblem.notRegistered,
         (403, 'user_inactive') => SessionProblem.inactive,
         (403, 'role_not_allowed') => SessionProblem.wrongRole,

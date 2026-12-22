@@ -8,6 +8,7 @@ import '../../design/motion.dart';
 import '../../design/palette.dart';
 import '../../design/theme.dart';
 import '../../item_kind.dart';
+import '../../typed_text.dart';
 import '../store/phone_database.dart';
 import 'limits.dart';
 import 'rules.dart';
@@ -289,6 +290,8 @@ class _QuestionPageState extends State<QuestionPage> {
     minLines: 3,
     maxLines: 6,
     maxLength: 500,
+    maxLengthEnforcement: MaxLengthEnforcement.none,
+    inputFormatters: const [TextLimit(500)],
     textCapitalization: TextCapitalization.sentences,
     decoration: const InputDecoration(
       labelText: 'Answer',
@@ -303,6 +306,8 @@ class _QuestionPageState extends State<QuestionPage> {
     minLines: 1,
     maxLines: 5,
     maxLength: 500,
+    maxLengthEnforcement: MaxLengthEnforcement.none,
+    inputFormatters: const [TextLimit(500)],
     textCapitalization: TextCapitalization.sentences,
     decoration: InputDecoration(
       labelText: skipped ? 'Why does it not apply?' : 'What did you find?',

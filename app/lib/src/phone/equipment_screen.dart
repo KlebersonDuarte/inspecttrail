@@ -28,14 +28,29 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
 
   Future<void> _start() async {
     setState(() => _starting = true);
-    final id = await ref
-        .read(inspectionStoreProvider)
-        .start(
-          widget.id,
-          ref.read(signedInUserProvider)!,
-          ref.read(clockProvider)(),
+    try {
+      final id = await ref
+          .read(inspectionStoreProvider)
+          .start(
+            widget.id,
+            ref.read(signedInUserProvider)!,
+            ref.read(clockProvider)(),
+          );
+      if (mounted) context.pushReplacement('/inspection/$id');
+    } on Object {
+      if (!mounted) return;
+      setState(() => _starting = false);
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The inspection did not start. Check the phone storage and '
+              'try again.',
+            ),
+          ),
         );
-    if (mounted) context.pushReplacement('/inspection/$id');
+    }
   }
 
   @override

@@ -1,0 +1,352 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/phone/inspection/rules.dart';
+import 'package:inspecttrail/src/phone/store/delivery_store.dart';
+import 'package:inspecttrail/src/phone/store/inspection_store.dart';
+import 'package:inspecttrail/src/phone/store/phone_data.dart';
+import 'package:inspecttrail/src/phone/store/phone_database.dart';
+import 'package:inspecttrail/src/phone/store/phone_profile_store.dart';
+import 'package:inspecttrail/src/session/profile.dart';
+import 'package:inspecttrail/src/session/session_problem.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../fake_catalog.dart';
+import '../fakes.dart';
+import 'open_phone.dart';
+import 'phone_fixture.dart';
+
+typedef Answering = FutureOr<http.Response> Function(http.Request request);
+
+void main() {
+  const waitingTitle = 'Finished, waiting to be sent';
+  const sentTitle = 'Sent to the server';
+
+  /// A phone with the list of the server and inspections finished offline.
+  Future<(PhoneDatabase, List<String>)> finishedOffline(
+    FakeCatalog server, {
+    List<String> equipment = const ['e4'],
+  }) async {
+    final database = memoryDatabase();
+    addTearDown(database.close);
+    final data = server.answer(
+      http.Request('GET', Uri.parse('http://api.test/api/v1/sync')),
+    );
+    await DownloadStore(database).apply(
+      PhoneData.fromJson(jsonDecode(data.body) as Json),
+      now,
+      version: data.headers['etag'],
+    );
+    await PhoneProfileStore(database).save(
+      const Profile(id: 't1', displayName: 'Ana Demo', role: Role.technician),
+    );
+    final store = InspectionStore(database);
+    final ids = <String>[];
+    for (final item in equipment) {
+      final id = await store.start(item, 't1', now);
+      await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+      await store.finish(id, now.add(Duration(minutes: ids.length)));
+      ids.add(id);
+    }
+    return (database, ids);
+  }
+
+  Future<List<Inspection>> kept(PhoneDatabase database) =>
+      database.select(database.inspections).get();
+
+  Future<Set<Delivery>> deliveriesOf(PhoneDatabase database) async => {
+    for (final row in await kept(database)) row.delivery,
+  };
+
+  testWidgets('finished work is sent when the application opens', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(server);
+    await openPhone(tester, server: server.answer, database: database);
+
+    expect(server.submitted, ids);
+    expect(find.text(waitingTitle), findsNothing);
+    await tester.scrollUntilVisible(find.text(sentTitle), 200);
+    expect(find.textContaining('Sent today at'), findsOneWidget);
+  });
+
+  testWidgets('the sending continues by itself when the network returns', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(server);
+    var online = false;
+    await openPhone(
+      tester,
+      database: database,
+      server: (request) => online
+          ? server.answer(request)
+          : throw http.ClientException('offline'),
+    );
+    expect(find.textContaining('No connection. Updated'), findsOneWidget);
+    expect(await deliveriesOf(database), {Delivery.waiting});
+
+    online = true;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
+    expect(server.submitted, ids);
+    expect(await deliveriesOf(database), {Delivery.sent});
+  });
+
+  testWidgets('twenty inspections arrive once with a connection that drops', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final panels = [for (var i = 0; i < 20; i++) i.isEven ? 'e4' : 'e7'];
+    final (database, ids) = await finishedOffline(server, equipment: panels);
+    var request = 0;
+    await openPhone(
+      tester,
+      database: database,
+      server: (sent) {
+        request++;
+        if (request % 5 == 0) throw http.ClientException('before');
+        final answer = server.answer(sent);
+        if (request % 7 == 3) throw http.ClientException('after');
+        return answer;
+      },
+    );
+
+    for (var attempt = 0; attempt < 60; attempt++) {
+      if (!(await deliveriesOf(database)).contains(Delivery.waiting)) break;
+      await tester.pump(const Duration(minutes: 5));
+      await tester.pumpAndSettle();
+    }
+    expect(server.submitted, ids);
+    expect(await deliveriesOf(database), {Delivery.sent});
+  });
+
+  for (final (name, answer) in [
+    ('a hotel page', () => http.Response('<html>Welcome</html>', 200)),
+    ('a hotel sign-in', () => http.Response('<html>Sign in</html>', 401)),
+    ('a proxy that blocks', () => http.Response('Blocked', 403)),
+    ('a missing address', () => http.Response('', 404)),
+    ('a server in trouble', () => http.Response('', 500)),
+    (
+      'another inspection',
+      () => http.Response('{"id":"other","status":"submitted"}', 200),
+    ),
+  ]) {
+    testWidgets('$name does not count as sent or refused', (tester) async {
+      final (database, _) = await finishedOffline(technicianServer());
+      await openPhone(tester, database: database, server: (_) => answer());
+
+      expect(find.text('Hello, Ana Demo'), findsOneWidget);
+      expect(find.textContaining('The server did not answer'), findsOneWidget);
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+  }
+
+  testWidgets('one refused inspection does not hold the others', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(
+      server,
+      equipment: ['e4', 'e7', 'e10'],
+    );
+    server.nextChange = refusal(422, 'checklist_mismatch');
+    await openPhone(tester, server: server.answer, database: database);
+
+    expect(server.submitted, ids.skip(1));
+    await tester.scrollUntilVisible(
+      find.text('Not accepted by the server'),
+      200,
+    );
+    await tester.scrollUntilVisible(find.text('EQ-000004'), 100);
+    await tester.tap(find.text('EQ-000004'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Refused: checklist_mismatch.'), findsOneWidget);
+
+    await tester.tap(find.text('Send again'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
+    expect(server.submitted.toSet(), ids.toSet());
+  });
+
+  testWidgets('one inspection that breaks the server does not hold others', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(
+      server,
+      equipment: ['e4', 'e7'],
+    );
+    await openPhone(
+      tester,
+      database: database,
+      server: (request) => request.url.path.contains(ids.first)
+          ? http.Response('', 500)
+          : server.answer(request),
+    );
+
+    expect(server.submitted, [ids.last]);
+    expect(find.text('EQ-000001'), findsOneWidget);
+    expect(find.textContaining('The server did not answer'), findsOneWidget);
+  });
+
+  testWidgets('an inspection finished during the sending is also sent', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final gate = Completer<void>();
+    var held = false;
+    final database = await openPhone(
+      tester,
+      server: (request) async {
+        if (held && request.url.path.endsWith('/sync')) await gate.future;
+        return server.answer(request);
+      },
+    );
+    held = true;
+    await tester.fling(find.text('EQ-000001'), const Offset(0, 400), 1000);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final id = await InspectionStore(database).start('e4', 't1', now);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await InspectionStore(database)
+        .saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('EQ-000004'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Finish inspection'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(server.submitted, isEmpty);
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(server.submitted, [id]);
+    expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
+  });
+
+  testWidgets('signing out stops the sending of that person', (tester) async {
+    final server = technicianServer();
+    final (database, _) = await finishedOffline(
+      server,
+      equipment: ['e4', 'e7'],
+    );
+    final gate = Completer<void>();
+    await openPhone(
+      tester,
+      database: database,
+      server: (request) async {
+        await gate.future;
+        return refusal(401, 'invalid_token');
+      },
+    ).timeout(const Duration(seconds: 1), onTimeout: () => database);
+    await tester.tap(find.byTooltip('Sign out'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Sign out'));
+    await tester.pump(const Duration(seconds: 1));
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(SessionProblem.expired.message(AppKind.technician)),
+      findsNothing,
+    );
+    expect(await deliveriesOf(database), {Delivery.waiting});
+  });
+
+  testWidgets('the list is not downloaded again without changes', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final answers = <int>[];
+    await openPhone(
+      tester,
+      server: (request) {
+        final answer = server.answer(request);
+        if (request.url.path.endsWith('/sync')) answers.add(answer.statusCode);
+        return answer;
+      },
+    );
+    await tester.pump(const Duration(minutes: 6));
+    await tester.pumpAndSettle();
+    expect(answers, [200, 304]);
+    expect(find.text('EQ-000001'), findsOneWidget);
+  });
+
+  testWidgets('a server that was created again asks to sign in', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, _) = await finishedOffline(server);
+    await openPhone(tester, server: server.answer, database: database);
+    await tester.pumpWidget(const SizedBox());
+
+    await openPhone(
+      tester,
+      database: database,
+      server: (_) => http.Response(
+        '{"technicianId":"new","sites":[],"equipment":[],"checklists":[],'
+        '"assignments":[]}',
+        200,
+      ),
+    );
+    expect(
+      find.text(SessionProblem.expired.message(AppKind.technician)),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sent inspections leave the phone after a week', (tester) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(server);
+    await DeliveryStore(database)
+        .markSent(ids.single, now.subtract(const Duration(days: 8)));
+    await openPhone(tester, server: server.answer, database: database);
+
+    expect(await kept(database), isEmpty);
+    expect(find.text(sentTitle), findsNothing);
+  });
+
+  testWidgets('every sending state fits a small phone with large text', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(
+      server,
+      equipment: ['e4', 'e7', 'e10'],
+    );
+    final deliveries = DeliveryStore(database);
+    await deliveries.markSent(ids[0], now);
+    await deliveries.markRefused(ids[1], 'A long reason. ' * 8);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await openPhone(
+      tester,
+      database: database,
+      size: const Size(320, 568),
+      server: (_) => throw http.ClientException('offline'),
+    );
+
+    for (final title in [
+      'Not accepted by the server',
+      waitingTitle,
+      sentTitle,
+    ]) {
+      await tester.scrollUntilVisible(find.text(title), 150);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.scrollUntilVisible(find.textContaining('Sent today at'), 100);
+    await tester.ensureVisible(find.textContaining('Sent today at'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Sent today at'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

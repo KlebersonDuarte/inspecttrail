@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design/motion.dart';
 import '../../design/palette.dart';
+import '../../today.dart';
 import '../phone_page.dart';
 import '../store/inspection_store.dart';
 import '../store/phone_database.dart';
+import '../sync.dart';
 import '../work.dart';
 import 'punch_strip.dart';
 import 'question_page.dart';
@@ -81,12 +83,28 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     try {
       await _store.finish(widget.id, ref.read(clockProvider)());
       _justFinished = true;
+      unawaited(ref.read(syncProvider.notifier).send());
       await Future<void>.delayed(const Duration(milliseconds: 330));
       unawaited(HapticFeedback.heavyImpact());
     } on StateError {
       if (mounted) _notify('Some questions still need an answer.');
+    } on Exception {
+      if (mounted) {
+        _notify(
+          'The inspection was not finished. Free some space on the phone '
+          'and try again.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _finishing = false);
+    }
+  }
+
+  Future<void> _sendAgain() async {
+    try {
+      await ref.read(syncProvider.notifier).tryAgain(widget.id);
+    } on Exception {
+      if (mounted) _notify('It was not sent. Check the phone storage.');
     }
   }
 
@@ -114,8 +132,14 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     );
     if (discard != true || !mounted) return;
     final router = GoRouter.of(context);
-    await _store.discard(widget.id);
-    router.go('/');
+    try {
+      await _store.discard(widget.id);
+      router.go('/');
+    } on Exception {
+      if (mounted) {
+        _notify('The answers were not deleted. Check the phone storage.');
+      }
+    }
   }
 
   @override
@@ -138,11 +162,21 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     if (work.inspection!.finishedAt != null) {
       return PhonePage(
         title: 'Finished inspection',
-        bottom: ShelfButton(
-          label: 'Back to my inspections',
-          onPressed: () => context.go('/'),
+        bottom: work.inspection!.delivery == Delivery.refused
+            ? ShelfButton(
+                label: 'Send again',
+                icon: Icons.refresh_sharp,
+                onPressed: _sendAgain,
+              )
+            : ShelfButton(
+                label: 'Back to my inspections',
+                onPressed: () => context.go('/'),
+              ),
+        body: ReviewPage(
+          work: work,
+          today: ref.watch(todayProvider),
+          slams: _justFinished,
         ),
-        body: ReviewPage(work: work, slams: _justFinished),
       );
     }
 
@@ -202,7 +236,11 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
               onPageChanged: (page) => setState(() => _page = page),
               itemCount: total + 1,
               itemBuilder: (_, index) => index == total
-                  ? ReviewPage(work: work, onSelect: _show)
+                  ? ReviewPage(
+                      work: work,
+                      today: ref.watch(todayProvider),
+                      onSelect: _show,
+                    )
                   : _question(work, index),
             ),
           ),

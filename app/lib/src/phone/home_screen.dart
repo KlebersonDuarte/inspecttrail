@@ -16,15 +16,17 @@ import '../session/session_problem.dart';
 import '../today.dart';
 import 'equipment_label.dart';
 import 'phone_page.dart';
+import 'store/delivery_store.dart';
 import 'store/inspection_store.dart';
 import 'store/phone_database.dart';
+import 'sync.dart';
 import 'work.dart';
 
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
   Future<void> _update(BuildContext context, WidgetRef ref) async {
-    final problem = await ref.read(downloadProvider.notifier).run();
+    final problem = await ref.read(syncProvider.notifier).run();
     if (problem == null || !context.mounted) return;
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
@@ -34,10 +36,7 @@ class HomeScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final kept = switch (ref.read(workProvider).value) {
-      null => 0,
-      final work => work.finished.length + work.drafts.length,
-    };
+    final kept = ref.read(workProvider).value?.unsent ?? 0;
     if (kept > 0) {
       final leave = await showHangingDialog<bool>(
         context: context,
@@ -78,10 +77,12 @@ class HomeScreen extends ConsumerWidget {
     };
     final work = ref.watch(workProvider).value;
     final downloaded = ref.watch(lastDownloadProvider);
-    final status = ref.watch(downloadProvider);
+    final sent = ref.watch(sentProvider).value ?? const [];
+    final status = ref.watch(syncProvider);
     final today = ref.watch(todayProvider);
     final neverDownloaded = downloaded.hasValue && downloaded.value == null;
-    final waiting = work == null || (neverDownloaded && work.isEmpty);
+    final waiting =
+        work == null || (neverDownloaded && work.isEmpty && sent.isEmpty);
 
     return Scaffold(
       body: PaintedWall(
@@ -114,7 +115,7 @@ class HomeScreen extends ConsumerWidget {
                               style: archivo(15, color: palette.softInk),
                             ),
                             const SizedBox(height: 10),
-                            _DownloadLine(
+                            _SyncLine(
                               status: status,
                               last: downloaded.value,
                               today: today,
@@ -135,7 +136,7 @@ class HomeScreen extends ConsumerWidget {
                   switch (status.problem) {
                     final problem? when !status.running => _Failure(
                       problem: problem,
-                      onRetry: ref.read(downloadProvider.notifier).run,
+                      onRetry: ref.read(syncProvider.notifier).run,
                     ),
                     _ => const Padding(
                       padding: EdgeInsets.all(48),
@@ -148,11 +149,26 @@ class HomeScreen extends ConsumerWidget {
                   }
                 else ...[
                   if (work.open.isEmpty)
-                    _EmptyHook(finished: work.finished.isNotEmpty)
+                    _EmptyHook(
+                      finished: work.waiting.isNotEmpty || sent.isNotEmpty,
+                    )
                   else
                     ..._open(context, work.open, today),
-                  if (work.finished.isNotEmpty)
-                    ..._finished(context, work.finished, today),
+                  if (work.refused.isNotEmpty)
+                    ..._finished(
+                      context,
+                      'Not accepted by the server',
+                      work.refused,
+                      today,
+                    ),
+                  if (work.waiting.isNotEmpty)
+                    ..._finished(
+                      context,
+                      'Finished, waiting to be sent',
+                      work.waiting,
+                      today,
+                    ),
+                  if (sent.isNotEmpty) _SentList(sent: sent, today: today),
                 ],
               ],
             ),
@@ -215,6 +231,7 @@ class HomeScreen extends ConsumerWidget {
 
   static List<Widget> _finished(
     BuildContext context,
+    String title,
     List<WorkItem> list,
     DateTime today,
   ) => [
@@ -223,10 +240,7 @@ class HomeScreen extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       child: Semantics(
         header: true,
-        child: Text(
-          'Finished, waiting to be sent',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        child: Text(title, style: Theme.of(context).textTheme.titleLarge),
       ),
     ),
     const Rail(),
@@ -249,14 +263,14 @@ void _openWork(BuildContext context, WorkItem work) =>
       null => '/equipment/${work.equipment.id}',
     });
 
-class _DownloadLine extends StatelessWidget {
-  const _DownloadLine({
+class _SyncLine extends StatelessWidget {
+  const _SyncLine({
     required this.status,
     required this.last,
     required this.today,
   });
 
-  final DownloadStatus status;
+  final SyncStatus status;
   final DateTime? last;
   final DateTime today;
 
@@ -268,10 +282,21 @@ class _DownloadLine extends StatelessWidget {
       null => null,
     };
     final (color, text) = switch (status) {
-      DownloadStatus(running: true) => (Palette.tag, 'Updating the list'),
-      DownloadStatus(problem: _?) => (
+      SyncStatus(step: SyncStep.sending) => (
+        Palette.tag,
+        'Sending your inspections',
+      ),
+      SyncStatus(step: SyncStep.updating) => (Palette.tag, 'Updating the list'),
+      SyncStatus(problem: final problem?) => (
         const Color(0xFFE3650B),
-        when == null ? 'No connection' : 'No connection. Updated $when',
+        [
+          switch (problem) {
+            SessionProblem.storage => 'The phone is out of space',
+            SessionProblem.unavailable => 'The server did not answer',
+            _ => 'No connection',
+          },
+          if (when != null) 'Updated $when',
+        ].join('. '),
       ),
       _ => (const Color(0xFF39B272), when == null ? 'Ready' : 'Updated $when'),
     };
@@ -284,9 +309,12 @@ class _DownloadLine extends StatelessWidget {
           child: PilotLamp(color: color, blinks: status.running),
         ),
         Expanded(
-          child: Text(
-            text,
-            style: archivo(14.5, weight: 580, color: palette.ink),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              text,
+              style: archivo(14.5, weight: 580, color: palette.ink),
+            ),
           ),
         ),
       ],
@@ -443,6 +471,119 @@ class _FinishedNote extends StatelessWidget {
           size: 14,
         ),
       ],
+    );
+  }
+}
+
+/// The log of what already left this phone.
+class _SentList extends StatelessWidget {
+  const _SentList({required this.sent, required this.today});
+
+  final List<SentInspection> sent;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 34, 20, 0),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Sent to the server',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              Text(
+                'Each one stays on this phone for '
+                '${sentInspectionsStay.inDays} days.',
+                style: archivo(14.5, color: palette.softInk),
+              ),
+              const SizedBox(height: 10),
+              Material(
+                color: palette.sheet,
+                child: Column(
+                  children: [
+                    for (final (index, item) in sent.indexed)
+                      Arriving(
+                        key: ValueKey(item.id),
+                        index: index,
+                        child: _SentLine(item: item, today: today),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SentLine extends StatelessWidget {
+  const _SentLine({required this.item, required this.today});
+
+  final SentInspection item;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final failed = item.result == InspectionResult.failed;
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => context.push('/inspection/${item.id}'),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: palette.line)),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 14,
+            runSpacing: 8,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.code,
+                    style: archivo(
+                      24,
+                      weight: 820,
+                      width: LetterWidth.condensed,
+                      height: 1.1,
+                      color: palette.ink,
+                    ),
+                  ),
+                  Text(
+                    item.name,
+                    style: archivo(14.5, height: 1.25, color: palette.ink),
+                  ),
+                  Text(
+                    'Sent ${clockTime(today, item.sentAt)}',
+                    style: archivo(13.5, height: 1.3, color: palette.softInk),
+                  ),
+                ],
+              ),
+              Stamp(
+                label: failed ? 'Failed' : 'Passed',
+                color: failed ? palette.stamp : palette.pass,
+                degrees: -4,
+                size: 14,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

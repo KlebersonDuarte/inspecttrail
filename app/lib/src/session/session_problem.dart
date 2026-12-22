@@ -5,18 +5,22 @@ enum SessionProblem {
   tooManyAttempts,
   noConnection,
   unavailable,
+  storage,
   expired,
   notRegistered,
   inactive,
   wrongRole;
 
-  bool get isTemporary => this == noConnection || this == unavailable;
+  bool get isTemporary =>
+      this == noConnection || this == unavailable || this == storage;
 
   String message(AppKind kind) => switch (this) {
     wrongCredentials => 'The email or the password is incorrect.',
     tooManyAttempts => 'Too many attempts. Wait a few minutes and try again.',
     noConnection => 'No connection. Check your internet and try again.',
     unavailable => 'The service is unavailable. Try again in a moment.',
+    storage =>
+      'The phone could not save the changes. Free some space and try again.',
     expired => 'Your session ended. Sign in again.',
     notRegistered => 'This account is not registered in InspectTrail.',
     inactive => 'This account was deactivated. Talk to your supervisor.',
