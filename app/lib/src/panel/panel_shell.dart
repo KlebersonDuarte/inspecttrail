@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,15 @@ import 'received.dart';
 /// Every section starts at the same distance from the edge.
 double pageMargin(BuildContext context) =>
     MediaQuery.sizeOf(context).width < 860 ? 16 : 28;
+
+/// Hangs two tags side by side on a phone, unless the text is too large.
+double wallTagWidth(BuildContext context, double preferred) {
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  final area = MediaQuery.sizeOf(context).width - 2 * pageMargin(context);
+  final pair = (area - 18) / 2;
+  final width = preferred * scale;
+  return width > pair && pair >= 150 * scale ? pair : min(width, area);
+}
 
 class PanelShell extends ConsumerWidget {
   const PanelShell({required this.navigation, super.key});
@@ -37,6 +48,9 @@ class PanelShell extends ConsumerWidget {
     final arrivals = ref.watch(
       receivedProvider.select((received) => received.value?.unseen ?? 0),
     );
+    final tagWidth = wide || scale > 1.3
+        ? 118 * scale
+        : min(118 * scale, (MediaQuery.sizeOf(context).width - 40) / 4);
     final account = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -65,8 +79,9 @@ class PanelShell extends ConsumerWidget {
       children: [
         for (final (index, label) in _sections.indexed)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: EdgeInsets.symmetric(horizontal: tagWidth < 118 ? 4 : 6),
             child: _NavigationTag(
+              width: tagWidth,
               label: label,
               count: label == 'Received' ? arrivals : 0,
               selected: navigation.currentIndex == index,
@@ -145,12 +160,14 @@ class PanelShell extends ConsumerWidget {
 
 class _NavigationTag extends StatelessWidget {
   const _NavigationTag({
+    required this.width,
     required this.label,
     required this.count,
     required this.selected,
     required this.onTap,
   });
 
+  final double width;
   final String label;
 
   /// What arrived since this section was last open.
@@ -177,33 +194,35 @@ class _NavigationTag extends StatelessWidget {
       selected: selected,
       child: MergeSemantics(
         child: SizedBox(
-          width: 118 * MediaQuery.textScalerOf(context).scale(1),
+          width: width,
           child: TagCard(
             color: selected ? Palette.tag : Palette.idleTag,
             cut: 11,
             holeRadius: 4.5,
             padding: const EdgeInsets.fromLTRB(6, 2, 6, 10),
             onTap: onTap,
-            child: Text.rich(
-              TextSpan(
-                text: label,
-                children: [
-                  if (count > 0)
-                    TextSpan(
-                      text: count > 99 ? '  99+' : '  $count',
-                      semanticsLabel: ', $count new',
-                      style: const TextStyle(color: Palette.tagStamp),
-                    ),
-                ],
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: archivo(
-                15,
-                weight: selected || count > 0 ? 780 : 600,
-                width: 106,
-                height: 1.2,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  text: label,
+                  children: [
+                    if (count > 0)
+                      TextSpan(
+                        text: count > 99 ? '  99+' : '  $count',
+                        semanticsLabel: ', $count new',
+                        style: const TextStyle(color: Palette.tagStamp),
+                      ),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: archivo(
+                  15,
+                  weight: selected || count > 0 ? 780 : 600,
+                  width: 106,
+                  height: 1.2,
+                ),
               ),
             ),
           ),

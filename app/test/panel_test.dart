@@ -580,6 +580,33 @@ void main() {
     expect(field('Email'), findsOneWidget);
   }, variant: _mouse);
 
+  testWidgets('a phone shows every section and two tags side by side', (
+    tester,
+  ) async {
+    final server = FakeCatalog()
+      ..receive(1)
+      ..receive(2);
+    const screen = Size(360, 740);
+    await openPanel(tester, catalog: server, size: screen);
+    server.receive(3);
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    for (final label in ['Board', 'Received, 1 new', 'Equipment']) {
+      final tag = tester.getRect(find.text(label));
+      expect(tag.left >= 0 && tag.right <= screen.width, isTrue, reason: label);
+    }
+    expect(
+      tester.getRect(find.text('Checklists')).right,
+      lessThanOrEqualTo(screen.width),
+    );
+
+    await tap(tester, find.text('Received, 1 new'));
+    expect(
+      tester.getTopLeft(find.text('EQ-000003')).dy,
+      tester.getTopLeft(find.text('EQ-000002')).dy,
+    );
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('every text is readable in the ${brightness.name} theme', (
       tester,

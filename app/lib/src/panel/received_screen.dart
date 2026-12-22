@@ -213,7 +213,7 @@ class _DayWall extends StatelessWidget {
             for (final (index, item) in items.indexed)
               SizedBox(
                 key: ValueKey(item.id),
-                width: 196 * MediaQuery.textScalerOf(context).scale(1),
+                width: wallTagWidth(context, 196),
                 child: Arriving(
                   index: index,
                   child: HangingTag(

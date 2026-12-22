@@ -224,7 +224,7 @@ class _SiteWall extends ConsumerWidget {
                 for (final (index, item) in equipment.indexed)
                   SizedBox(
                     key: ValueKey(item.id),
-                    width: 172 * MediaQuery.textScalerOf(context).scale(1),
+                    width: wallTagWidth(context, 172),
                     child: Arriving(
                       index: index,
                       child: HangingTag(
