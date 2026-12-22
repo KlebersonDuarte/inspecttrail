@@ -50,6 +50,12 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
+      - name: Phone database code and schema are current
+        run: |
+          dart run build_runner build
+          dart run drift_dev schema dump lib/src/phone/store/phone_database.dart drift_schemas/
+          dart format lib
+          git diff --exit-code -- lib drift_schemas
       - run: flutter test
       - run: flutter build apk --debug --target-platform android-arm64,android-x64 --dart-define-from-file config/local.json
       - uses: actions/upload-artifact@v7

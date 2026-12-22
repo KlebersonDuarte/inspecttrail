@@ -1,0 +1,6857 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'phone_database.dart';
+
+// ignore_for_file: type=lint
+class $SavedProfilesTable extends SavedProfiles
+    with TableInfo<$SavedProfilesTable, SavedProfile> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SavedProfilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _displayNameMeta = const VerificationMeta(
+    'displayName',
+  );
+  @override
+  late final GeneratedColumn<String> displayName = GeneratedColumn<String>(
+    'display_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Role, String> role =
+      GeneratedColumn<String>(
+        'role',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<Role>($SavedProfilesTable.$converterrole);
+  @override
+  List<GeneratedColumn> get $columns => [id, displayName, role];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'saved_profiles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SavedProfile> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('display_name')) {
+      context.handle(
+        _displayNameMeta,
+        displayName.isAcceptableOrUnknown(
+          data['display_name']!,
+          _displayNameMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_displayNameMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SavedProfile map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SavedProfile(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      displayName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}display_name'],
+      )!,
+      role: $SavedProfilesTable.$converterrole.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}role'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $SavedProfilesTable createAlias(String alias) {
+    return $SavedProfilesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<Role, String, String> $converterrole =
+      const EnumNameConverter<Role>(Role.values);
+}
+
+class SavedProfile extends DataClass implements Insertable<SavedProfile> {
+  final String id;
+  final String displayName;
+  final Role role;
+  const SavedProfile({
+    required this.id,
+    required this.displayName,
+    required this.role,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['display_name'] = Variable<String>(displayName);
+    {
+      map['role'] = Variable<String>(
+        $SavedProfilesTable.$converterrole.toSql(role),
+      );
+    }
+    return map;
+  }
+
+  SavedProfilesCompanion toCompanion(bool nullToAbsent) {
+    return SavedProfilesCompanion(
+      id: Value(id),
+      displayName: Value(displayName),
+      role: Value(role),
+    );
+  }
+
+  factory SavedProfile.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SavedProfile(
+      id: serializer.fromJson<String>(json['id']),
+      displayName: serializer.fromJson<String>(json['displayName']),
+      role: $SavedProfilesTable.$converterrole.fromJson(
+        serializer.fromJson<String>(json['role']),
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'displayName': serializer.toJson<String>(displayName),
+      'role': serializer.toJson<String>(
+        $SavedProfilesTable.$converterrole.toJson(role),
+      ),
+    };
+  }
+
+  SavedProfile copyWith({String? id, String? displayName, Role? role}) =>
+      SavedProfile(
+        id: id ?? this.id,
+        displayName: displayName ?? this.displayName,
+        role: role ?? this.role,
+      );
+  SavedProfile copyWithCompanion(SavedProfilesCompanion data) {
+    return SavedProfile(
+      id: data.id.present ? data.id.value : this.id,
+      displayName: data.displayName.present
+          ? data.displayName.value
+          : this.displayName,
+      role: data.role.present ? data.role.value : this.role,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedProfile(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('role: $role')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, displayName, role);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SavedProfile &&
+          other.id == this.id &&
+          other.displayName == this.displayName &&
+          other.role == this.role);
+}
+
+class SavedProfilesCompanion extends UpdateCompanion<SavedProfile> {
+  final Value<String> id;
+  final Value<String> displayName;
+  final Value<Role> role;
+  final Value<int> rowid;
+  const SavedProfilesCompanion({
+    this.id = const Value.absent(),
+    this.displayName = const Value.absent(),
+    this.role = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SavedProfilesCompanion.insert({
+    required String id,
+    required String displayName,
+    required Role role,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       displayName = Value(displayName),
+       role = Value(role);
+  static Insertable<SavedProfile> custom({
+    Expression<String>? id,
+    Expression<String>? displayName,
+    Expression<String>? role,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (displayName != null) 'display_name': displayName,
+      if (role != null) 'role': role,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SavedProfilesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? displayName,
+    Value<Role>? role,
+    Value<int>? rowid,
+  }) {
+    return SavedProfilesCompanion(
+      id: id ?? this.id,
+      displayName: displayName ?? this.displayName,
+      role: role ?? this.role,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (displayName.present) {
+      map['display_name'] = Variable<String>(displayName.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(
+        $SavedProfilesTable.$converterrole.toSql(role.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SavedProfilesCompanion(')
+          ..write('id: $id, ')
+          ..write('displayName: $displayName, ')
+          ..write('role: $role, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SitesTable extends Sites with TableInfo<$SitesTable, Site> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SitesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _addressMeta = const VerificationMeta(
+    'address',
+  );
+  @override
+  late final GeneratedColumn<String> address = GeneratedColumn<String>(
+    'address',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, address];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sites';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Site> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('address')) {
+      context.handle(
+        _addressMeta,
+        address.isAcceptableOrUnknown(data['address']!, _addressMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addressMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Site map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Site(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      address: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}address'],
+      )!,
+    );
+  }
+
+  @override
+  $SitesTable createAlias(String alias) {
+    return $SitesTable(attachedDatabase, alias);
+  }
+}
+
+class Site extends DataClass implements Insertable<Site> {
+  final String id;
+  final String name;
+  final String address;
+  const Site({required this.id, required this.name, required this.address});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['address'] = Variable<String>(address);
+    return map;
+  }
+
+  SitesCompanion toCompanion(bool nullToAbsent) {
+    return SitesCompanion(
+      id: Value(id),
+      name: Value(name),
+      address: Value(address),
+    );
+  }
+
+  factory Site.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Site(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      address: serializer.fromJson<String>(json['address']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'address': serializer.toJson<String>(address),
+    };
+  }
+
+  Site copyWith({String? id, String? name, String? address}) => Site(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    address: address ?? this.address,
+  );
+  Site copyWithCompanion(SitesCompanion data) {
+    return Site(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      address: data.address.present ? data.address.value : this.address,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Site(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('address: $address')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, address);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Site &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.address == this.address);
+}
+
+class SitesCompanion extends UpdateCompanion<Site> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> address;
+  final Value<int> rowid;
+  const SitesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.address = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SitesCompanion.insert({
+    required String id,
+    required String name,
+    required String address,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       address = Value(address);
+  static Insertable<Site> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? address,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (address != null) 'address': address,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SitesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? address,
+    Value<int>? rowid,
+  }) {
+    return SitesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      address: address ?? this.address,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (address.present) {
+      map['address'] = Variable<String>(address.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SitesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('address: $address, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $EquipmentTableTable extends EquipmentTable
+    with TableInfo<$EquipmentTableTable, Equipment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EquipmentTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _codeMeta = const VerificationMeta('code');
+  @override
+  late final GeneratedColumn<String> code = GeneratedColumn<String>(
+    'code',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _siteIdMeta = const VerificationMeta('siteId');
+  @override
+  late final GeneratedColumn<String> siteId = GeneratedColumn<String>(
+    'site_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES sites (id)',
+    ),
+  );
+  static const VerificationMeta _checklistIdMeta = const VerificationMeta(
+    'checklistId',
+  );
+  @override
+  late final GeneratedColumn<String> checklistId = GeneratedColumn<String>(
+    'checklist_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _availableMeta = const VerificationMeta(
+    'available',
+  );
+  @override
+  late final GeneratedColumn<bool> available = GeneratedColumn<bool>(
+    'available',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("available" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    code,
+    name,
+    siteId,
+    checklistId,
+    available,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'equipment';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Equipment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('code')) {
+      context.handle(
+        _codeMeta,
+        code.isAcceptableOrUnknown(data['code']!, _codeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_codeMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('site_id')) {
+      context.handle(
+        _siteIdMeta,
+        siteId.isAcceptableOrUnknown(data['site_id']!, _siteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_siteIdMeta);
+    }
+    if (data.containsKey('checklist_id')) {
+      context.handle(
+        _checklistIdMeta,
+        checklistId.isAcceptableOrUnknown(
+          data['checklist_id']!,
+          _checklistIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_checklistIdMeta);
+    }
+    if (data.containsKey('available')) {
+      context.handle(
+        _availableMeta,
+        available.isAcceptableOrUnknown(data['available']!, _availableMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_availableMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Equipment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Equipment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      code: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}code'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      siteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_id'],
+      )!,
+      checklistId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}checklist_id'],
+      )!,
+      available: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}available'],
+      )!,
+    );
+  }
+
+  @override
+  $EquipmentTableTable createAlias(String alias) {
+    return $EquipmentTableTable(attachedDatabase, alias);
+  }
+}
+
+class Equipment extends DataClass implements Insertable<Equipment> {
+  final String id;
+  final String code;
+  final String name;
+  final String siteId;
+  final String checklistId;
+  final bool available;
+  const Equipment({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.siteId,
+    required this.checklistId,
+    required this.available,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['code'] = Variable<String>(code);
+    map['name'] = Variable<String>(name);
+    map['site_id'] = Variable<String>(siteId);
+    map['checklist_id'] = Variable<String>(checklistId);
+    map['available'] = Variable<bool>(available);
+    return map;
+  }
+
+  EquipmentTableCompanion toCompanion(bool nullToAbsent) {
+    return EquipmentTableCompanion(
+      id: Value(id),
+      code: Value(code),
+      name: Value(name),
+      siteId: Value(siteId),
+      checklistId: Value(checklistId),
+      available: Value(available),
+    );
+  }
+
+  factory Equipment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Equipment(
+      id: serializer.fromJson<String>(json['id']),
+      code: serializer.fromJson<String>(json['code']),
+      name: serializer.fromJson<String>(json['name']),
+      siteId: serializer.fromJson<String>(json['siteId']),
+      checklistId: serializer.fromJson<String>(json['checklistId']),
+      available: serializer.fromJson<bool>(json['available']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'code': serializer.toJson<String>(code),
+      'name': serializer.toJson<String>(name),
+      'siteId': serializer.toJson<String>(siteId),
+      'checklistId': serializer.toJson<String>(checklistId),
+      'available': serializer.toJson<bool>(available),
+    };
+  }
+
+  Equipment copyWith({
+    String? id,
+    String? code,
+    String? name,
+    String? siteId,
+    String? checklistId,
+    bool? available,
+  }) => Equipment(
+    id: id ?? this.id,
+    code: code ?? this.code,
+    name: name ?? this.name,
+    siteId: siteId ?? this.siteId,
+    checklistId: checklistId ?? this.checklistId,
+    available: available ?? this.available,
+  );
+  Equipment copyWithCompanion(EquipmentTableCompanion data) {
+    return Equipment(
+      id: data.id.present ? data.id.value : this.id,
+      code: data.code.present ? data.code.value : this.code,
+      name: data.name.present ? data.name.value : this.name,
+      siteId: data.siteId.present ? data.siteId.value : this.siteId,
+      checklistId: data.checklistId.present
+          ? data.checklistId.value
+          : this.checklistId,
+      available: data.available.present ? data.available.value : this.available,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Equipment(')
+          ..write('id: $id, ')
+          ..write('code: $code, ')
+          ..write('name: $name, ')
+          ..write('siteId: $siteId, ')
+          ..write('checklistId: $checklistId, ')
+          ..write('available: $available')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, code, name, siteId, checklistId, available);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Equipment &&
+          other.id == this.id &&
+          other.code == this.code &&
+          other.name == this.name &&
+          other.siteId == this.siteId &&
+          other.checklistId == this.checklistId &&
+          other.available == this.available);
+}
+
+class EquipmentTableCompanion extends UpdateCompanion<Equipment> {
+  final Value<String> id;
+  final Value<String> code;
+  final Value<String> name;
+  final Value<String> siteId;
+  final Value<String> checklistId;
+  final Value<bool> available;
+  final Value<int> rowid;
+  const EquipmentTableCompanion({
+    this.id = const Value.absent(),
+    this.code = const Value.absent(),
+    this.name = const Value.absent(),
+    this.siteId = const Value.absent(),
+    this.checklistId = const Value.absent(),
+    this.available = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EquipmentTableCompanion.insert({
+    required String id,
+    required String code,
+    required String name,
+    required String siteId,
+    required String checklistId,
+    required bool available,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       code = Value(code),
+       name = Value(name),
+       siteId = Value(siteId),
+       checklistId = Value(checklistId),
+       available = Value(available);
+  static Insertable<Equipment> custom({
+    Expression<String>? id,
+    Expression<String>? code,
+    Expression<String>? name,
+    Expression<String>? siteId,
+    Expression<String>? checklistId,
+    Expression<bool>? available,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (code != null) 'code': code,
+      if (name != null) 'name': name,
+      if (siteId != null) 'site_id': siteId,
+      if (checklistId != null) 'checklist_id': checklistId,
+      if (available != null) 'available': available,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EquipmentTableCompanion copyWith({
+    Value<String>? id,
+    Value<String>? code,
+    Value<String>? name,
+    Value<String>? siteId,
+    Value<String>? checklistId,
+    Value<bool>? available,
+    Value<int>? rowid,
+  }) {
+    return EquipmentTableCompanion(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      siteId: siteId ?? this.siteId,
+      checklistId: checklistId ?? this.checklistId,
+      available: available ?? this.available,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (code.present) {
+      map['code'] = Variable<String>(code.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (siteId.present) {
+      map['site_id'] = Variable<String>(siteId.value);
+    }
+    if (checklistId.present) {
+      map['checklist_id'] = Variable<String>(checklistId.value);
+    }
+    if (available.present) {
+      map['available'] = Variable<bool>(available.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EquipmentTableCompanion(')
+          ..write('id: $id, ')
+          ..write('code: $code, ')
+          ..write('name: $name, ')
+          ..write('siteId: $siteId, ')
+          ..write('checklistId: $checklistId, ')
+          ..write('available: $available, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ChecklistVersionsTable extends ChecklistVersions
+    with TableInfo<$ChecklistVersionsTable, ChecklistVersion> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChecklistVersionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _checklistIdMeta = const VerificationMeta(
+    'checklistId',
+  );
+  @override
+  late final GeneratedColumn<String> checklistId = GeneratedColumn<String>(
+    'checklist_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _numberMeta = const VerificationMeta('number');
+  @override
+  late final GeneratedColumn<int> number = GeneratedColumn<int>(
+    'number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currentMeta = const VerificationMeta(
+    'current',
+  );
+  @override
+  late final GeneratedColumn<bool> current = GeneratedColumn<bool>(
+    'current',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("current" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    checklistId,
+    name,
+    number,
+    current,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'checklist_versions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChecklistVersion> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('checklist_id')) {
+      context.handle(
+        _checklistIdMeta,
+        checklistId.isAcceptableOrUnknown(
+          data['checklist_id']!,
+          _checklistIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_checklistIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('number')) {
+      context.handle(
+        _numberMeta,
+        number.isAcceptableOrUnknown(data['number']!, _numberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_numberMeta);
+    }
+    if (data.containsKey('current')) {
+      context.handle(
+        _currentMeta,
+        current.isAcceptableOrUnknown(data['current']!, _currentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ChecklistVersion map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChecklistVersion(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      checklistId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}checklist_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      number: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}number'],
+      )!,
+      current: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}current'],
+      )!,
+    );
+  }
+
+  @override
+  $ChecklistVersionsTable createAlias(String alias) {
+    return $ChecklistVersionsTable(attachedDatabase, alias);
+  }
+}
+
+class ChecklistVersion extends DataClass
+    implements Insertable<ChecklistVersion> {
+  final String id;
+  final String checklistId;
+  final String name;
+  final int number;
+  final bool current;
+  const ChecklistVersion({
+    required this.id,
+    required this.checklistId,
+    required this.name,
+    required this.number,
+    required this.current,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['checklist_id'] = Variable<String>(checklistId);
+    map['name'] = Variable<String>(name);
+    map['number'] = Variable<int>(number);
+    map['current'] = Variable<bool>(current);
+    return map;
+  }
+
+  ChecklistVersionsCompanion toCompanion(bool nullToAbsent) {
+    return ChecklistVersionsCompanion(
+      id: Value(id),
+      checklistId: Value(checklistId),
+      name: Value(name),
+      number: Value(number),
+      current: Value(current),
+    );
+  }
+
+  factory ChecklistVersion.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChecklistVersion(
+      id: serializer.fromJson<String>(json['id']),
+      checklistId: serializer.fromJson<String>(json['checklistId']),
+      name: serializer.fromJson<String>(json['name']),
+      number: serializer.fromJson<int>(json['number']),
+      current: serializer.fromJson<bool>(json['current']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'checklistId': serializer.toJson<String>(checklistId),
+      'name': serializer.toJson<String>(name),
+      'number': serializer.toJson<int>(number),
+      'current': serializer.toJson<bool>(current),
+    };
+  }
+
+  ChecklistVersion copyWith({
+    String? id,
+    String? checklistId,
+    String? name,
+    int? number,
+    bool? current,
+  }) => ChecklistVersion(
+    id: id ?? this.id,
+    checklistId: checklistId ?? this.checklistId,
+    name: name ?? this.name,
+    number: number ?? this.number,
+    current: current ?? this.current,
+  );
+  ChecklistVersion copyWithCompanion(ChecklistVersionsCompanion data) {
+    return ChecklistVersion(
+      id: data.id.present ? data.id.value : this.id,
+      checklistId: data.checklistId.present
+          ? data.checklistId.value
+          : this.checklistId,
+      name: data.name.present ? data.name.value : this.name,
+      number: data.number.present ? data.number.value : this.number,
+      current: data.current.present ? data.current.value : this.current,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistVersion(')
+          ..write('id: $id, ')
+          ..write('checklistId: $checklistId, ')
+          ..write('name: $name, ')
+          ..write('number: $number, ')
+          ..write('current: $current')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, checklistId, name, number, current);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChecklistVersion &&
+          other.id == this.id &&
+          other.checklistId == this.checklistId &&
+          other.name == this.name &&
+          other.number == this.number &&
+          other.current == this.current);
+}
+
+class ChecklistVersionsCompanion extends UpdateCompanion<ChecklistVersion> {
+  final Value<String> id;
+  final Value<String> checklistId;
+  final Value<String> name;
+  final Value<int> number;
+  final Value<bool> current;
+  final Value<int> rowid;
+  const ChecklistVersionsCompanion({
+    this.id = const Value.absent(),
+    this.checklistId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.number = const Value.absent(),
+    this.current = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChecklistVersionsCompanion.insert({
+    required String id,
+    required String checklistId,
+    required String name,
+    required int number,
+    required bool current,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       checklistId = Value(checklistId),
+       name = Value(name),
+       number = Value(number),
+       current = Value(current);
+  static Insertable<ChecklistVersion> custom({
+    Expression<String>? id,
+    Expression<String>? checklistId,
+    Expression<String>? name,
+    Expression<int>? number,
+    Expression<bool>? current,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (checklistId != null) 'checklist_id': checklistId,
+      if (name != null) 'name': name,
+      if (number != null) 'number': number,
+      if (current != null) 'current': current,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChecklistVersionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? checklistId,
+    Value<String>? name,
+    Value<int>? number,
+    Value<bool>? current,
+    Value<int>? rowid,
+  }) {
+    return ChecklistVersionsCompanion(
+      id: id ?? this.id,
+      checklistId: checklistId ?? this.checklistId,
+      name: name ?? this.name,
+      number: number ?? this.number,
+      current: current ?? this.current,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (checklistId.present) {
+      map['checklist_id'] = Variable<String>(checklistId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (number.present) {
+      map['number'] = Variable<int>(number.value);
+    }
+    if (current.present) {
+      map['current'] = Variable<bool>(current.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistVersionsCompanion(')
+          ..write('id: $id, ')
+          ..write('checklistId: $checklistId, ')
+          ..write('name: $name, ')
+          ..write('number: $number, ')
+          ..write('current: $current, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ChecklistItemsTable extends ChecklistItems
+    with TableInfo<$ChecklistItemsTable, ChecklistItem> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChecklistItemsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _versionIdMeta = const VerificationMeta(
+    'versionId',
+  );
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+    'version_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES checklist_versions (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _promptMeta = const VerificationMeta('prompt');
+  @override
+  late final GeneratedColumn<String> prompt = GeneratedColumn<String>(
+    'prompt',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ItemKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<ItemKind>($ChecklistItemsTable.$converterkind);
+  static const VerificationMeta _requiredMeta = const VerificationMeta(
+    'required',
+  );
+  @override
+  late final GeneratedColumn<bool> required = GeneratedColumn<bool>(
+    'required',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("required" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _minimumMeta = const VerificationMeta(
+    'minimum',
+  );
+  @override
+  late final GeneratedColumn<double> minimum = GeneratedColumn<double>(
+    'minimum',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _maximumMeta = const VerificationMeta(
+    'maximum',
+  );
+  @override
+  late final GeneratedColumn<double> maximum = GeneratedColumn<double>(
+    'maximum',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _unitMeta = const VerificationMeta('unit');
+  @override
+  late final GeneratedColumn<String> unit = GeneratedColumn<String>(
+    'unit',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoOnFailureMeta = const VerificationMeta(
+    'photoOnFailure',
+  );
+  @override
+  late final GeneratedColumn<bool> photoOnFailure = GeneratedColumn<bool>(
+    'photo_on_failure',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("photo_on_failure" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _criticalMeta = const VerificationMeta(
+    'critical',
+  );
+  @override
+  late final GeneratedColumn<bool> critical = GeneratedColumn<bool>(
+    'critical',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("critical" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    versionId,
+    position,
+    prompt,
+    kind,
+    required,
+    minimum,
+    maximum,
+    unit,
+    photoOnFailure,
+    critical,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'checklist_items';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChecklistItem> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('version_id')) {
+      context.handle(
+        _versionIdMeta,
+        versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_positionMeta);
+    }
+    if (data.containsKey('prompt')) {
+      context.handle(
+        _promptMeta,
+        prompt.isAcceptableOrUnknown(data['prompt']!, _promptMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_promptMeta);
+    }
+    if (data.containsKey('required')) {
+      context.handle(
+        _requiredMeta,
+        required.isAcceptableOrUnknown(data['required']!, _requiredMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_requiredMeta);
+    }
+    if (data.containsKey('minimum')) {
+      context.handle(
+        _minimumMeta,
+        minimum.isAcceptableOrUnknown(data['minimum']!, _minimumMeta),
+      );
+    }
+    if (data.containsKey('maximum')) {
+      context.handle(
+        _maximumMeta,
+        maximum.isAcceptableOrUnknown(data['maximum']!, _maximumMeta),
+      );
+    }
+    if (data.containsKey('unit')) {
+      context.handle(
+        _unitMeta,
+        unit.isAcceptableOrUnknown(data['unit']!, _unitMeta),
+      );
+    }
+    if (data.containsKey('photo_on_failure')) {
+      context.handle(
+        _photoOnFailureMeta,
+        photoOnFailure.isAcceptableOrUnknown(
+          data['photo_on_failure']!,
+          _photoOnFailureMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_photoOnFailureMeta);
+    }
+    if (data.containsKey('critical')) {
+      context.handle(
+        _criticalMeta,
+        critical.isAcceptableOrUnknown(data['critical']!, _criticalMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_criticalMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ChecklistItem map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChecklistItem(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      versionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}version_id'],
+      )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      )!,
+      prompt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}prompt'],
+      )!,
+      kind: $ChecklistItemsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      required: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}required'],
+      )!,
+      minimum: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}minimum'],
+      ),
+      maximum: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}maximum'],
+      ),
+      unit: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}unit'],
+      ),
+      photoOnFailure: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}photo_on_failure'],
+      )!,
+      critical: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}critical'],
+      )!,
+    );
+  }
+
+  @override
+  $ChecklistItemsTable createAlias(String alias) {
+    return $ChecklistItemsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<ItemKind, String, String> $converterkind =
+      const EnumNameConverter<ItemKind>(ItemKind.values);
+}
+
+class ChecklistItem extends DataClass implements Insertable<ChecklistItem> {
+  final String id;
+  final String versionId;
+  final int position;
+  final String prompt;
+  final ItemKind kind;
+  final bool required;
+  final double? minimum;
+  final double? maximum;
+  final String? unit;
+  final bool photoOnFailure;
+  final bool critical;
+  const ChecklistItem({
+    required this.id,
+    required this.versionId,
+    required this.position,
+    required this.prompt,
+    required this.kind,
+    required this.required,
+    this.minimum,
+    this.maximum,
+    this.unit,
+    required this.photoOnFailure,
+    required this.critical,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['version_id'] = Variable<String>(versionId);
+    map['position'] = Variable<int>(position);
+    map['prompt'] = Variable<String>(prompt);
+    {
+      map['kind'] = Variable<String>(
+        $ChecklistItemsTable.$converterkind.toSql(kind),
+      );
+    }
+    map['required'] = Variable<bool>(required);
+    if (!nullToAbsent || minimum != null) {
+      map['minimum'] = Variable<double>(minimum);
+    }
+    if (!nullToAbsent || maximum != null) {
+      map['maximum'] = Variable<double>(maximum);
+    }
+    if (!nullToAbsent || unit != null) {
+      map['unit'] = Variable<String>(unit);
+    }
+    map['photo_on_failure'] = Variable<bool>(photoOnFailure);
+    map['critical'] = Variable<bool>(critical);
+    return map;
+  }
+
+  ChecklistItemsCompanion toCompanion(bool nullToAbsent) {
+    return ChecklistItemsCompanion(
+      id: Value(id),
+      versionId: Value(versionId),
+      position: Value(position),
+      prompt: Value(prompt),
+      kind: Value(kind),
+      required: Value(required),
+      minimum: minimum == null && nullToAbsent
+          ? const Value.absent()
+          : Value(minimum),
+      maximum: maximum == null && nullToAbsent
+          ? const Value.absent()
+          : Value(maximum),
+      unit: unit == null && nullToAbsent ? const Value.absent() : Value(unit),
+      photoOnFailure: Value(photoOnFailure),
+      critical: Value(critical),
+    );
+  }
+
+  factory ChecklistItem.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChecklistItem(
+      id: serializer.fromJson<String>(json['id']),
+      versionId: serializer.fromJson<String>(json['versionId']),
+      position: serializer.fromJson<int>(json['position']),
+      prompt: serializer.fromJson<String>(json['prompt']),
+      kind: $ChecklistItemsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      required: serializer.fromJson<bool>(json['required']),
+      minimum: serializer.fromJson<double?>(json['minimum']),
+      maximum: serializer.fromJson<double?>(json['maximum']),
+      unit: serializer.fromJson<String?>(json['unit']),
+      photoOnFailure: serializer.fromJson<bool>(json['photoOnFailure']),
+      critical: serializer.fromJson<bool>(json['critical']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'versionId': serializer.toJson<String>(versionId),
+      'position': serializer.toJson<int>(position),
+      'prompt': serializer.toJson<String>(prompt),
+      'kind': serializer.toJson<String>(
+        $ChecklistItemsTable.$converterkind.toJson(kind),
+      ),
+      'required': serializer.toJson<bool>(required),
+      'minimum': serializer.toJson<double?>(minimum),
+      'maximum': serializer.toJson<double?>(maximum),
+      'unit': serializer.toJson<String?>(unit),
+      'photoOnFailure': serializer.toJson<bool>(photoOnFailure),
+      'critical': serializer.toJson<bool>(critical),
+    };
+  }
+
+  ChecklistItem copyWith({
+    String? id,
+    String? versionId,
+    int? position,
+    String? prompt,
+    ItemKind? kind,
+    bool? required,
+    Value<double?> minimum = const Value.absent(),
+    Value<double?> maximum = const Value.absent(),
+    Value<String?> unit = const Value.absent(),
+    bool? photoOnFailure,
+    bool? critical,
+  }) => ChecklistItem(
+    id: id ?? this.id,
+    versionId: versionId ?? this.versionId,
+    position: position ?? this.position,
+    prompt: prompt ?? this.prompt,
+    kind: kind ?? this.kind,
+    required: required ?? this.required,
+    minimum: minimum.present ? minimum.value : this.minimum,
+    maximum: maximum.present ? maximum.value : this.maximum,
+    unit: unit.present ? unit.value : this.unit,
+    photoOnFailure: photoOnFailure ?? this.photoOnFailure,
+    critical: critical ?? this.critical,
+  );
+  ChecklistItem copyWithCompanion(ChecklistItemsCompanion data) {
+    return ChecklistItem(
+      id: data.id.present ? data.id.value : this.id,
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      position: data.position.present ? data.position.value : this.position,
+      prompt: data.prompt.present ? data.prompt.value : this.prompt,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      required: data.required.present ? data.required.value : this.required,
+      minimum: data.minimum.present ? data.minimum.value : this.minimum,
+      maximum: data.maximum.present ? data.maximum.value : this.maximum,
+      unit: data.unit.present ? data.unit.value : this.unit,
+      photoOnFailure: data.photoOnFailure.present
+          ? data.photoOnFailure.value
+          : this.photoOnFailure,
+      critical: data.critical.present ? data.critical.value : this.critical,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistItem(')
+          ..write('id: $id, ')
+          ..write('versionId: $versionId, ')
+          ..write('position: $position, ')
+          ..write('prompt: $prompt, ')
+          ..write('kind: $kind, ')
+          ..write('required: $required, ')
+          ..write('minimum: $minimum, ')
+          ..write('maximum: $maximum, ')
+          ..write('unit: $unit, ')
+          ..write('photoOnFailure: $photoOnFailure, ')
+          ..write('critical: $critical')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    versionId,
+    position,
+    prompt,
+    kind,
+    required,
+    minimum,
+    maximum,
+    unit,
+    photoOnFailure,
+    critical,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChecklistItem &&
+          other.id == this.id &&
+          other.versionId == this.versionId &&
+          other.position == this.position &&
+          other.prompt == this.prompt &&
+          other.kind == this.kind &&
+          other.required == this.required &&
+          other.minimum == this.minimum &&
+          other.maximum == this.maximum &&
+          other.unit == this.unit &&
+          other.photoOnFailure == this.photoOnFailure &&
+          other.critical == this.critical);
+}
+
+class ChecklistItemsCompanion extends UpdateCompanion<ChecklistItem> {
+  final Value<String> id;
+  final Value<String> versionId;
+  final Value<int> position;
+  final Value<String> prompt;
+  final Value<ItemKind> kind;
+  final Value<bool> required;
+  final Value<double?> minimum;
+  final Value<double?> maximum;
+  final Value<String?> unit;
+  final Value<bool> photoOnFailure;
+  final Value<bool> critical;
+  final Value<int> rowid;
+  const ChecklistItemsCompanion({
+    this.id = const Value.absent(),
+    this.versionId = const Value.absent(),
+    this.position = const Value.absent(),
+    this.prompt = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.required = const Value.absent(),
+    this.minimum = const Value.absent(),
+    this.maximum = const Value.absent(),
+    this.unit = const Value.absent(),
+    this.photoOnFailure = const Value.absent(),
+    this.critical = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChecklistItemsCompanion.insert({
+    required String id,
+    required String versionId,
+    required int position,
+    required String prompt,
+    required ItemKind kind,
+    required bool required,
+    this.minimum = const Value.absent(),
+    this.maximum = const Value.absent(),
+    this.unit = const Value.absent(),
+    required bool photoOnFailure,
+    required bool critical,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       versionId = Value(versionId),
+       position = Value(position),
+       prompt = Value(prompt),
+       kind = Value(kind),
+       required = Value(required),
+       photoOnFailure = Value(photoOnFailure),
+       critical = Value(critical);
+  static Insertable<ChecklistItem> custom({
+    Expression<String>? id,
+    Expression<String>? versionId,
+    Expression<int>? position,
+    Expression<String>? prompt,
+    Expression<String>? kind,
+    Expression<bool>? required,
+    Expression<double>? minimum,
+    Expression<double>? maximum,
+    Expression<String>? unit,
+    Expression<bool>? photoOnFailure,
+    Expression<bool>? critical,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (versionId != null) 'version_id': versionId,
+      if (position != null) 'position': position,
+      if (prompt != null) 'prompt': prompt,
+      if (kind != null) 'kind': kind,
+      if (required != null) 'required': required,
+      if (minimum != null) 'minimum': minimum,
+      if (maximum != null) 'maximum': maximum,
+      if (unit != null) 'unit': unit,
+      if (photoOnFailure != null) 'photo_on_failure': photoOnFailure,
+      if (critical != null) 'critical': critical,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChecklistItemsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? versionId,
+    Value<int>? position,
+    Value<String>? prompt,
+    Value<ItemKind>? kind,
+    Value<bool>? required,
+    Value<double?>? minimum,
+    Value<double?>? maximum,
+    Value<String?>? unit,
+    Value<bool>? photoOnFailure,
+    Value<bool>? critical,
+    Value<int>? rowid,
+  }) {
+    return ChecklistItemsCompanion(
+      id: id ?? this.id,
+      versionId: versionId ?? this.versionId,
+      position: position ?? this.position,
+      prompt: prompt ?? this.prompt,
+      kind: kind ?? this.kind,
+      required: required ?? this.required,
+      minimum: minimum ?? this.minimum,
+      maximum: maximum ?? this.maximum,
+      unit: unit ?? this.unit,
+      photoOnFailure: photoOnFailure ?? this.photoOnFailure,
+      critical: critical ?? this.critical,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (prompt.present) {
+      map['prompt'] = Variable<String>(prompt.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $ChecklistItemsTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (required.present) {
+      map['required'] = Variable<bool>(required.value);
+    }
+    if (minimum.present) {
+      map['minimum'] = Variable<double>(minimum.value);
+    }
+    if (maximum.present) {
+      map['maximum'] = Variable<double>(maximum.value);
+    }
+    if (unit.present) {
+      map['unit'] = Variable<String>(unit.value);
+    }
+    if (photoOnFailure.present) {
+      map['photo_on_failure'] = Variable<bool>(photoOnFailure.value);
+    }
+    if (critical.present) {
+      map['critical'] = Variable<bool>(critical.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChecklistItemsCompanion(')
+          ..write('id: $id, ')
+          ..write('versionId: $versionId, ')
+          ..write('position: $position, ')
+          ..write('prompt: $prompt, ')
+          ..write('kind: $kind, ')
+          ..write('required: $required, ')
+          ..write('minimum: $minimum, ')
+          ..write('maximum: $maximum, ')
+          ..write('unit: $unit, ')
+          ..write('photoOnFailure: $photoOnFailure, ')
+          ..write('critical: $critical, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AssignmentsTable extends Assignments
+    with TableInfo<$AssignmentsTable, Assignment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AssignmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _equipmentIdMeta = const VerificationMeta(
+    'equipmentId',
+  );
+  @override
+  late final GeneratedColumn<String> equipmentId = GeneratedColumn<String>(
+    'equipment_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES equipment (id)',
+    ),
+  );
+  static const VerificationMeta _technicianIdMeta = const VerificationMeta(
+    'technicianId',
+  );
+  @override
+  late final GeneratedColumn<String> technicianId = GeneratedColumn<String>(
+    'technician_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueOnMeta = const VerificationMeta('dueOn');
+  @override
+  late final GeneratedColumn<String> dueOn = GeneratedColumn<String>(
+    'due_on',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, equipmentId, technicianId, dueOn];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'assignments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Assignment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('equipment_id')) {
+      context.handle(
+        _equipmentIdMeta,
+        equipmentId.isAcceptableOrUnknown(
+          data['equipment_id']!,
+          _equipmentIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_equipmentIdMeta);
+    }
+    if (data.containsKey('technician_id')) {
+      context.handle(
+        _technicianIdMeta,
+        technicianId.isAcceptableOrUnknown(
+          data['technician_id']!,
+          _technicianIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_technicianIdMeta);
+    }
+    if (data.containsKey('due_on')) {
+      context.handle(
+        _dueOnMeta,
+        dueOn.isAcceptableOrUnknown(data['due_on']!, _dueOnMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueOnMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Assignment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Assignment(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      equipmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment_id'],
+      )!,
+      technicianId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}technician_id'],
+      )!,
+      dueOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_on'],
+      )!,
+    );
+  }
+
+  @override
+  $AssignmentsTable createAlias(String alias) {
+    return $AssignmentsTable(attachedDatabase, alias);
+  }
+}
+
+class Assignment extends DataClass implements Insertable<Assignment> {
+  final String id;
+  final String equipmentId;
+  final String technicianId;
+  final String dueOn;
+  const Assignment({
+    required this.id,
+    required this.equipmentId,
+    required this.technicianId,
+    required this.dueOn,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['equipment_id'] = Variable<String>(equipmentId);
+    map['technician_id'] = Variable<String>(technicianId);
+    map['due_on'] = Variable<String>(dueOn);
+    return map;
+  }
+
+  AssignmentsCompanion toCompanion(bool nullToAbsent) {
+    return AssignmentsCompanion(
+      id: Value(id),
+      equipmentId: Value(equipmentId),
+      technicianId: Value(technicianId),
+      dueOn: Value(dueOn),
+    );
+  }
+
+  factory Assignment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Assignment(
+      id: serializer.fromJson<String>(json['id']),
+      equipmentId: serializer.fromJson<String>(json['equipmentId']),
+      technicianId: serializer.fromJson<String>(json['technicianId']),
+      dueOn: serializer.fromJson<String>(json['dueOn']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'equipmentId': serializer.toJson<String>(equipmentId),
+      'technicianId': serializer.toJson<String>(technicianId),
+      'dueOn': serializer.toJson<String>(dueOn),
+    };
+  }
+
+  Assignment copyWith({
+    String? id,
+    String? equipmentId,
+    String? technicianId,
+    String? dueOn,
+  }) => Assignment(
+    id: id ?? this.id,
+    equipmentId: equipmentId ?? this.equipmentId,
+    technicianId: technicianId ?? this.technicianId,
+    dueOn: dueOn ?? this.dueOn,
+  );
+  Assignment copyWithCompanion(AssignmentsCompanion data) {
+    return Assignment(
+      id: data.id.present ? data.id.value : this.id,
+      equipmentId: data.equipmentId.present
+          ? data.equipmentId.value
+          : this.equipmentId,
+      technicianId: data.technicianId.present
+          ? data.technicianId.value
+          : this.technicianId,
+      dueOn: data.dueOn.present ? data.dueOn.value : this.dueOn,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Assignment(')
+          ..write('id: $id, ')
+          ..write('equipmentId: $equipmentId, ')
+          ..write('technicianId: $technicianId, ')
+          ..write('dueOn: $dueOn')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, equipmentId, technicianId, dueOn);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Assignment &&
+          other.id == this.id &&
+          other.equipmentId == this.equipmentId &&
+          other.technicianId == this.technicianId &&
+          other.dueOn == this.dueOn);
+}
+
+class AssignmentsCompanion extends UpdateCompanion<Assignment> {
+  final Value<String> id;
+  final Value<String> equipmentId;
+  final Value<String> technicianId;
+  final Value<String> dueOn;
+  final Value<int> rowid;
+  const AssignmentsCompanion({
+    this.id = const Value.absent(),
+    this.equipmentId = const Value.absent(),
+    this.technicianId = const Value.absent(),
+    this.dueOn = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AssignmentsCompanion.insert({
+    required String id,
+    required String equipmentId,
+    required String technicianId,
+    required String dueOn,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       equipmentId = Value(equipmentId),
+       technicianId = Value(technicianId),
+       dueOn = Value(dueOn);
+  static Insertable<Assignment> custom({
+    Expression<String>? id,
+    Expression<String>? equipmentId,
+    Expression<String>? technicianId,
+    Expression<String>? dueOn,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (equipmentId != null) 'equipment_id': equipmentId,
+      if (technicianId != null) 'technician_id': technicianId,
+      if (dueOn != null) 'due_on': dueOn,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AssignmentsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? equipmentId,
+    Value<String>? technicianId,
+    Value<String>? dueOn,
+    Value<int>? rowid,
+  }) {
+    return AssignmentsCompanion(
+      id: id ?? this.id,
+      equipmentId: equipmentId ?? this.equipmentId,
+      technicianId: technicianId ?? this.technicianId,
+      dueOn: dueOn ?? this.dueOn,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (equipmentId.present) {
+      map['equipment_id'] = Variable<String>(equipmentId.value);
+    }
+    if (technicianId.present) {
+      map['technician_id'] = Variable<String>(technicianId.value);
+    }
+    if (dueOn.present) {
+      map['due_on'] = Variable<String>(dueOn.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AssignmentsCompanion(')
+          ..write('id: $id, ')
+          ..write('equipmentId: $equipmentId, ')
+          ..write('technicianId: $technicianId, ')
+          ..write('dueOn: $dueOn, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $InspectionsTable extends Inspections
+    with TableInfo<$InspectionsTable, Inspection> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $InspectionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _technicianIdMeta = const VerificationMeta(
+    'technicianId',
+  );
+  @override
+  late final GeneratedColumn<String> technicianId = GeneratedColumn<String>(
+    'technician_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _equipmentIdMeta = const VerificationMeta(
+    'equipmentId',
+  );
+  @override
+  late final GeneratedColumn<String> equipmentId = GeneratedColumn<String>(
+    'equipment_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES equipment (id)',
+    ),
+  );
+  static const VerificationMeta _versionIdMeta = const VerificationMeta(
+    'versionId',
+  );
+  @override
+  late final GeneratedColumn<String> versionId = GeneratedColumn<String>(
+    'version_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES checklist_versions (id)',
+    ),
+  );
+  static const VerificationMeta _assignmentIdMeta = const VerificationMeta(
+    'assignmentId',
+  );
+  @override
+  late final GeneratedColumn<String> assignmentId = GeneratedColumn<String>(
+    'assignment_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _finishedAtMeta = const VerificationMeta(
+    'finishedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> finishedAt = GeneratedColumn<DateTime>(
+    'finished_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<InspectionResult?, String>
+  result = GeneratedColumn<String>(
+    'result',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<InspectionResult?>($InspectionsTable.$converterresultn);
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    technicianId,
+    equipmentId,
+    versionId,
+    assignmentId,
+    startedAt,
+    finishedAt,
+    result,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'inspections';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Inspection> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('technician_id')) {
+      context.handle(
+        _technicianIdMeta,
+        technicianId.isAcceptableOrUnknown(
+          data['technician_id']!,
+          _technicianIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_technicianIdMeta);
+    }
+    if (data.containsKey('equipment_id')) {
+      context.handle(
+        _equipmentIdMeta,
+        equipmentId.isAcceptableOrUnknown(
+          data['equipment_id']!,
+          _equipmentIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_equipmentIdMeta);
+    }
+    if (data.containsKey('version_id')) {
+      context.handle(
+        _versionIdMeta,
+        versionId.isAcceptableOrUnknown(data['version_id']!, _versionIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_versionIdMeta);
+    }
+    if (data.containsKey('assignment_id')) {
+      context.handle(
+        _assignmentIdMeta,
+        assignmentId.isAcceptableOrUnknown(
+          data['assignment_id']!,
+          _assignmentIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_startedAtMeta);
+    }
+    if (data.containsKey('finished_at')) {
+      context.handle(
+        _finishedAtMeta,
+        finishedAt.isAcceptableOrUnknown(data['finished_at']!, _finishedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Inspection map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Inspection(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      technicianId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}technician_id'],
+      )!,
+      equipmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment_id'],
+      )!,
+      versionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}version_id'],
+      )!,
+      assignmentId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assignment_id'],
+      ),
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      finishedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}finished_at'],
+      ),
+      result: $InspectionsTable.$converterresultn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}result'],
+        ),
+      ),
+    );
+  }
+
+  @override
+  $InspectionsTable createAlias(String alias) {
+    return $InspectionsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<InspectionResult, String, String> $converterresult =
+      const EnumNameConverter<InspectionResult>(InspectionResult.values);
+  static JsonTypeConverter2<InspectionResult?, String?, String?>
+  $converterresultn = JsonTypeConverter2.asNullable($converterresult);
+}
+
+class Inspection extends DataClass implements Insertable<Inspection> {
+  final String id;
+  final String technicianId;
+  final String equipmentId;
+  final String versionId;
+  final String? assignmentId;
+  final DateTime startedAt;
+  final DateTime? finishedAt;
+  final InspectionResult? result;
+  const Inspection({
+    required this.id,
+    required this.technicianId,
+    required this.equipmentId,
+    required this.versionId,
+    this.assignmentId,
+    required this.startedAt,
+    this.finishedAt,
+    this.result,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['technician_id'] = Variable<String>(technicianId);
+    map['equipment_id'] = Variable<String>(equipmentId);
+    map['version_id'] = Variable<String>(versionId);
+    if (!nullToAbsent || assignmentId != null) {
+      map['assignment_id'] = Variable<String>(assignmentId);
+    }
+    map['started_at'] = Variable<DateTime>(startedAt);
+    if (!nullToAbsent || finishedAt != null) {
+      map['finished_at'] = Variable<DateTime>(finishedAt);
+    }
+    if (!nullToAbsent || result != null) {
+      map['result'] = Variable<String>(
+        $InspectionsTable.$converterresultn.toSql(result),
+      );
+    }
+    return map;
+  }
+
+  InspectionsCompanion toCompanion(bool nullToAbsent) {
+    return InspectionsCompanion(
+      id: Value(id),
+      technicianId: Value(technicianId),
+      equipmentId: Value(equipmentId),
+      versionId: Value(versionId),
+      assignmentId: assignmentId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignmentId),
+      startedAt: Value(startedAt),
+      finishedAt: finishedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(finishedAt),
+      result: result == null && nullToAbsent
+          ? const Value.absent()
+          : Value(result),
+    );
+  }
+
+  factory Inspection.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Inspection(
+      id: serializer.fromJson<String>(json['id']),
+      technicianId: serializer.fromJson<String>(json['technicianId']),
+      equipmentId: serializer.fromJson<String>(json['equipmentId']),
+      versionId: serializer.fromJson<String>(json['versionId']),
+      assignmentId: serializer.fromJson<String?>(json['assignmentId']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      finishedAt: serializer.fromJson<DateTime?>(json['finishedAt']),
+      result: $InspectionsTable.$converterresultn.fromJson(
+        serializer.fromJson<String?>(json['result']),
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'technicianId': serializer.toJson<String>(technicianId),
+      'equipmentId': serializer.toJson<String>(equipmentId),
+      'versionId': serializer.toJson<String>(versionId),
+      'assignmentId': serializer.toJson<String?>(assignmentId),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'finishedAt': serializer.toJson<DateTime?>(finishedAt),
+      'result': serializer.toJson<String?>(
+        $InspectionsTable.$converterresultn.toJson(result),
+      ),
+    };
+  }
+
+  Inspection copyWith({
+    String? id,
+    String? technicianId,
+    String? equipmentId,
+    String? versionId,
+    Value<String?> assignmentId = const Value.absent(),
+    DateTime? startedAt,
+    Value<DateTime?> finishedAt = const Value.absent(),
+    Value<InspectionResult?> result = const Value.absent(),
+  }) => Inspection(
+    id: id ?? this.id,
+    technicianId: technicianId ?? this.technicianId,
+    equipmentId: equipmentId ?? this.equipmentId,
+    versionId: versionId ?? this.versionId,
+    assignmentId: assignmentId.present ? assignmentId.value : this.assignmentId,
+    startedAt: startedAt ?? this.startedAt,
+    finishedAt: finishedAt.present ? finishedAt.value : this.finishedAt,
+    result: result.present ? result.value : this.result,
+  );
+  Inspection copyWithCompanion(InspectionsCompanion data) {
+    return Inspection(
+      id: data.id.present ? data.id.value : this.id,
+      technicianId: data.technicianId.present
+          ? data.technicianId.value
+          : this.technicianId,
+      equipmentId: data.equipmentId.present
+          ? data.equipmentId.value
+          : this.equipmentId,
+      versionId: data.versionId.present ? data.versionId.value : this.versionId,
+      assignmentId: data.assignmentId.present
+          ? data.assignmentId.value
+          : this.assignmentId,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      finishedAt: data.finishedAt.present
+          ? data.finishedAt.value
+          : this.finishedAt,
+      result: data.result.present ? data.result.value : this.result,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Inspection(')
+          ..write('id: $id, ')
+          ..write('technicianId: $technicianId, ')
+          ..write('equipmentId: $equipmentId, ')
+          ..write('versionId: $versionId, ')
+          ..write('assignmentId: $assignmentId, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('finishedAt: $finishedAt, ')
+          ..write('result: $result')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    technicianId,
+    equipmentId,
+    versionId,
+    assignmentId,
+    startedAt,
+    finishedAt,
+    result,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Inspection &&
+          other.id == this.id &&
+          other.technicianId == this.technicianId &&
+          other.equipmentId == this.equipmentId &&
+          other.versionId == this.versionId &&
+          other.assignmentId == this.assignmentId &&
+          other.startedAt == this.startedAt &&
+          other.finishedAt == this.finishedAt &&
+          other.result == this.result);
+}
+
+class InspectionsCompanion extends UpdateCompanion<Inspection> {
+  final Value<String> id;
+  final Value<String> technicianId;
+  final Value<String> equipmentId;
+  final Value<String> versionId;
+  final Value<String?> assignmentId;
+  final Value<DateTime> startedAt;
+  final Value<DateTime?> finishedAt;
+  final Value<InspectionResult?> result;
+  final Value<int> rowid;
+  const InspectionsCompanion({
+    this.id = const Value.absent(),
+    this.technicianId = const Value.absent(),
+    this.equipmentId = const Value.absent(),
+    this.versionId = const Value.absent(),
+    this.assignmentId = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.finishedAt = const Value.absent(),
+    this.result = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  InspectionsCompanion.insert({
+    required String id,
+    required String technicianId,
+    required String equipmentId,
+    required String versionId,
+    this.assignmentId = const Value.absent(),
+    required DateTime startedAt,
+    this.finishedAt = const Value.absent(),
+    this.result = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       technicianId = Value(technicianId),
+       equipmentId = Value(equipmentId),
+       versionId = Value(versionId),
+       startedAt = Value(startedAt);
+  static Insertable<Inspection> custom({
+    Expression<String>? id,
+    Expression<String>? technicianId,
+    Expression<String>? equipmentId,
+    Expression<String>? versionId,
+    Expression<String>? assignmentId,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? finishedAt,
+    Expression<String>? result,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (technicianId != null) 'technician_id': technicianId,
+      if (equipmentId != null) 'equipment_id': equipmentId,
+      if (versionId != null) 'version_id': versionId,
+      if (assignmentId != null) 'assignment_id': assignmentId,
+      if (startedAt != null) 'started_at': startedAt,
+      if (finishedAt != null) 'finished_at': finishedAt,
+      if (result != null) 'result': result,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  InspectionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? technicianId,
+    Value<String>? equipmentId,
+    Value<String>? versionId,
+    Value<String?>? assignmentId,
+    Value<DateTime>? startedAt,
+    Value<DateTime?>? finishedAt,
+    Value<InspectionResult?>? result,
+    Value<int>? rowid,
+  }) {
+    return InspectionsCompanion(
+      id: id ?? this.id,
+      technicianId: technicianId ?? this.technicianId,
+      equipmentId: equipmentId ?? this.equipmentId,
+      versionId: versionId ?? this.versionId,
+      assignmentId: assignmentId ?? this.assignmentId,
+      startedAt: startedAt ?? this.startedAt,
+      finishedAt: finishedAt ?? this.finishedAt,
+      result: result ?? this.result,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (technicianId.present) {
+      map['technician_id'] = Variable<String>(technicianId.value);
+    }
+    if (equipmentId.present) {
+      map['equipment_id'] = Variable<String>(equipmentId.value);
+    }
+    if (versionId.present) {
+      map['version_id'] = Variable<String>(versionId.value);
+    }
+    if (assignmentId.present) {
+      map['assignment_id'] = Variable<String>(assignmentId.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (finishedAt.present) {
+      map['finished_at'] = Variable<DateTime>(finishedAt.value);
+    }
+    if (result.present) {
+      map['result'] = Variable<String>(
+        $InspectionsTable.$converterresultn.toSql(result.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('InspectionsCompanion(')
+          ..write('id: $id, ')
+          ..write('technicianId: $technicianId, ')
+          ..write('equipmentId: $equipmentId, ')
+          ..write('versionId: $versionId, ')
+          ..write('assignmentId: $assignmentId, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('finishedAt: $finishedAt, ')
+          ..write('result: $result, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AnswersTable extends Answers with TableInfo<$AnswersTable, Answer> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AnswersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _inspectionIdMeta = const VerificationMeta(
+    'inspectionId',
+  );
+  @override
+  late final GeneratedColumn<String> inspectionId = GeneratedColumn<String>(
+    'inspection_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES inspections (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES checklist_items (id)',
+    ),
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _notApplicableMeta = const VerificationMeta(
+    'notApplicable',
+  );
+  @override
+  late final GeneratedColumn<bool> notApplicable = GeneratedColumn<bool>(
+    'not_applicable',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("not_applicable" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    inspectionId,
+    itemId,
+    value,
+    note,
+    notApplicable,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'answers';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Answer> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('inspection_id')) {
+      context.handle(
+        _inspectionIdMeta,
+        inspectionId.isAcceptableOrUnknown(
+          data['inspection_id']!,
+          _inspectionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inspectionIdMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+        _noteMeta,
+        note.isAcceptableOrUnknown(data['note']!, _noteMeta),
+      );
+    }
+    if (data.containsKey('not_applicable')) {
+      context.handle(
+        _notApplicableMeta,
+        notApplicable.isAcceptableOrUnknown(
+          data['not_applicable']!,
+          _notApplicableMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {inspectionId, itemId};
+  @override
+  Answer map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Answer(
+      inspectionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inspection_id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+      note: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note'],
+      )!,
+      notApplicable: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}not_applicable'],
+      )!,
+    );
+  }
+
+  @override
+  $AnswersTable createAlias(String alias) {
+    return $AnswersTable(attachedDatabase, alias);
+  }
+}
+
+class Answer extends DataClass implements Insertable<Answer> {
+  final String inspectionId;
+  final String itemId;
+  final String value;
+  final String note;
+  final bool notApplicable;
+  const Answer({
+    required this.inspectionId,
+    required this.itemId,
+    required this.value,
+    required this.note,
+    required this.notApplicable,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['inspection_id'] = Variable<String>(inspectionId);
+    map['item_id'] = Variable<String>(itemId);
+    map['value'] = Variable<String>(value);
+    map['note'] = Variable<String>(note);
+    map['not_applicable'] = Variable<bool>(notApplicable);
+    return map;
+  }
+
+  AnswersCompanion toCompanion(bool nullToAbsent) {
+    return AnswersCompanion(
+      inspectionId: Value(inspectionId),
+      itemId: Value(itemId),
+      value: Value(value),
+      note: Value(note),
+      notApplicable: Value(notApplicable),
+    );
+  }
+
+  factory Answer.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Answer(
+      inspectionId: serializer.fromJson<String>(json['inspectionId']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      value: serializer.fromJson<String>(json['value']),
+      note: serializer.fromJson<String>(json['note']),
+      notApplicable: serializer.fromJson<bool>(json['notApplicable']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'inspectionId': serializer.toJson<String>(inspectionId),
+      'itemId': serializer.toJson<String>(itemId),
+      'value': serializer.toJson<String>(value),
+      'note': serializer.toJson<String>(note),
+      'notApplicable': serializer.toJson<bool>(notApplicable),
+    };
+  }
+
+  Answer copyWith({
+    String? inspectionId,
+    String? itemId,
+    String? value,
+    String? note,
+    bool? notApplicable,
+  }) => Answer(
+    inspectionId: inspectionId ?? this.inspectionId,
+    itemId: itemId ?? this.itemId,
+    value: value ?? this.value,
+    note: note ?? this.note,
+    notApplicable: notApplicable ?? this.notApplicable,
+  );
+  Answer copyWithCompanion(AnswersCompanion data) {
+    return Answer(
+      inspectionId: data.inspectionId.present
+          ? data.inspectionId.value
+          : this.inspectionId,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      value: data.value.present ? data.value.value : this.value,
+      note: data.note.present ? data.note.value : this.note,
+      notApplicable: data.notApplicable.present
+          ? data.notApplicable.value
+          : this.notApplicable,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Answer(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('itemId: $itemId, ')
+          ..write('value: $value, ')
+          ..write('note: $note, ')
+          ..write('notApplicable: $notApplicable')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(inspectionId, itemId, value, note, notApplicable);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Answer &&
+          other.inspectionId == this.inspectionId &&
+          other.itemId == this.itemId &&
+          other.value == this.value &&
+          other.note == this.note &&
+          other.notApplicable == this.notApplicable);
+}
+
+class AnswersCompanion extends UpdateCompanion<Answer> {
+  final Value<String> inspectionId;
+  final Value<String> itemId;
+  final Value<String> value;
+  final Value<String> note;
+  final Value<bool> notApplicable;
+  final Value<int> rowid;
+  const AnswersCompanion({
+    this.inspectionId = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.value = const Value.absent(),
+    this.note = const Value.absent(),
+    this.notApplicable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AnswersCompanion.insert({
+    required String inspectionId,
+    required String itemId,
+    this.value = const Value.absent(),
+    this.note = const Value.absent(),
+    this.notApplicable = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : inspectionId = Value(inspectionId),
+       itemId = Value(itemId);
+  static Insertable<Answer> custom({
+    Expression<String>? inspectionId,
+    Expression<String>? itemId,
+    Expression<String>? value,
+    Expression<String>? note,
+    Expression<bool>? notApplicable,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (inspectionId != null) 'inspection_id': inspectionId,
+      if (itemId != null) 'item_id': itemId,
+      if (value != null) 'value': value,
+      if (note != null) 'note': note,
+      if (notApplicable != null) 'not_applicable': notApplicable,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AnswersCompanion copyWith({
+    Value<String>? inspectionId,
+    Value<String>? itemId,
+    Value<String>? value,
+    Value<String>? note,
+    Value<bool>? notApplicable,
+    Value<int>? rowid,
+  }) {
+    return AnswersCompanion(
+      inspectionId: inspectionId ?? this.inspectionId,
+      itemId: itemId ?? this.itemId,
+      value: value ?? this.value,
+      note: note ?? this.note,
+      notApplicable: notApplicable ?? this.notApplicable,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (inspectionId.present) {
+      map['inspection_id'] = Variable<String>(inspectionId.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (notApplicable.present) {
+      map['not_applicable'] = Variable<bool>(notApplicable.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AnswersCompanion(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('itemId: $itemId, ')
+          ..write('value: $value, ')
+          ..write('note: $note, ')
+          ..write('notApplicable: $notApplicable, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DownloadsTable extends Downloads
+    with TableInfo<$DownloadsTable, Download> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DownloadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _technicianIdMeta = const VerificationMeta(
+    'technicianId',
+  );
+  @override
+  late final GeneratedColumn<String> technicianId = GeneratedColumn<String>(
+    'technician_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> completedAt = GeneratedColumn<DateTime>(
+    'completed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [technicianId, completedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'downloads';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Download> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('technician_id')) {
+      context.handle(
+        _technicianIdMeta,
+        technicianId.isAcceptableOrUnknown(
+          data['technician_id']!,
+          _technicianIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_technicianIdMeta);
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_completedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {technicianId};
+  @override
+  Download map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Download(
+      technicianId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}technician_id'],
+      )!,
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}completed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DownloadsTable createAlias(String alias) {
+    return $DownloadsTable(attachedDatabase, alias);
+  }
+}
+
+class Download extends DataClass implements Insertable<Download> {
+  final String technicianId;
+  final DateTime completedAt;
+  const Download({required this.technicianId, required this.completedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['technician_id'] = Variable<String>(technicianId);
+    map['completed_at'] = Variable<DateTime>(completedAt);
+    return map;
+  }
+
+  DownloadsCompanion toCompanion(bool nullToAbsent) {
+    return DownloadsCompanion(
+      technicianId: Value(technicianId),
+      completedAt: Value(completedAt),
+    );
+  }
+
+  factory Download.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Download(
+      technicianId: serializer.fromJson<String>(json['technicianId']),
+      completedAt: serializer.fromJson<DateTime>(json['completedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'technicianId': serializer.toJson<String>(technicianId),
+      'completedAt': serializer.toJson<DateTime>(completedAt),
+    };
+  }
+
+  Download copyWith({String? technicianId, DateTime? completedAt}) => Download(
+    technicianId: technicianId ?? this.technicianId,
+    completedAt: completedAt ?? this.completedAt,
+  );
+  Download copyWithCompanion(DownloadsCompanion data) {
+    return Download(
+      technicianId: data.technicianId.present
+          ? data.technicianId.value
+          : this.technicianId,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Download(')
+          ..write('technicianId: $technicianId, ')
+          ..write('completedAt: $completedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(technicianId, completedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Download &&
+          other.technicianId == this.technicianId &&
+          other.completedAt == this.completedAt);
+}
+
+class DownloadsCompanion extends UpdateCompanion<Download> {
+  final Value<String> technicianId;
+  final Value<DateTime> completedAt;
+  final Value<int> rowid;
+  const DownloadsCompanion({
+    this.technicianId = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DownloadsCompanion.insert({
+    required String technicianId,
+    required DateTime completedAt,
+    this.rowid = const Value.absent(),
+  }) : technicianId = Value(technicianId),
+       completedAt = Value(completedAt);
+  static Insertable<Download> custom({
+    Expression<String>? technicianId,
+    Expression<DateTime>? completedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (technicianId != null) 'technician_id': technicianId,
+      if (completedAt != null) 'completed_at': completedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DownloadsCompanion copyWith({
+    Value<String>? technicianId,
+    Value<DateTime>? completedAt,
+    Value<int>? rowid,
+  }) {
+    return DownloadsCompanion(
+      technicianId: technicianId ?? this.technicianId,
+      completedAt: completedAt ?? this.completedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (technicianId.present) {
+      map['technician_id'] = Variable<String>(technicianId.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<DateTime>(completedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadsCompanion(')
+          ..write('technicianId: $technicianId, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+abstract class _$PhoneDatabase extends GeneratedDatabase {
+  _$PhoneDatabase(QueryExecutor e) : super(e);
+  $PhoneDatabaseManager get managers => $PhoneDatabaseManager(this);
+  late final $SavedProfilesTable savedProfiles = $SavedProfilesTable(this);
+  late final $SitesTable sites = $SitesTable(this);
+  late final $EquipmentTableTable equipmentTable = $EquipmentTableTable(this);
+  late final $ChecklistVersionsTable checklistVersions =
+      $ChecklistVersionsTable(this);
+  late final $ChecklistItemsTable checklistItems = $ChecklistItemsTable(this);
+  late final $AssignmentsTable assignments = $AssignmentsTable(this);
+  late final $InspectionsTable inspections = $InspectionsTable(this);
+  late final $AnswersTable answers = $AnswersTable(this);
+  late final $DownloadsTable downloads = $DownloadsTable(this);
+  @override
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  @override
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    savedProfiles,
+    sites,
+    equipmentTable,
+    checklistVersions,
+    checklistItems,
+    assignments,
+    inspections,
+    answers,
+    downloads,
+  ];
+  @override
+  StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'checklist_versions',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('checklist_items', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'inspections',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('answers', kind: UpdateKind.delete)],
+    ),
+  ]);
+  @override
+  DriftDatabaseOptions get options =>
+      const DriftDatabaseOptions(storeDateTimeAsText: true);
+}
+
+typedef $$SavedProfilesTableCreateCompanionBuilder =
+    SavedProfilesCompanion Function({
+      required String id,
+      required String displayName,
+      required Role role,
+      Value<int> rowid,
+    });
+typedef $$SavedProfilesTableUpdateCompanionBuilder =
+    SavedProfilesCompanion Function({
+      Value<String> id,
+      Value<String> displayName,
+      Value<Role> role,
+      Value<int> rowid,
+    });
+
+class $$SavedProfilesTableFilterComposer
+    extends Composer<_$PhoneDatabase, $SavedProfilesTable> {
+  $$SavedProfilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Role, Role, String> get role =>
+      $composableBuilder(
+        column: $table.role,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$SavedProfilesTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $SavedProfilesTable> {
+  $$SavedProfilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SavedProfilesTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $SavedProfilesTable> {
+  $$SavedProfilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get displayName => $composableBuilder(
+    column: $table.displayName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<Role, String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+}
+
+class $$SavedProfilesTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $SavedProfilesTable,
+          SavedProfile,
+          $$SavedProfilesTableFilterComposer,
+          $$SavedProfilesTableOrderingComposer,
+          $$SavedProfilesTableAnnotationComposer,
+          $$SavedProfilesTableCreateCompanionBuilder,
+          $$SavedProfilesTableUpdateCompanionBuilder,
+          (
+            SavedProfile,
+            BaseReferences<_$PhoneDatabase, $SavedProfilesTable, SavedProfile>,
+          ),
+          SavedProfile,
+          PrefetchHooks Function()
+        > {
+  $$SavedProfilesTableTableManager(
+    _$PhoneDatabase db,
+    $SavedProfilesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SavedProfilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SavedProfilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SavedProfilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> displayName = const Value.absent(),
+                Value<Role> role = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SavedProfilesCompanion(
+                id: id,
+                displayName: displayName,
+                role: role,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String displayName,
+                required Role role,
+                Value<int> rowid = const Value.absent(),
+              }) => SavedProfilesCompanion.insert(
+                id: id,
+                displayName: displayName,
+                role: role,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SavedProfilesTable, SavedProfile>(table),
+                  BaseReferences<
+                    _$PhoneDatabase,
+                    $SavedProfilesTable,
+                    SavedProfile
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SavedProfilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $SavedProfilesTable,
+      SavedProfile,
+      $$SavedProfilesTableFilterComposer,
+      $$SavedProfilesTableOrderingComposer,
+      $$SavedProfilesTableAnnotationComposer,
+      $$SavedProfilesTableCreateCompanionBuilder,
+      $$SavedProfilesTableUpdateCompanionBuilder,
+      (
+        SavedProfile,
+        BaseReferences<_$PhoneDatabase, $SavedProfilesTable, SavedProfile>,
+      ),
+      SavedProfile,
+      PrefetchHooks Function()
+    >;
+typedef $$SitesTableCreateCompanionBuilder = SitesCompanion Function({
+  required String id,
+  required String name,
+  required String address,
+  Value<int> rowid,
+});
+typedef $$SitesTableUpdateCompanionBuilder = SitesCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String> address,
+  Value<int> rowid,
+});
+
+final class $$SitesTableReferences
+    extends BaseReferences<_$PhoneDatabase, $SitesTable, Site> {
+  $$SitesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$EquipmentTableTable, List<Equipment>>
+  _equipmentTableRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.equipmentTable,
+    aliasName: 'sites__id__equipment__site_id',
+  );
+
+  $$EquipmentTableTableProcessedTableManager get equipmentTableRefs {
+    final manager = $$EquipmentTableTableTableManager(
+      $_db,
+      $_db.equipmentTable,
+    ).filter((f) => f.siteId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_equipmentTableRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$SitesTableFilterComposer
+    extends Composer<_$PhoneDatabase, $SitesTable> {
+  $$SitesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> equipmentTableRefs(
+    Expression<bool> Function($$EquipmentTableTableFilterComposer f) f,
+  ) {
+    final $$EquipmentTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableFilterComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SitesTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $SitesTable> {
+  $$SitesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get address => $composableBuilder(
+    column: $table.address,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SitesTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $SitesTable> {
+  $$SitesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get address =>
+      $composableBuilder(column: $table.address, builder: (column) => column);
+
+  Expression<T> equipmentTableRefs<T extends Object>(
+    Expression<T> Function($$EquipmentTableTableAnnotationComposer a) f,
+  ) {
+    final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.siteId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableAnnotationComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SitesTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $SitesTable,
+          Site,
+          $$SitesTableFilterComposer,
+          $$SitesTableOrderingComposer,
+          $$SitesTableAnnotationComposer,
+          $$SitesTableCreateCompanionBuilder,
+          $$SitesTableUpdateCompanionBuilder,
+          (Site, $$SitesTableReferences),
+          Site,
+          PrefetchHooks Function({bool equipmentTableRefs})
+        > {
+  $$SitesTableTableManager(_$PhoneDatabase db, $SitesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SitesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SitesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SitesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> address = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SitesCompanion(
+                id: id,
+                name: name,
+                address: address,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String address,
+                Value<int> rowid = const Value.absent(),
+              }) => SitesCompanion.insert(
+                id: id,
+                name: name,
+                address: address,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SitesTable, Site>(table),
+                  $$SitesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({equipmentTableRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (equipmentTableRefs) db.equipmentTable,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (equipmentTableRefs)
+                    await $_getPrefetchedDataByColumns<
+                      Site,
+                      $SitesTable,
+                      Equipment,
+                      $EquipmentTableTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$SitesTableReferences
+                          ._equipmentTableRefsTable(db),
+                      managerFromTypedResult: (p0) => $$SitesTableReferences(
+                        db,
+                        table,
+                        p0,
+                      ).equipmentTableRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'site_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SitesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $SitesTable,
+      Site,
+      $$SitesTableFilterComposer,
+      $$SitesTableOrderingComposer,
+      $$SitesTableAnnotationComposer,
+      $$SitesTableCreateCompanionBuilder,
+      $$SitesTableUpdateCompanionBuilder,
+      (Site, $$SitesTableReferences),
+      Site,
+      PrefetchHooks Function({bool equipmentTableRefs})
+    >;
+typedef $$EquipmentTableTableCreateCompanionBuilder =
+    EquipmentTableCompanion Function({
+      required String id,
+      required String code,
+      required String name,
+      required String siteId,
+      required String checklistId,
+      required bool available,
+      Value<int> rowid,
+    });
+typedef $$EquipmentTableTableUpdateCompanionBuilder =
+    EquipmentTableCompanion Function({
+      Value<String> id,
+      Value<String> code,
+      Value<String> name,
+      Value<String> siteId,
+      Value<String> checklistId,
+      Value<bool> available,
+      Value<int> rowid,
+    });
+
+final class $$EquipmentTableTableReferences
+    extends BaseReferences<_$PhoneDatabase, $EquipmentTableTable, Equipment> {
+  $$EquipmentTableTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SitesTable _siteIdTable(_$PhoneDatabase db) =>
+      db.sites.createAlias('equipment__site_id__sites__id');
+
+  $$SitesTableProcessedTableManager get siteId {
+    final $_column = $_itemColumn<String>('site_id')!;
+
+    final manager = $$SitesTableTableManager(
+      $_db,
+      $_db.sites,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_siteIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AssignmentsTable, List<Assignment>>
+  _assignmentsRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.assignments,
+    aliasName: 'equipment__id__assignments__equipment_id',
+  );
+
+  $$AssignmentsTableProcessedTableManager get assignmentsRefs {
+    final manager = $$AssignmentsTableTableManager(
+      $_db,
+      $_db.assignments,
+    ).filter((f) => f.equipmentId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_assignmentsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InspectionsTable, List<Inspection>>
+  _inspectionsRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.inspections,
+    aliasName: 'equipment__id__inspections__equipment_id',
+  );
+
+  $$InspectionsTableProcessedTableManager get inspectionsRefs {
+    final manager = $$InspectionsTableTableManager(
+      $_db,
+      $_db.inspections,
+    ).filter((f) => f.equipmentId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_inspectionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$EquipmentTableTableFilterComposer
+    extends Composer<_$PhoneDatabase, $EquipmentTableTable> {
+  $$EquipmentTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get available => $composableBuilder(
+    column: $table.available,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SitesTableFilterComposer get siteId {
+    final $$SitesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.sites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SitesTableFilterComposer(
+            $db: $db,
+            $table: $db.sites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> assignmentsRefs(
+    Expression<bool> Function($$AssignmentsTableFilterComposer f) f,
+  ) {
+    final $$AssignmentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.assignments,
+      getReferencedColumn: (t) => t.equipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AssignmentsTableFilterComposer(
+            $db: $db,
+            $table: $db.assignments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> inspectionsRefs(
+    Expression<bool> Function($$InspectionsTableFilterComposer f) f,
+  ) {
+    final $$InspectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.equipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$EquipmentTableTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $EquipmentTableTable> {
+  $$EquipmentTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get code => $composableBuilder(
+    column: $table.code,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get available => $composableBuilder(
+    column: $table.available,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SitesTableOrderingComposer get siteId {
+    final $$SitesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.sites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SitesTableOrderingComposer(
+            $db: $db,
+            $table: $db.sites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EquipmentTableTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $EquipmentTableTable> {
+  $$EquipmentTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get code =>
+      $composableBuilder(column: $table.code, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get available =>
+      $composableBuilder(column: $table.available, builder: (column) => column);
+
+  $$SitesTableAnnotationComposer get siteId {
+    final $$SitesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.siteId,
+      referencedTable: $db.sites,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SitesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sites,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> assignmentsRefs<T extends Object>(
+    Expression<T> Function($$AssignmentsTableAnnotationComposer a) f,
+  ) {
+    final $$AssignmentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.assignments,
+      getReferencedColumn: (t) => t.equipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AssignmentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.assignments,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> inspectionsRefs<T extends Object>(
+    Expression<T> Function($$InspectionsTableAnnotationComposer a) f,
+  ) {
+    final $$InspectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.equipmentId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$EquipmentTableTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $EquipmentTableTable,
+          Equipment,
+          $$EquipmentTableTableFilterComposer,
+          $$EquipmentTableTableOrderingComposer,
+          $$EquipmentTableTableAnnotationComposer,
+          $$EquipmentTableTableCreateCompanionBuilder,
+          $$EquipmentTableTableUpdateCompanionBuilder,
+          (Equipment, $$EquipmentTableTableReferences),
+          Equipment,
+          PrefetchHooks Function({
+            bool siteId,
+            bool assignmentsRefs,
+            bool inspectionsRefs,
+          })
+        > {
+  $$EquipmentTableTableTableManager(
+    _$PhoneDatabase db,
+    $EquipmentTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EquipmentTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EquipmentTableTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EquipmentTableTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> code = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> siteId = const Value.absent(),
+                Value<String> checklistId = const Value.absent(),
+                Value<bool> available = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EquipmentTableCompanion(
+                id: id,
+                code: code,
+                name: name,
+                siteId: siteId,
+                checklistId: checklistId,
+                available: available,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String code,
+                required String name,
+                required String siteId,
+                required String checklistId,
+                required bool available,
+                Value<int> rowid = const Value.absent(),
+              }) => EquipmentTableCompanion.insert(
+                id: id,
+                code: code,
+                name: name,
+                siteId: siteId,
+                checklistId: checklistId,
+                available: available,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EquipmentTableTable, Equipment>(table),
+                  $$EquipmentTableTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                siteId = false,
+                assignmentsRefs = false,
+                inspectionsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (assignmentsRefs) db.assignments,
+                    if (inspectionsRefs) db.inspections,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (siteId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.siteId,
+                            referencedTable: $$EquipmentTableTableReferences
+                                ._siteIdTable(db),
+                            referencedColumn: $$EquipmentTableTableReferences
+                                ._siteIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (assignmentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Equipment,
+                          $EquipmentTableTable,
+                          Assignment,
+                          $AssignmentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$EquipmentTableTableReferences
+                              ._assignmentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$EquipmentTableTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).assignmentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'equipment_id',
+                          typedResults: items,
+                        ),
+                      if (inspectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Equipment,
+                          $EquipmentTableTable,
+                          Inspection,
+                          $InspectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$EquipmentTableTableReferences
+                              ._inspectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$EquipmentTableTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).inspectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'equipment_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$EquipmentTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $EquipmentTableTable,
+      Equipment,
+      $$EquipmentTableTableFilterComposer,
+      $$EquipmentTableTableOrderingComposer,
+      $$EquipmentTableTableAnnotationComposer,
+      $$EquipmentTableTableCreateCompanionBuilder,
+      $$EquipmentTableTableUpdateCompanionBuilder,
+      (Equipment, $$EquipmentTableTableReferences),
+      Equipment,
+      PrefetchHooks Function({
+        bool siteId,
+        bool assignmentsRefs,
+        bool inspectionsRefs,
+      })
+    >;
+typedef $$ChecklistVersionsTableCreateCompanionBuilder =
+    ChecklistVersionsCompanion Function({
+      required String id,
+      required String checklistId,
+      required String name,
+      required int number,
+      required bool current,
+      Value<int> rowid,
+    });
+typedef $$ChecklistVersionsTableUpdateCompanionBuilder =
+    ChecklistVersionsCompanion Function({
+      Value<String> id,
+      Value<String> checklistId,
+      Value<String> name,
+      Value<int> number,
+      Value<bool> current,
+      Value<int> rowid,
+    });
+
+final class $$ChecklistVersionsTableReferences
+    extends
+        BaseReferences<
+          _$PhoneDatabase,
+          $ChecklistVersionsTable,
+          ChecklistVersion
+        > {
+  $$ChecklistVersionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$ChecklistItemsTable, List<ChecklistItem>>
+  _checklistItemsRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.checklistItems,
+    aliasName: 'checklist_versions__id__checklist_items__version_id',
+  );
+
+  $$ChecklistItemsTableProcessedTableManager get checklistItemsRefs {
+    final manager = $$ChecklistItemsTableTableManager(
+      $_db,
+      $_db.checklistItems,
+    ).filter((f) => f.versionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_checklistItemsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InspectionsTable, List<Inspection>>
+  _inspectionsRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.inspections,
+    aliasName: 'checklist_versions__id__inspections__version_id',
+  );
+
+  $$InspectionsTableProcessedTableManager get inspectionsRefs {
+    final manager = $$InspectionsTableTableManager(
+      $_db,
+      $_db.inspections,
+    ).filter((f) => f.versionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_inspectionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ChecklistVersionsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $ChecklistVersionsTable> {
+  $$ChecklistVersionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get current => $composableBuilder(
+    column: $table.current,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> checklistItemsRefs(
+    Expression<bool> Function($$ChecklistItemsTableFilterComposer f) f,
+  ) {
+    final $$ChecklistItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.versionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> inspectionsRefs(
+    Expression<bool> Function($$InspectionsTableFilterComposer f) f,
+  ) {
+    final $$InspectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.versionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ChecklistVersionsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $ChecklistVersionsTable> {
+  $$ChecklistVersionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get current => $composableBuilder(
+    column: $table.current,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ChecklistVersionsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $ChecklistVersionsTable> {
+  $$ChecklistVersionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get checklistId => $composableBuilder(
+    column: $table.checklistId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get number =>
+      $composableBuilder(column: $table.number, builder: (column) => column);
+
+  GeneratedColumn<bool> get current =>
+      $composableBuilder(column: $table.current, builder: (column) => column);
+
+  Expression<T> checklistItemsRefs<T extends Object>(
+    Expression<T> Function($$ChecklistItemsTableAnnotationComposer a) f,
+  ) {
+    final $$ChecklistItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.versionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> inspectionsRefs<T extends Object>(
+    Expression<T> Function($$InspectionsTableAnnotationComposer a) f,
+  ) {
+    final $$InspectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.versionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ChecklistVersionsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $ChecklistVersionsTable,
+          ChecklistVersion,
+          $$ChecklistVersionsTableFilterComposer,
+          $$ChecklistVersionsTableOrderingComposer,
+          $$ChecklistVersionsTableAnnotationComposer,
+          $$ChecklistVersionsTableCreateCompanionBuilder,
+          $$ChecklistVersionsTableUpdateCompanionBuilder,
+          (ChecklistVersion, $$ChecklistVersionsTableReferences),
+          ChecklistVersion,
+          PrefetchHooks Function({
+            bool checklistItemsRefs,
+            bool inspectionsRefs,
+          })
+        > {
+  $$ChecklistVersionsTableTableManager(
+    _$PhoneDatabase db,
+    $ChecklistVersionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChecklistVersionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChecklistVersionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChecklistVersionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> checklistId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> number = const Value.absent(),
+                Value<bool> current = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistVersionsCompanion(
+                id: id,
+                checklistId: checklistId,
+                name: name,
+                number: number,
+                current: current,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String checklistId,
+                required String name,
+                required int number,
+                required bool current,
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistVersionsCompanion.insert(
+                id: id,
+                checklistId: checklistId,
+                name: name,
+                number: number,
+                current: current,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChecklistVersionsTable, ChecklistVersion>(table),
+                  $$ChecklistVersionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({checklistItemsRefs = false, inspectionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (checklistItemsRefs) db.checklistItems,
+                    if (inspectionsRefs) db.inspections,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (checklistItemsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ChecklistVersion,
+                          $ChecklistVersionsTable,
+                          ChecklistItem,
+                          $ChecklistItemsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ChecklistVersionsTableReferences
+                              ._checklistItemsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ChecklistVersionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).checklistItemsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'version_id',
+                          typedResults: items,
+                        ),
+                      if (inspectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ChecklistVersion,
+                          $ChecklistVersionsTable,
+                          Inspection,
+                          $InspectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ChecklistVersionsTableReferences
+                              ._inspectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ChecklistVersionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).inspectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'version_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ChecklistVersionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $ChecklistVersionsTable,
+      ChecklistVersion,
+      $$ChecklistVersionsTableFilterComposer,
+      $$ChecklistVersionsTableOrderingComposer,
+      $$ChecklistVersionsTableAnnotationComposer,
+      $$ChecklistVersionsTableCreateCompanionBuilder,
+      $$ChecklistVersionsTableUpdateCompanionBuilder,
+      (ChecklistVersion, $$ChecklistVersionsTableReferences),
+      ChecklistVersion,
+      PrefetchHooks Function({bool checklistItemsRefs, bool inspectionsRefs})
+    >;
+typedef $$ChecklistItemsTableCreateCompanionBuilder =
+    ChecklistItemsCompanion Function({
+      required String id,
+      required String versionId,
+      required int position,
+      required String prompt,
+      required ItemKind kind,
+      required bool required,
+      Value<double?> minimum,
+      Value<double?> maximum,
+      Value<String?> unit,
+      required bool photoOnFailure,
+      required bool critical,
+      Value<int> rowid,
+    });
+typedef $$ChecklistItemsTableUpdateCompanionBuilder =
+    ChecklistItemsCompanion Function({
+      Value<String> id,
+      Value<String> versionId,
+      Value<int> position,
+      Value<String> prompt,
+      Value<ItemKind> kind,
+      Value<bool> required,
+      Value<double?> minimum,
+      Value<double?> maximum,
+      Value<String?> unit,
+      Value<bool> photoOnFailure,
+      Value<bool> critical,
+      Value<int> rowid,
+    });
+
+final class $$ChecklistItemsTableReferences
+    extends
+        BaseReferences<_$PhoneDatabase, $ChecklistItemsTable, ChecklistItem> {
+  $$ChecklistItemsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ChecklistVersionsTable _versionIdTable(_$PhoneDatabase db) => db
+      .checklistVersions
+      .createAlias('checklist_items__version_id__checklist_versions__id');
+
+  $$ChecklistVersionsTableProcessedTableManager get versionId {
+    final $_column = $_itemColumn<String>('version_id')!;
+
+    final manager = $$ChecklistVersionsTableTableManager(
+      $_db,
+      $_db.checklistVersions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_versionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AnswersTable, List<Answer>> _answersRefsTable(
+    _$PhoneDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.answers,
+    aliasName: 'checklist_items__id__answers__item_id',
+  );
+
+  $$AnswersTableProcessedTableManager get answersRefs {
+    final manager = $$AnswersTableTableManager(
+      $_db,
+      $_db.answers,
+    ).filter((f) => f.itemId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_answersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$ChecklistItemsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get prompt => $composableBuilder(
+    column: $table.prompt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ItemKind, ItemKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<bool> get required => $composableBuilder(
+    column: $table.required,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get minimum => $composableBuilder(
+    column: $table.minimum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get maximum => $composableBuilder(
+    column: $table.maximum,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get unit => $composableBuilder(
+    column: $table.unit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get photoOnFailure => $composableBuilder(
+    column: $table.photoOnFailure,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get critical => $composableBuilder(
+    column: $table.critical,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ChecklistVersionsTableFilterComposer get versionId {
+    final $$ChecklistVersionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.versionId,
+      referencedTable: $db.checklistVersions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistVersionsTableFilterComposer(
+            $db: $db,
+            $table: $db.checklistVersions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> answersRefs(
+    Expression<bool> Function($$AnswersTableFilterComposer f) f,
+  ) {
+    final $$AnswersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.answers,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AnswersTableFilterComposer(
+            $db: $db,
+            $table: $db.answers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ChecklistItemsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get prompt => $composableBuilder(
+    column: $table.prompt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get required => $composableBuilder(
+    column: $table.required,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get minimum => $composableBuilder(
+    column: $table.minimum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get maximum => $composableBuilder(
+    column: $table.maximum,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get unit => $composableBuilder(
+    column: $table.unit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get photoOnFailure => $composableBuilder(
+    column: $table.photoOnFailure,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get critical => $composableBuilder(
+    column: $table.critical,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ChecklistVersionsTableOrderingComposer get versionId {
+    final $$ChecklistVersionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.versionId,
+      referencedTable: $db.checklistVersions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistVersionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.checklistVersions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ChecklistItemsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $ChecklistItemsTable> {
+  $$ChecklistItemsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<String> get prompt =>
+      $composableBuilder(column: $table.prompt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ItemKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<bool> get required =>
+      $composableBuilder(column: $table.required, builder: (column) => column);
+
+  GeneratedColumn<double> get minimum =>
+      $composableBuilder(column: $table.minimum, builder: (column) => column);
+
+  GeneratedColumn<double> get maximum =>
+      $composableBuilder(column: $table.maximum, builder: (column) => column);
+
+  GeneratedColumn<String> get unit =>
+      $composableBuilder(column: $table.unit, builder: (column) => column);
+
+  GeneratedColumn<bool> get photoOnFailure => $composableBuilder(
+    column: $table.photoOnFailure,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get critical =>
+      $composableBuilder(column: $table.critical, builder: (column) => column);
+
+  $$ChecklistVersionsTableAnnotationComposer get versionId {
+    final $$ChecklistVersionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.versionId,
+          referencedTable: $db.checklistVersions,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ChecklistVersionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.checklistVersions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  Expression<T> answersRefs<T extends Object>(
+    Expression<T> Function($$AnswersTableAnnotationComposer a) f,
+  ) {
+    final $$AnswersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.answers,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AnswersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.answers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$ChecklistItemsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $ChecklistItemsTable,
+          ChecklistItem,
+          $$ChecklistItemsTableFilterComposer,
+          $$ChecklistItemsTableOrderingComposer,
+          $$ChecklistItemsTableAnnotationComposer,
+          $$ChecklistItemsTableCreateCompanionBuilder,
+          $$ChecklistItemsTableUpdateCompanionBuilder,
+          (ChecklistItem, $$ChecklistItemsTableReferences),
+          ChecklistItem,
+          PrefetchHooks Function({bool versionId, bool answersRefs})
+        > {
+  $$ChecklistItemsTableTableManager(
+    _$PhoneDatabase db,
+    $ChecklistItemsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChecklistItemsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChecklistItemsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChecklistItemsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> versionId = const Value.absent(),
+                Value<int> position = const Value.absent(),
+                Value<String> prompt = const Value.absent(),
+                Value<ItemKind> kind = const Value.absent(),
+                Value<bool> required = const Value.absent(),
+                Value<double?> minimum = const Value.absent(),
+                Value<double?> maximum = const Value.absent(),
+                Value<String?> unit = const Value.absent(),
+                Value<bool> photoOnFailure = const Value.absent(),
+                Value<bool> critical = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistItemsCompanion(
+                id: id,
+                versionId: versionId,
+                position: position,
+                prompt: prompt,
+                kind: kind,
+                required: required,
+                minimum: minimum,
+                maximum: maximum,
+                unit: unit,
+                photoOnFailure: photoOnFailure,
+                critical: critical,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String versionId,
+                required int position,
+                required String prompt,
+                required ItemKind kind,
+                required bool required,
+                Value<double?> minimum = const Value.absent(),
+                Value<double?> maximum = const Value.absent(),
+                Value<String?> unit = const Value.absent(),
+                required bool photoOnFailure,
+                required bool critical,
+                Value<int> rowid = const Value.absent(),
+              }) => ChecklistItemsCompanion.insert(
+                id: id,
+                versionId: versionId,
+                position: position,
+                prompt: prompt,
+                kind: kind,
+                required: required,
+                minimum: minimum,
+                maximum: maximum,
+                unit: unit,
+                photoOnFailure: photoOnFailure,
+                critical: critical,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChecklistItemsTable, ChecklistItem>(table),
+                  $$ChecklistItemsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({versionId = false, answersRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (answersRefs) db.answers],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (versionId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.versionId,
+                        referencedTable: $$ChecklistItemsTableReferences
+                            ._versionIdTable(db),
+                        referencedColumn: $$ChecklistItemsTableReferences
+                            ._versionIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (answersRefs)
+                    await $_getPrefetchedDataByColumns<
+                      ChecklistItem,
+                      $ChecklistItemsTable,
+                      Answer,
+                      $AnswersTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$ChecklistItemsTableReferences
+                          ._answersRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$ChecklistItemsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).answersRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'item_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ChecklistItemsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $ChecklistItemsTable,
+      ChecklistItem,
+      $$ChecklistItemsTableFilterComposer,
+      $$ChecklistItemsTableOrderingComposer,
+      $$ChecklistItemsTableAnnotationComposer,
+      $$ChecklistItemsTableCreateCompanionBuilder,
+      $$ChecklistItemsTableUpdateCompanionBuilder,
+      (ChecklistItem, $$ChecklistItemsTableReferences),
+      ChecklistItem,
+      PrefetchHooks Function({bool versionId, bool answersRefs})
+    >;
+typedef $$AssignmentsTableCreateCompanionBuilder =
+    AssignmentsCompanion Function({
+      required String id,
+      required String equipmentId,
+      required String technicianId,
+      required String dueOn,
+      Value<int> rowid,
+    });
+typedef $$AssignmentsTableUpdateCompanionBuilder =
+    AssignmentsCompanion Function({
+      Value<String> id,
+      Value<String> equipmentId,
+      Value<String> technicianId,
+      Value<String> dueOn,
+      Value<int> rowid,
+    });
+
+final class $$AssignmentsTableReferences
+    extends BaseReferences<_$PhoneDatabase, $AssignmentsTable, Assignment> {
+  $$AssignmentsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $EquipmentTableTable _equipmentIdTable(_$PhoneDatabase db) =>
+      db.equipmentTable.createAlias('assignments__equipment_id__equipment__id');
+
+  $$EquipmentTableTableProcessedTableManager get equipmentId {
+    final $_column = $_itemColumn<String>('equipment_id')!;
+
+    final manager = $$EquipmentTableTableTableManager(
+      $_db,
+      $_db.equipmentTable,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_equipmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AssignmentsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $AssignmentsTable> {
+  $$AssignmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueOn => $composableBuilder(
+    column: $table.dueOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$EquipmentTableTableFilterComposer get equipmentId {
+    final $$EquipmentTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableFilterComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AssignmentsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $AssignmentsTable> {
+  $$AssignmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dueOn => $composableBuilder(
+    column: $table.dueOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$EquipmentTableTableOrderingComposer get equipmentId {
+    final $$EquipmentTableTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableOrderingComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AssignmentsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $AssignmentsTable> {
+  $$AssignmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dueOn =>
+      $composableBuilder(column: $table.dueOn, builder: (column) => column);
+
+  $$EquipmentTableTableAnnotationComposer get equipmentId {
+    final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableAnnotationComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AssignmentsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $AssignmentsTable,
+          Assignment,
+          $$AssignmentsTableFilterComposer,
+          $$AssignmentsTableOrderingComposer,
+          $$AssignmentsTableAnnotationComposer,
+          $$AssignmentsTableCreateCompanionBuilder,
+          $$AssignmentsTableUpdateCompanionBuilder,
+          (Assignment, $$AssignmentsTableReferences),
+          Assignment,
+          PrefetchHooks Function({bool equipmentId})
+        > {
+  $$AssignmentsTableTableManager(_$PhoneDatabase db, $AssignmentsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AssignmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AssignmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AssignmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> equipmentId = const Value.absent(),
+                Value<String> technicianId = const Value.absent(),
+                Value<String> dueOn = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AssignmentsCompanion(
+                id: id,
+                equipmentId: equipmentId,
+                technicianId: technicianId,
+                dueOn: dueOn,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String equipmentId,
+                required String technicianId,
+                required String dueOn,
+                Value<int> rowid = const Value.absent(),
+              }) => AssignmentsCompanion.insert(
+                id: id,
+                equipmentId: equipmentId,
+                technicianId: technicianId,
+                dueOn: dueOn,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AssignmentsTable, Assignment>(table),
+                  $$AssignmentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({equipmentId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (equipmentId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.equipmentId,
+                        referencedTable: $$AssignmentsTableReferences
+                            ._equipmentIdTable(db),
+                        referencedColumn: $$AssignmentsTableReferences
+                            ._equipmentIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AssignmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $AssignmentsTable,
+      Assignment,
+      $$AssignmentsTableFilterComposer,
+      $$AssignmentsTableOrderingComposer,
+      $$AssignmentsTableAnnotationComposer,
+      $$AssignmentsTableCreateCompanionBuilder,
+      $$AssignmentsTableUpdateCompanionBuilder,
+      (Assignment, $$AssignmentsTableReferences),
+      Assignment,
+      PrefetchHooks Function({bool equipmentId})
+    >;
+typedef $$InspectionsTableCreateCompanionBuilder =
+    InspectionsCompanion Function({
+      required String id,
+      required String technicianId,
+      required String equipmentId,
+      required String versionId,
+      Value<String?> assignmentId,
+      required DateTime startedAt,
+      Value<DateTime?> finishedAt,
+      Value<InspectionResult?> result,
+      Value<int> rowid,
+    });
+typedef $$InspectionsTableUpdateCompanionBuilder =
+    InspectionsCompanion Function({
+      Value<String> id,
+      Value<String> technicianId,
+      Value<String> equipmentId,
+      Value<String> versionId,
+      Value<String?> assignmentId,
+      Value<DateTime> startedAt,
+      Value<DateTime?> finishedAt,
+      Value<InspectionResult?> result,
+      Value<int> rowid,
+    });
+
+final class $$InspectionsTableReferences
+    extends BaseReferences<_$PhoneDatabase, $InspectionsTable, Inspection> {
+  $$InspectionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $EquipmentTableTable _equipmentIdTable(_$PhoneDatabase db) =>
+      db.equipmentTable.createAlias('inspections__equipment_id__equipment__id');
+
+  $$EquipmentTableTableProcessedTableManager get equipmentId {
+    final $_column = $_itemColumn<String>('equipment_id')!;
+
+    final manager = $$EquipmentTableTableTableManager(
+      $_db,
+      $_db.equipmentTable,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_equipmentIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ChecklistVersionsTable _versionIdTable(_$PhoneDatabase db) => db
+      .checklistVersions
+      .createAlias('inspections__version_id__checklist_versions__id');
+
+  $$ChecklistVersionsTableProcessedTableManager get versionId {
+    final $_column = $_itemColumn<String>('version_id')!;
+
+    final manager = $$ChecklistVersionsTableTableManager(
+      $_db,
+      $_db.checklistVersions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_versionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AnswersTable, List<Answer>> _answersRefsTable(
+    _$PhoneDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.answers,
+    aliasName: 'inspections__id__answers__inspection_id',
+  );
+
+  $$AnswersTableProcessedTableManager get answersRefs {
+    final manager = $$AnswersTableTableManager(
+      $_db,
+      $_db.answers,
+    ).filter((f) => f.inspectionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_answersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$InspectionsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $InspectionsTable> {
+  $$InspectionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<InspectionResult?, InspectionResult, String>
+  get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  $$EquipmentTableTableFilterComposer get equipmentId {
+    final $$EquipmentTableTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableFilterComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistVersionsTableFilterComposer get versionId {
+    final $$ChecklistVersionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.versionId,
+      referencedTable: $db.checklistVersions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistVersionsTableFilterComposer(
+            $db: $db,
+            $table: $db.checklistVersions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> answersRefs(
+    Expression<bool> Function($$AnswersTableFilterComposer f) f,
+  ) {
+    final $$AnswersTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.answers,
+      getReferencedColumn: (t) => t.inspectionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AnswersTableFilterComposer(
+            $db: $db,
+            $table: $db.answers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$InspectionsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $InspectionsTable> {
+  $$InspectionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$EquipmentTableTableOrderingComposer get equipmentId {
+    final $$EquipmentTableTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableOrderingComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistVersionsTableOrderingComposer get versionId {
+    final $$ChecklistVersionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.versionId,
+      referencedTable: $db.checklistVersions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistVersionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.checklistVersions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$InspectionsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $InspectionsTable> {
+  $$InspectionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get assignmentId => $composableBuilder(
+    column: $table.assignmentId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get finishedAt => $composableBuilder(
+    column: $table.finishedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<InspectionResult?, String> get result =>
+      $composableBuilder(column: $table.result, builder: (column) => column);
+
+  $$EquipmentTableTableAnnotationComposer get equipmentId {
+    final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.equipmentId,
+      referencedTable: $db.equipmentTable,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EquipmentTableTableAnnotationComposer(
+            $db: $db,
+            $table: $db.equipmentTable,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistVersionsTableAnnotationComposer get versionId {
+    final $$ChecklistVersionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.versionId,
+          referencedTable: $db.checklistVersions,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ChecklistVersionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.checklistVersions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+
+  Expression<T> answersRefs<T extends Object>(
+    Expression<T> Function($$AnswersTableAnnotationComposer a) f,
+  ) {
+    final $$AnswersTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.answers,
+      getReferencedColumn: (t) => t.inspectionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AnswersTableAnnotationComposer(
+            $db: $db,
+            $table: $db.answers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$InspectionsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $InspectionsTable,
+          Inspection,
+          $$InspectionsTableFilterComposer,
+          $$InspectionsTableOrderingComposer,
+          $$InspectionsTableAnnotationComposer,
+          $$InspectionsTableCreateCompanionBuilder,
+          $$InspectionsTableUpdateCompanionBuilder,
+          (Inspection, $$InspectionsTableReferences),
+          Inspection,
+          PrefetchHooks Function({
+            bool equipmentId,
+            bool versionId,
+            bool answersRefs,
+          })
+        > {
+  $$InspectionsTableTableManager(_$PhoneDatabase db, $InspectionsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$InspectionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$InspectionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$InspectionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> technicianId = const Value.absent(),
+                Value<String> equipmentId = const Value.absent(),
+                Value<String> versionId = const Value.absent(),
+                Value<String?> assignmentId = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime?> finishedAt = const Value.absent(),
+                Value<InspectionResult?> result = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InspectionsCompanion(
+                id: id,
+                technicianId: technicianId,
+                equipmentId: equipmentId,
+                versionId: versionId,
+                assignmentId: assignmentId,
+                startedAt: startedAt,
+                finishedAt: finishedAt,
+                result: result,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String technicianId,
+                required String equipmentId,
+                required String versionId,
+                Value<String?> assignmentId = const Value.absent(),
+                required DateTime startedAt,
+                Value<DateTime?> finishedAt = const Value.absent(),
+                Value<InspectionResult?> result = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => InspectionsCompanion.insert(
+                id: id,
+                technicianId: technicianId,
+                equipmentId: equipmentId,
+                versionId: versionId,
+                assignmentId: assignmentId,
+                startedAt: startedAt,
+                finishedAt: finishedAt,
+                result: result,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$InspectionsTable, Inspection>(table),
+                  $$InspectionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({equipmentId = false, versionId = false, answersRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (answersRefs) db.answers],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (equipmentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.equipmentId,
+                            referencedTable: $$InspectionsTableReferences
+                                ._equipmentIdTable(db),
+                            referencedColumn: $$InspectionsTableReferences
+                                ._equipmentIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+                        if (versionId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.versionId,
+                            referencedTable: $$InspectionsTableReferences
+                                ._versionIdTable(db),
+                            referencedColumn: $$InspectionsTableReferences
+                                ._versionIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (answersRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Inspection,
+                          $InspectionsTable,
+                          Answer,
+                          $AnswersTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$InspectionsTableReferences
+                              ._answersRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$InspectionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).answersRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'inspection_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$InspectionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $InspectionsTable,
+      Inspection,
+      $$InspectionsTableFilterComposer,
+      $$InspectionsTableOrderingComposer,
+      $$InspectionsTableAnnotationComposer,
+      $$InspectionsTableCreateCompanionBuilder,
+      $$InspectionsTableUpdateCompanionBuilder,
+      (Inspection, $$InspectionsTableReferences),
+      Inspection,
+      PrefetchHooks Function({
+        bool equipmentId,
+        bool versionId,
+        bool answersRefs,
+      })
+    >;
+typedef $$AnswersTableCreateCompanionBuilder = AnswersCompanion Function({
+  required String inspectionId,
+  required String itemId,
+  Value<String> value,
+  Value<String> note,
+  Value<bool> notApplicable,
+  Value<int> rowid,
+});
+typedef $$AnswersTableUpdateCompanionBuilder = AnswersCompanion Function({
+  Value<String> inspectionId,
+  Value<String> itemId,
+  Value<String> value,
+  Value<String> note,
+  Value<bool> notApplicable,
+  Value<int> rowid,
+});
+
+final class $$AnswersTableReferences
+    extends BaseReferences<_$PhoneDatabase, $AnswersTable, Answer> {
+  $$AnswersTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $InspectionsTable _inspectionIdTable(_$PhoneDatabase db) =>
+      db.inspections.createAlias('answers__inspection_id__inspections__id');
+
+  $$InspectionsTableProcessedTableManager get inspectionId {
+    final $_column = $_itemColumn<String>('inspection_id')!;
+
+    final manager = $$InspectionsTableTableManager(
+      $_db,
+      $_db.inspections,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_inspectionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $ChecklistItemsTable _itemIdTable(_$PhoneDatabase db) =>
+      db.checklistItems.createAlias('answers__item_id__checklist_items__id');
+
+  $$ChecklistItemsTableProcessedTableManager get itemId {
+    final $_column = $_itemColumn<String>('item_id')!;
+
+    final manager = $$ChecklistItemsTableTableManager(
+      $_db,
+      $_db.checklistItems,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_itemIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AnswersTableFilterComposer
+    extends Composer<_$PhoneDatabase, $AnswersTable> {
+  $$AnswersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get notApplicable => $composableBuilder(
+    column: $table.notApplicable,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$InspectionsTableFilterComposer get inspectionId {
+    final $$InspectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistItemsTableFilterComposer get itemId {
+    final $$ChecklistItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AnswersTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $AnswersTable> {
+  $$AnswersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get note => $composableBuilder(
+    column: $table.note,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get notApplicable => $composableBuilder(
+    column: $table.notApplicable,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$InspectionsTableOrderingComposer get inspectionId {
+    final $$InspectionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistItemsTableOrderingComposer get itemId {
+    final $$ChecklistItemsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableOrderingComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AnswersTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $AnswersTable> {
+  $$AnswersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<bool> get notApplicable => $composableBuilder(
+    column: $table.notApplicable,
+    builder: (column) => column,
+  );
+
+  $$InspectionsTableAnnotationComposer get inspectionId {
+    final $$InspectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ChecklistItemsTableAnnotationComposer get itemId {
+    final $$ChecklistItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.checklistItems,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ChecklistItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.checklistItems,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AnswersTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $AnswersTable,
+          Answer,
+          $$AnswersTableFilterComposer,
+          $$AnswersTableOrderingComposer,
+          $$AnswersTableAnnotationComposer,
+          $$AnswersTableCreateCompanionBuilder,
+          $$AnswersTableUpdateCompanionBuilder,
+          (Answer, $$AnswersTableReferences),
+          Answer,
+          PrefetchHooks Function({bool inspectionId, bool itemId})
+        > {
+  $$AnswersTableTableManager(_$PhoneDatabase db, $AnswersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AnswersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AnswersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AnswersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> inspectionId = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<bool> notApplicable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AnswersCompanion(
+                inspectionId: inspectionId,
+                itemId: itemId,
+                value: value,
+                note: note,
+                notApplicable: notApplicable,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String inspectionId,
+                required String itemId,
+                Value<String> value = const Value.absent(),
+                Value<String> note = const Value.absent(),
+                Value<bool> notApplicable = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AnswersCompanion.insert(
+                inspectionId: inspectionId,
+                itemId: itemId,
+                value: value,
+                note: note,
+                notApplicable: notApplicable,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AnswersTable, Answer>(table),
+                  $$AnswersTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({inspectionId = false, itemId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (inspectionId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.inspectionId,
+                        referencedTable: $$AnswersTableReferences
+                            ._inspectionIdTable(db),
+                        referencedColumn: $$AnswersTableReferences
+                            ._inspectionIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (itemId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.itemId,
+                        referencedTable: $$AnswersTableReferences._itemIdTable(
+                          db,
+                        ),
+                        referencedColumn: $$AnswersTableReferences
+                            ._itemIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AnswersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $AnswersTable,
+      Answer,
+      $$AnswersTableFilterComposer,
+      $$AnswersTableOrderingComposer,
+      $$AnswersTableAnnotationComposer,
+      $$AnswersTableCreateCompanionBuilder,
+      $$AnswersTableUpdateCompanionBuilder,
+      (Answer, $$AnswersTableReferences),
+      Answer,
+      PrefetchHooks Function({bool inspectionId, bool itemId})
+    >;
+typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
+  required String technicianId,
+  required DateTime completedAt,
+  Value<int> rowid,
+});
+typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
+  Value<String> technicianId,
+  Value<DateTime> completedAt,
+  Value<int> rowid,
+});
+
+class $$DownloadsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $DownloadsTable> {
+  $$DownloadsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DownloadsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $DownloadsTable> {
+  $$DownloadsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DownloadsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $DownloadsTable> {
+  $$DownloadsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get technicianId => $composableBuilder(
+    column: $table.technicianId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$DownloadsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $DownloadsTable,
+          Download,
+          $$DownloadsTableFilterComposer,
+          $$DownloadsTableOrderingComposer,
+          $$DownloadsTableAnnotationComposer,
+          $$DownloadsTableCreateCompanionBuilder,
+          $$DownloadsTableUpdateCompanionBuilder,
+          (
+            Download,
+            BaseReferences<_$PhoneDatabase, $DownloadsTable, Download>,
+          ),
+          Download,
+          PrefetchHooks Function()
+        > {
+  $$DownloadsTableTableManager(_$PhoneDatabase db, $DownloadsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DownloadsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DownloadsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DownloadsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> technicianId = const Value.absent(),
+                Value<DateTime> completedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DownloadsCompanion(
+                technicianId: technicianId,
+                completedAt: completedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String technicianId,
+                required DateTime completedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DownloadsCompanion.insert(
+                technicianId: technicianId,
+                completedAt: completedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DownloadsTable, Download>(table),
+                  BaseReferences<_$PhoneDatabase, $DownloadsTable, Download>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DownloadsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $DownloadsTable,
+      Download,
+      $$DownloadsTableFilterComposer,
+      $$DownloadsTableOrderingComposer,
+      $$DownloadsTableAnnotationComposer,
+      $$DownloadsTableCreateCompanionBuilder,
+      $$DownloadsTableUpdateCompanionBuilder,
+      (Download, BaseReferences<_$PhoneDatabase, $DownloadsTable, Download>),
+      Download,
+      PrefetchHooks Function()
+    >;
+
+class $PhoneDatabaseManager {
+  final _$PhoneDatabase _db;
+  $PhoneDatabaseManager(this._db);
+  $$SavedProfilesTableTableManager get savedProfiles =>
+      $$SavedProfilesTableTableManager(_db, _db.savedProfiles);
+  $$SitesTableTableManager get sites =>
+      $$SitesTableTableManager(_db, _db.sites);
+  $$EquipmentTableTableTableManager get equipmentTable =>
+      $$EquipmentTableTableTableManager(_db, _db.equipmentTable);
+  $$ChecklistVersionsTableTableManager get checklistVersions =>
+      $$ChecklistVersionsTableTableManager(_db, _db.checklistVersions);
+  $$ChecklistItemsTableTableManager get checklistItems =>
+      $$ChecklistItemsTableTableManager(_db, _db.checklistItems);
+  $$AssignmentsTableTableManager get assignments =>
+      $$AssignmentsTableTableManager(_db, _db.assignments);
+  $$InspectionsTableTableManager get inspections =>
+      $$InspectionsTableTableManager(_db, _db.inspections);
+  $$AnswersTableTableManager get answers =>
+      $$AnswersTableTableManager(_db, _db.answers);
+  $$DownloadsTableTableManager get downloads =>
+      $$DownloadsTableTableManager(_db, _db.downloads);
+}

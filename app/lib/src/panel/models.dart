@@ -1,8 +1,8 @@
-typedef Json = Map<String, Object?>;
+import '../item_kind.dart';
+import '../json.dart';
 
-List<T> listOf<T>(Object? json, T Function(Json json) parse) => [
-  for (final item in json! as List<Object?>) parse(item! as Json),
-];
+export '../item_kind.dart';
+export '../json.dart';
 
 class Site {
   Site.fromJson(Json json)
@@ -116,17 +116,6 @@ class ChecklistVersion {
   final List<ChecklistItem> items;
 
   bool get isDraft => publishedAt == null;
-}
-
-enum ItemKind {
-  passFail('pass_fail', 'Pass or fail'),
-  number('number', 'Number'),
-  text('text', 'Text');
-
-  const ItemKind(this.code, this.label);
-
-  final String code;
-  final String label;
 }
 
 class ChecklistItem {
