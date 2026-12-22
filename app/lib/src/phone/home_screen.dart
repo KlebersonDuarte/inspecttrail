@@ -34,8 +34,14 @@ class HomeScreen extends ConsumerWidget {
               ref.invalidate(ownAssignmentsProvider);
               try {
                 await ref.read(ownAssignmentsProvider.future);
-              } on SessionException {
-                return;
+              } on Exception catch (error) {
+                if (!context.mounted ||
+                    ref.read(sessionProvider) is! SignedIn) {
+                  return;
+                }
+                ScaffoldMessenger.of(context)
+                  ..clearSnackBars()
+                  ..showSnackBar(SnackBar(content: Text(_reason(error))));
               }
             },
             child: ListView(
@@ -303,6 +309,11 @@ class _EmptyHook extends StatelessWidget {
   );
 }
 
+String _reason(Object error) => switch (error) {
+  SessionException(:final problem) => problem,
+  _ => SessionProblem.unavailable,
+}.message(AppKind.technician);
+
 class _Failure extends StatelessWidget {
   const _Failure({required this.error, required this.onRetry});
 
@@ -316,13 +327,7 @@ class _Failure extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 16,
       children: [
-        Text(
-          switch (error) {
-            SessionException(:final problem) => problem,
-            _ => SessionProblem.unavailable,
-          }.message(AppKind.technician),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        Text(_reason(error), style: Theme.of(context).textTheme.titleMedium),
         FilledButton(onPressed: onRetry, child: const Text('Try again')),
       ],
     ),

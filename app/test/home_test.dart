@@ -65,6 +65,32 @@ void main() {
     expect(find.text('EQ-000001'), findsOneWidget);
   });
 
+  testWidgets('pulling down offline keeps the list and says so', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = technician();
+    var online = true;
+    await openApp(
+      tester,
+      signIn: FakeSignInService(signedIn: true),
+      server: (request) => online
+          ? server.answer(request)
+          : throw http.ClientException('offline'),
+    );
+
+    online = false;
+    await tester.fling(find.text('EQ-000001'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('EQ-000001'), findsOneWidget);
+    expect(
+      find.text('No connection. Check your internet and try again.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('large text fits a small phone', (tester) async {
     tester.view.physicalSize = const Size(320, 480);
     tester.view.devicePixelRatio = 1;
