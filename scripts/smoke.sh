@@ -77,7 +77,8 @@ check "inspection is assigned" 201 "$(status "$answer")"
 assignment=$(field id <<<"$answer")
 check "repeated assignment is refused" 409 "$(status "$(send POST /assignments "$order")")"
 contains "technician sees the assignment" "$assignment" \
-  "$(call /api/v1/assignments/mine -H "Authorization: Bearer $ana")"
+  "$(call /api/v1/sync -H "Authorization: Bearer $ana")"
+check "supervisor does not download phone data" 403 "$(status "$(call /api/v1/sync "${as_carla[@]}")")"
 check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
 

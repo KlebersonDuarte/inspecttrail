@@ -8,16 +8,10 @@ namespace InspectTrail.Api.Assignments;
 public sealed record AssignmentInput(Guid? EquipmentId, Guid? TechnicianId, DateOnly? DueOn);
 public sealed record AssignmentChange(Guid? TechnicianId, DateOnly? DueOn);
 
-public sealed record OwnAssignment(
-    Guid Id, DateOnly DueOn, string EquipmentCode, string EquipmentName, string SiteName, string SiteAddress,
-    string ChecklistName, int ItemCount);
-
 public static class AssignmentEndpoints
 {
     public static void MapAssignments(this IEndpointRouteBuilder api)
     {
-        api.MapGet("/assignments/mine", ListOwnAsync);
-
         var assignments = api.MapGroup("/assignments").RequireAuthorization(AccessSetup.Supervisor);
         assignments.MapGet("/", ListAsync);
         assignments.MapPost("/", CreateAsync);
@@ -40,20 +34,6 @@ public static class AssignmentEndpoints
             .OrderBy(a => a.DueOn).ThenBy(a => a.Id)
             .ToListAsync(cancellation));
     }
-
-    private static Task<List<OwnAssignment>> ListOwnAsync(
-        CurrentUser current, InspectTrailDb db, CancellationToken cancellation) =>
-        (from assignment in db.Assignments
-         where assignment.TechnicianId == current.User.Id && assignment.Status == AssignmentStatus.Open
-         join equipment in db.Equipment on assignment.EquipmentId equals equipment.Id
-         join site in db.Sites on equipment.SiteId equals site.Id
-         join checklist in db.Checklists on equipment.ChecklistId equals checklist.Id
-         orderby assignment.DueOn, assignment.Id
-         select new OwnAssignment(
-             assignment.Id, assignment.DueOn, equipment.Code, equipment.Name, site.Name, site.Address, checklist.Name,
-             checklist.Versions.Where(v => v.PublishedAt != null).OrderByDescending(v => v.Number)
-                 .Select(v => v.Items.Count).FirstOrDefault()))
-        .ToListAsync(cancellation);
 
     private static async Task<IResult> CreateAsync(
         AssignmentInput input, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)

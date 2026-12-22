@@ -6,6 +6,7 @@ namespace InspectTrail.Api.Access;
 public static class AccessSetup
 {
     public const string Supervisor = nameof(UserRole.Supervisor);
+    public const string Technician = nameof(UserRole.Technician);
 
     public static IServiceCollection AddAccess(this IServiceCollection services, FirebaseSettings firebase)
     {
@@ -24,7 +25,8 @@ public static class AccessSetup
         services.AddAuthorizationBuilder()
             .SetDefaultPolicy(anyRole)
             .SetFallbackPolicy(anyRole)
-            .AddPolicy(Supervisor, Policy(new RegisteredUserRequirement(UserRole.Supervisor)));
+            .AddPolicy(Supervisor, Policy(new RegisteredUserRequirement(UserRole.Supervisor)))
+            .AddPolicy(Technician, Policy(new RegisteredUserRequirement(UserRole.Technician)));
         return services;
     }
 
