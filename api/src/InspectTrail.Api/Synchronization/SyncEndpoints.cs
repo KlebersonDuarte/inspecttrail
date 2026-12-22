@@ -1,10 +1,15 @@
 using System.Data;
+using System.Security.Cryptography;
+using System.Text.Json;
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 
 namespace InspectTrail.Api.Synchronization;
 
@@ -26,7 +31,18 @@ public static class SyncEndpoints
     public static void MapSync(this IEndpointRouteBuilder api) =>
         api.MapGet("/sync", DownloadAsync).RequireAuthorization(AccessSetup.Technician);
 
-    private static async Task<PhoneData> DownloadAsync(
+    private static async Task<IResult> DownloadAsync(
+        CurrentUser current, HttpContext context, InspectTrailDb db, IOptions<JsonOptions> json,
+        CancellationToken cancellation)
+    {
+        var data = await CollectAsync(current, db, cancellation);
+        var content = JsonSerializer.SerializeToUtf8Bytes(data, json.Value.SerializerOptions);
+        var version = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(content))}\"");
+        context.Response.Headers.CacheControl = "private, no-cache";
+        return Results.Bytes(content, "application/json", entityTag: version);
+    }
+
+    private static async Task<PhoneData> CollectAsync(
         CurrentUser current, InspectTrailDb db, CancellationToken cancellation)
     {
         await using var snapshot = await db.Database.BeginTransactionAsync(
