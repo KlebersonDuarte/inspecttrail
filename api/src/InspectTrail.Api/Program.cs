@@ -2,6 +2,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using InspectTrail.Api;
 using InspectTrail.Api.Access;
+using InspectTrail.Api.Assignments;
+using InspectTrail.Api.Catalog;
+using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,10 +24,11 @@ builder.WebHost.ConfigureKestrel(server => server.AddServerHeader = false);
 builder.Services.AddDbContext<InspectTrailDb>((services, options) =>
     options.UseInspectTrail(services.GetRequiredService<IConfiguration>().RequireConnection()));
 builder.Services.AddAccess(firebase);
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<UnavailableServiceHandler>();
 builder.Services.ConfigureHttpJsonOptions(json =>
-    json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false)));
+    json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, false)));
 builder.Services.AddHealthChecks().AddDbContextCheck<InspectTrailDb>(tags: ["ready"]);
 
 var app = builder.Build();
@@ -37,11 +41,19 @@ app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new() { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new() { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
-app.MapGroup("/api/v1").MapUsers();
+var api = app.MapGroup("/api/v1");
+api.MapUsers();
+api.MapSites();
+api.MapEquipment();
+api.MapChecklists();
+api.MapAssignments();
 app.MapPanel();
 
 if (firebase.UsesEmulator && app.Configuration["Demo:Password"] is { Length: > 0 } demoPassword)
+{
     await DemoUsers.CreateAsync(app.Services, demoPassword);
+    await DemoCatalog.CreateAsync(app.Services);
+}
 
 app.Run();
 

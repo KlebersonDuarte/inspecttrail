@@ -1,0 +1,149 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace InspectTrail.Api.Tests;
+
+public sealed class ChecklistTests(ApiFixture fixture)
+{
+    [Fact]
+    public async Task Editing_a_published_checklist_creates_the_next_version_and_keeps_the_first()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+        await api.SaveDraftAsync(id, 1, CatalogDriver.PassFail("Pin is in place"), new
+        {
+            prompt = "Pressure",
+            kind = "number",
+            required = true,
+            minimum = 10,
+            maximum = 14.5,
+            unit = "bar",
+            critical = true
+        });
+        var first = Version(await api.PublishAsync(id, 1), 1);
+        var pinKey = first.GetProperty("items")[0].GetProperty("itemKey").GetGuid();
+
+        await api.SaveDraftAsync(id, 2, CatalogDriver.PassFail("Pin and seal are in place", pinKey));
+        var published = await api.PublishAsync(id, 2);
+
+        Assert.Equal(first.GetRawText(), Version(published, 1).GetRawText());
+        var item = Assert.Single(Version(published, 2).GetProperty("items").EnumerateArray());
+        Assert.Equal("Pin and seal are in place", item.GetProperty("prompt").GetString());
+        Assert.Equal(pinKey, item.GetProperty("itemKey").GetGuid());
+        Assert.Equal(3, published.GetProperty("nextVersion").GetInt32());
+    }
+
+    [Fact]
+    public async Task Draft_is_replaced_and_keeps_the_order()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+        await api.SaveDraftAsync(id, 1, CatalogDriver.PassFail("A"), CatalogDriver.PassFail("B"));
+
+        var saved = await api.SaveDraftAsync(id, 1, CatalogDriver.PassFail("C"), CatalogDriver.PassFail("A"));
+
+        Assert.Equal(["C", "A"], Prompts(Version(saved, 1)));
+        Assert.Equal(["C", "A"], Prompts(Version(await api.ReadAsync($"/checklists/{id}"), 1)));
+    }
+
+    [Fact]
+    public async Task Simultaneous_publications_create_one_version()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+        await api.SaveDraftAsync(id, 1, CatalogDriver.PassFail("A"));
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 6)
+            .Select(_ => api.PostAsync($"/checklists/{id}/publish", new { version = 1 })));
+
+        Assert.Single(answers, a => a.StatusCode == HttpStatusCode.OK);
+        foreach (var refused in answers.Where(a => a.StatusCode != HttpStatusCode.OK))
+            await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "version_already_published");
+    }
+
+    [Fact]
+    public async Task A_draft_opened_before_a_publication_does_not_overwrite_it()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync();
+
+        using var late = await api.PutAsync($"/checklists/{id}/draft",
+            new { version = 1, items = new[] { CatalogDriver.PassFail("Late change") } });
+
+        await ProblemAssert.IsAsync(late, HttpStatusCode.Conflict, "version_already_published");
+    }
+
+    [Fact]
+    public async Task Empty_draft_is_not_published()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+        using var withoutDraft = await api.PostAsync($"/checklists/{id}/publish", new { version = 1 });
+        await api.SaveDraftAsync(id, 1);
+        using var withoutItems = await api.PostAsync($"/checklists/{id}/publish", new { version = 1 });
+
+        await ProblemAssert.IsAsync(withoutDraft, HttpStatusCode.Conflict, "draft_empty");
+        await ProblemAssert.IsAsync(withoutItems, HttpStatusCode.Conflict, "draft_empty");
+    }
+
+    public static TheoryData<string> InvalidItems =>
+    [
+        """{ "prompt": "", "kind": "pass_fail" }""",
+        """{ "prompt": "Pressure", "kind": "number", "minimum": 10, "maximum": 5 }""",
+        """{ "prompt": "Pressure", "kind": "number", "minimum": 0.0001 }""",
+        """{ "prompt": "Pressure", "kind": "number", "maximum": 5000000000 }""",
+        """{ "prompt": "Pin", "kind": "pass_fail", "unit": "bar" }""",
+        """{ "prompt": "Note", "kind": "text", "critical": true }""",
+        """{ "prompt": "Pin", "kind": "pass_fail", "itemKey": "0f0c4a52-4a0b-4a57-9b2f-6f2d3b1c9e10" }"""
+    ];
+
+    [Theory]
+    [MemberData(nameof(InvalidItems))]
+    public async Task Invalid_item_is_refused(string item)
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+
+        using var response = await api.PutAsync($"/checklists/{id}/draft",
+            new { version = 1, items = new[] { JsonSerializer.Deserialize<JsonElement>(item) } });
+
+        await ProblemAssert.IsAsync(response, HttpStatusCode.UnprocessableEntity, "validation_failed");
+    }
+
+    [Theory]
+    [InlineData("UPDATE checklist_versions SET number = 9 WHERE checklist_id = {0}")]
+    [InlineData("UPDATE checklist_versions SET published_at = NULL WHERE checklist_id = {0}")]
+    [InlineData("""
+        UPDATE checklist_items SET prompt = 'x'
+        WHERE version_id IN (SELECT id FROM checklist_versions WHERE checklist_id = {0})
+        """)]
+    [InlineData("""
+        DELETE FROM checklist_items
+        WHERE version_id IN (SELECT id FROM checklist_versions WHERE checklist_id = {0})
+        """)]
+    [InlineData("""
+        INSERT INTO checklist_items (id, version_id, item_key, position, prompt, kind, required, photo_on_failure, critical)
+        SELECT gen_random_uuid(), id, gen_random_uuid(), 99, 'x', 'text', false, false, false
+        FROM checklist_versions WHERE checklist_id = {0}
+        """)]
+    public async Task Database_refuses_a_change_to_a_published_version(string sql)
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync();
+
+        await fixture.InDatabaseAsync(async db =>
+        {
+            var refused = await Assert.ThrowsAsync<PostgresException>(
+                () => db.Database.ExecuteSqlRawAsync(sql, [id], TestContext.Current.CancellationToken));
+            Assert.Equal(PostgresErrorCodes.RestrictViolation, refused.SqlState);
+        });
+    }
+
+    private static JsonElement Version(JsonElement checklist, int number) =>
+        checklist.GetProperty("versions").EnumerateArray().Single(v => v.GetProperty("number").GetInt32() == number);
+
+    private static string[] Prompts(JsonElement version) =>
+        [.. version.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("prompt").GetString()!)];
+}
