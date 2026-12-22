@@ -62,6 +62,10 @@ void main() {
     expect(find.text('Ready to finish. 1 item failed.'), findsOneWidget);
     await tap(tester, shelf('Finish inspection'));
     expect(find.text('Failed'), findsOneWidget);
+    expect(
+      find.text('Kept on this phone, waiting to be sent.'),
+      findsOneWidget,
+    );
 
     await tap(tester, shelf('Back to my inspections'));
     await tester.scrollUntilVisible(
@@ -98,6 +102,8 @@ void main() {
     expect(find.text('Question 2 of 4'), findsOneWidget);
     await tap(tester, find.byTooltip('Previous question'));
     expect(find.text('Boxes in fro'), findsOneWidget);
+    await tap(tester, find.byTooltip('Leave and continue later'));
+    expect(find.text('1 of 4 answered'), findsOneWidget);
   });
 
   testWidgets('a changed mind keeps the last answer and does not advance', (

@@ -43,7 +43,12 @@ class ReviewPage extends StatelessWidget {
                 const SizedBox(height: 6),
                 AnswerHoles(outcomes: assessment.outcomes),
                 const SizedBox(height: 14),
-                if (result != null)
+                if (result != null) ...[
+                  Text(
+                    'Kept on this phone, waiting to be sent.',
+                    style: archivo(16.5, weight: 600, height: 1.3),
+                  ),
+                  const SizedBox(height: 14),
                   Align(
                     alignment: Alignment.centerRight,
                     child: Stamp(
@@ -56,8 +61,8 @@ class ReviewPage extends StatelessWidget {
                       size: 32,
                       slams: slams,
                     ),
-                  )
-                else
+                  ),
+                ] else
                   Text(
                     _forecast(assessment),
                     style: archivo(16.5, weight: 600, height: 1.3),

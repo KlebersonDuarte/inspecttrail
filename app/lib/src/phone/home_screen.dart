@@ -433,7 +433,7 @@ class _FinishedNote extends StatelessWidget {
       spacing: 8,
       children: [
         Text(
-          clockTime(today, work.inspection!.finishedAt!.toLocal()),
+          'Finished ${clockTime(today, work.inspection!.finishedAt!.toLocal())}',
           style: archivo(13.5, weight: 600, height: 1.2),
         ),
         Stamp(

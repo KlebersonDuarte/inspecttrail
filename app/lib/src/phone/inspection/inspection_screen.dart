@@ -152,6 +152,11 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     final reviewing = _page == total;
     return PhonePage(
       title: work.equipment.code,
+      leading: IconButton(
+        tooltip: 'Leave and continue later',
+        icon: const Icon(Icons.close_sharp),
+        onPressed: () => context.canPop() ? context.pop() : context.go('/'),
+      ),
       actions: [
         IconButton(
           tooltip: 'Discard inspection',

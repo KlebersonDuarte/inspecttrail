@@ -8,6 +8,7 @@ class PhonePage extends StatelessWidget {
   const PhonePage({
     required this.title,
     required this.body,
+    this.leading = const BackButton(),
     this.actions = const [],
     this.bottom,
     super.key,
@@ -15,6 +16,7 @@ class PhonePage extends StatelessWidget {
 
   final String title;
   final Widget body;
+  final Widget leading;
   final List<Widget> actions;
   final Widget? bottom;
 
@@ -31,7 +33,7 @@ class PhonePage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
               child: Row(
                 children: [
-                  const BackButton(),
+                  leading,
                   const SizedBox(width: 4),
                   Expanded(
                     child: Semantics(

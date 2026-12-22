@@ -129,7 +129,7 @@ class _QuestionPageState extends State<QuestionPage> {
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
-                            'Critical. A failure here opens a ticket.',
+                            'Critical item',
                             style: archivo(
                               15,
                               weight: 680,
@@ -327,10 +327,15 @@ class _NotApplicable extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.only(right: 12),
           child: Row(
+            spacing: 2,
             mainAxisSize: MainAxisSize.min,
             children: [
               ExcludeFocus(
-                child: Checkbox(value: chosen, onChanged: (_) => onTap()),
+                child: SizedBox(
+                  width: 34,
+                  height: 48,
+                  child: Checkbox(value: chosen, onChanged: (_) => onTap()),
+                ),
               ),
               const Flexible(child: Text('Not applicable to this equipment')),
             ],

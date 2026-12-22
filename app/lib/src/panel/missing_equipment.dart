@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../design/palette.dart';
 import '../design/tag.dart';
 
 class MissingEquipment extends StatelessWidget {
@@ -23,7 +24,11 @@ class MissingEquipment extends StatelessWidget {
               width: 96,
               child: TagCard(
                 padding: EdgeInsets.fromLTRB(12, 0, 12, 18),
-                child: Icon(Icons.question_mark_sharp, size: 40),
+                child: Icon(
+                  Icons.question_mark_sharp,
+                  size: 40,
+                  color: Palette.tagInk,
+                ),
               ),
             ),
           ),
