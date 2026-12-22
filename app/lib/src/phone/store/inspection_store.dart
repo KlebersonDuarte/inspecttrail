@@ -54,8 +54,11 @@ class Work {
 
   bool get isEmpty => open.isEmpty && finished.isEmpty;
 
-  /// Work without a due date was started by scanning, so it is happening now.
+  /// What was already started comes first, so an interruption is easy to resume.
   static int _byUrgency(WorkItem a, WorkItem b) {
+    if ((a.inspection == null) != (b.inspection == null)) {
+      return a.inspection == null ? 1 : -1;
+    }
     final byDate = (a.assignment?.dueOn ?? '').compareTo(
       b.assignment?.dueOn ?? '',
     );

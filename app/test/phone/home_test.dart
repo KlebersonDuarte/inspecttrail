@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/app_kind.dart';
@@ -30,6 +31,32 @@ void main() {
       lessThan(tester.getCenter(find.text('EQ-000002')).dy),
     );
     expect(find.text('EQ-000003'), findsNothing);
+  });
+
+  testWidgets('a started inspection hangs first', (tester) async {
+    final database = await openPhone(tester);
+    final store = InspectionStore(database);
+    await store.start('e2', 't1', now);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Continue this inspection'), findsOneWidget);
+    expect(
+      tester.getCenter(find.text('EQ-000002')).dy,
+      lessThan(tester.getCenter(find.text('EQ-000001')).dy),
+    );
+  });
+
+  testWidgets('the clock of the phone stays readable after the scanner', (
+    tester,
+  ) async {
+    await openPhone(tester);
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.dark);
+    await tester.tap(find.text('Scan equipment'));
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.light);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(SystemChrome.latestStyle, SystemUiOverlayStyle.dark);
   });
 
   testWidgets('new inspections appear after pulling down', (tester) async {

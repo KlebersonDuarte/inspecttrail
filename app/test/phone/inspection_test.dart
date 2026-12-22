@@ -200,6 +200,26 @@ void main() {
     });
   });
 
+  testWidgets('the keyboard of a small phone does not cover the answer', (
+    tester,
+  ) async {
+    const keyboard = 260.0;
+    const size = Size(320, 568);
+    await openPhone(tester, size: size);
+    await tap(tester, find.text('EQ-000001'));
+    await tap(tester, shelf('Start inspection'));
+    await tap(tester, shelf('Next question'));
+    await tap(tester, field('Reading'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getBottomLeft(find.byType(EditableText)).dy,
+      lessThanOrEqualTo(size.height - keyboard),
+    );
+  });
+
   for (final (name, size, scale) in const [
     ('a small phone', Size(320, 568), 1.0),
     ('a small phone with large text', Size(320, 568), 2.0),

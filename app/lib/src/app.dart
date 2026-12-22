@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,7 +56,12 @@ class InspectTrailApp extends ConsumerWidget {
         Theme.of(context),
         MediaQuery.sizeOf(context).width,
       ),
-      child: child!,
+      child: AnnotatedRegion(
+        value: Theme.of(context).brightness == Brightness.dark
+            ? SystemUiOverlayStyle.light
+            : SystemUiOverlayStyle.dark,
+        child: child!,
+      ),
     ),
   );
 }
