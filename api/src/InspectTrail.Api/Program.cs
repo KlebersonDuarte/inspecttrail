@@ -6,6 +6,7 @@ using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
 using InspectTrail.Api.Synchronization;
 
@@ -14,7 +15,13 @@ var builder = WebApplication.CreateBuilder(args);
 if (args is ["migrate"])
 {
     await DatabaseSetup.MigrateAsync(builder.Configuration.RequireConnection());
-    return;
+    return 0;
+}
+
+if (args is ["create-key", var keyFile])
+{
+    Console.WriteLine(ServerKey.Create(keyFile) ? "Server key created." : "The server key already exists.");
+    return 0;
 }
 
 var firebase = FirebaseSettings.Create(
@@ -27,6 +34,7 @@ builder.Services.AddDbContext<InspectTrailDb>((services, options) =>
     options.UseInspectTrail(services.GetRequiredService<IConfiguration>().RequireConnection()));
 builder.Services.AddAccess(firebase);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddEvidence();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<UnavailableServiceHandler>();
 builder.Services.ConfigureHttpJsonOptions(json =>
@@ -34,6 +42,9 @@ builder.Services.ConfigureHttpJsonOptions(json =>
 builder.Services.AddHealthChecks().AddDbContextCheck<InspectTrailDb>(tags: ["ready"]);
 
 var app = builder.Build();
+
+if (args is ["verify-store"]) return await StoreCheck.RunAsync(app.Services, Console.Out);
+app.Services.GetRequiredService<ServerKey>();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -51,6 +62,9 @@ api.MapChecklists();
 api.MapAssignments();
 api.MapSync();
 api.MapInspections();
+api.MapDevices();
+api.MapEvidence();
+app.MapServerKey();
 app.MapPanel();
 
 if (firebase.UsesEmulator && app.Configuration["Demo:Password"] is { Length: > 0 } demoPassword)
@@ -60,5 +74,6 @@ if (firebase.UsesEmulator && app.Configuration["Demo:Password"] is { Length: > 0
 }
 
 app.Run();
+return 0;
 
 public partial class Program;

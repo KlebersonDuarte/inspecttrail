@@ -2,11 +2,13 @@ using System.Net.Http.Headers;
 using DotNet.Testcontainers.Builders;
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Evidence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
 
 [assembly: AssemblyFixture(typeof(InspectTrail.Api.Tests.ApiFixture))]
@@ -21,30 +23,43 @@ public sealed class ApiFixture : IAsyncLifetime
         .WithResourceMapping(FilePath.Of("create-users.sh"), DirectoryPath.Of("/docker-entrypoint-initdb.d/"))
         .Build();
 
+    private readonly AzuriteContainer storage = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
+        .WithCommand("--skipApiVersionCheck")
+        .Build();
+
+    private readonly string keyFile = Path.Combine(Path.GetTempPath(), $"inspecttrail-{Guid.NewGuid()}.pem");
+
     public string AppConnection => Connection("inspecttrail_app", "app-test");
 
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await postgres.StartAsync();
+        await Task.WhenAll(postgres.StartAsync(), storage.StartAsync());
+        ServerKey.Create(keyFile);
         await DatabaseSetup.MigrateAsync(Connection("inspecttrail_owner", "owner-test"));
-        Api = CreateApi(AppConnection, services => services.AddSingleton<ITokenVerifier, FakeTokenVerifier>());
+        Api = CreateApi(tokens: new FakeTokenVerifier());
     }
 
-    public static WebApplicationFactory<Program> CreateApi(
-        string connection, Action<IServiceCollection>? replaceServices = null) =>
+    public WebApplicationFactory<Program> CreateApi(
+        string? connection = null, string? storageConnection = null, string? serverKeyFile = null,
+        ITokenVerifier? tokens = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment("Production");
-            host.UseSetting("ConnectionStrings:InspectTrail", connection);
+            host.UseSetting("ConnectionStrings:InspectTrail", connection ?? AppConnection);
+            host.UseSetting("ConnectionStrings:Storage", storageConnection ?? storage.GetConnectionString());
+            host.UseSetting("Evidence:KeyFile", serverKeyFile ?? keyFile);
             host.UseSetting("Firebase:ProjectId", "inspecttrail-test");
-            host.ConfigureTestServices(services => replaceServices?.Invoke(services));
+            host.ConfigureTestServices(services =>
+            {
+                if (tokens is not null) services.AddSingleton(tokens);
+            });
         });
 
-    public HttpClient ClientFor(string firebaseUid)
+    public HttpClient ClientFor(string firebaseUid, WebApplicationFactory<Program>? api = null)
     {
-        var client = Api.CreateClient();
+        var client = (api ?? Api).CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", firebaseUid);
         return client;
     }
@@ -74,10 +89,22 @@ public sealed class ApiFixture : IAsyncLifetime
         await work(scope.ServiceProvider.GetRequiredService<InspectTrailDb>());
     }
 
+    /// <summary>What an administrator of the database server can do, without any trigger in the way.</summary>
+    public async Task TamperAsync(string sql, params object[] values)
+    {
+        await using var connection = new NpgsqlConnection(Connection("postgres", PostgreSqlBuilder.DefaultPassword));
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand($"SET session_replication_role = replica; {sql}", connection);
+        foreach (var (index, value) in values.Index()) command.Parameters.AddWithValue($"p{index}", value);
+        await command.ExecuteNonQueryAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         await Api.DisposeAsync();
         await postgres.DisposeAsync();
+        await storage.DisposeAsync();
+        File.Delete(keyFile);
     }
 
     private string Connection(string user, string password) =>
@@ -88,7 +115,7 @@ public sealed class ApiFixture : IAsyncLifetime
             Password = password
         }.ConnectionString;
 
-    private sealed class FakeTokenVerifier : ITokenVerifier
+    public sealed class FakeTokenVerifier : ITokenVerifier
     {
         public Task<string?> FindFirebaseUidAsync(string token, CancellationToken cancellation) => token switch
         {

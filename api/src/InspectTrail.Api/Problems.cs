@@ -1,4 +1,5 @@
 using InspectTrail.Api.Access;
+using InspectTrail.Api.Evidence;
 using Microsoft.AspNetCore.Diagnostics;
 using Npgsql;
 
@@ -24,6 +25,7 @@ public sealed class UnavailableServiceHandler(ILogger<UnavailableServiceHandler>
         var (code, detail) = exception switch
         {
             SignInUnavailableException => ("sign_in_unavailable", "The sign-in service is unavailable. Try again."),
+            StorageUnavailableException => ("storage_unavailable", "The file storage is unavailable. Try again."),
             _ when IsDatabaseOutage(exception) => ("database_unavailable", "The service is unavailable. Try again."),
             _ => (null, null)
         };

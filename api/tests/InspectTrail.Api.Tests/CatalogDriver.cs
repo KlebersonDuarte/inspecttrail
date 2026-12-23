@@ -14,8 +14,8 @@ public sealed class CatalogDriver(HttpClient client) : IDisposable
     public static async Task<CatalogDriver> ForSupervisorAsync(ApiFixture fixture) =>
         new(fixture.ClientFor((await fixture.RegisterAsync(UserRole.Supervisor)).FirebaseUid));
 
-    public static object PassFail(string prompt, Guid? itemKey = null, bool critical = false) =>
-        new { itemKey, prompt, kind = "pass_fail", required = true, critical };
+    public static object PassFail(string prompt, Guid? itemKey = null, bool critical = false, bool photo = false) =>
+        new { itemKey, prompt, kind = "pass_fail", required = true, critical, photoOnFailure = photo };
 
     public Task<HttpResponseMessage> PostAsync(string path, object? body = null) =>
         client.PostAsJsonAsync($"/api/v1{path}", body ?? new { }, Cancellation);

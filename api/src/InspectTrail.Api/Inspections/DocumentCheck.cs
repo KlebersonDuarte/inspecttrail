@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
+using InspectTrail.Api.Evidence;
 
 namespace InspectTrail.Api.Inspections;
 
@@ -10,7 +11,12 @@ public sealed record Refusal(string Code, string Detail);
 
 public static partial class DocumentCheck
 {
+    public const int MaximumFileBytes = 5 * 1024 * 1024;
     private const int MaximumText = 500;
+    private const int MaximumName = 100;
+    private const int MaximumFiles = 41;
+    private const int MaximumPhotosOfItem = 5;
+    private const int MaximumTotalBytes = 40 * 1024 * 1024;
 
     public static Refusal? Find(
         SealedDocument document, Equipment? equipment, ChecklistVersion? version, Assignment? assignment)
@@ -21,6 +27,8 @@ public static partial class DocumentCheck
             return new("checklist_mismatch", "This checklist is not published on the server.");
         if (document.AssignmentId is not null && assignment?.EquipmentId != equipment.Id)
             return new("assignment_mismatch", "The assignment does not belong to this equipment.");
+        if (document.CorrectionOf is not null)
+            return new("validation_failed", "This server does not receive corrections yet.");
 
         var items = version.Items.ToDictionary(item => item.Id);
         var answered = new HashSet<Guid>();
@@ -36,12 +44,51 @@ public static partial class DocumentCheck
 
         if (version.Items.Find(item => item.Required && !answered.Contains(item.Id)) is { } missing)
             return new("required_answer_missing", $"\"{missing.Prompt}\" has no answer.");
+        if (InFiles(document, items, answered) is { } refusal) return refusal;
 
         var result = document.Answers.Any(answer => answer!.Failed) ? InspectionResult.Failed : InspectionResult.Passed;
         return result == document.Result
             ? null
             : new("result_mismatch", "The result does not match the answers.");
     }
+
+    private static Refusal? InFiles(
+        SealedDocument document, Dictionary<Guid, ChecklistItem> items, HashSet<Guid> answered)
+    {
+        if (document.Files.Count > MaximumFiles ||
+            document.Files.Any(file => file is null || !IsAcceptable(file, answered)) ||
+            document.Files.DistinctBy(file => file!.Id).Count() != document.Files.Count ||
+            document.Files.Sum(file => (long)file!.Size) > MaximumTotalBytes)
+            return new("validation_failed", "The list of photos is not valid.");
+
+        var photos = document.Files.Where(file => file!.Kind == FileKind.Photo)
+            .CountBy(file => file!.ItemId!.Value).ToDictionary();
+        if (photos.Values.Any(amount => amount > MaximumPhotosOfItem))
+            return new("validation_failed", $"An item has more than {MaximumPhotosOfItem} photos.");
+        if (document.Answers.FirstOrDefault(answer =>
+                answer!.Failed && items[answer.ItemId].PhotoOnFailure && !photos.ContainsKey(answer.ItemId))
+            is { } withoutPhoto)
+            return new("required_photo_missing", $"\"{withoutPhoto.Prompt}\" failed and has no photo.");
+
+        var signatures = document.Files.Where(file => file!.Kind == FileKind.SiteSignature).Select(file => file!.Id);
+        return (document.SiteSignature, document.SiteSignatureAbsence) switch
+        {
+            ({ } signature, null) when IsFilled(signature.Name, MaximumName) &&
+                                       signatures.SequenceEqual([signature.FileId]) => null,
+            (null, { } reason) when IsFilled(reason, MaximumText) && !signatures.Any() => null,
+            _ => new("site_signature_missing", "The signature of the site, or the reason for its absence, is missing.")
+        };
+    }
+
+    private static bool IsAcceptable(DocumentFile file, HashSet<Guid> answered) =>
+        file.Size is > 0 and <= MaximumFileBytes && Hash().IsMatch(file.Sha256) && file.Kind switch
+        {
+            FileKind.Photo => file.Type == ImageCheck.Jpeg && file.ItemId is { } item && answered.Contains(item),
+            _ => file.Type == ImageCheck.Png && file.ItemId is null
+        };
+
+    private static bool IsFilled(string text, int maximum) =>
+        !string.IsNullOrWhiteSpace(text) && text.Length <= maximum && IsText(text);
 
     private static bool? Fails(ChecklistItem item, DocumentAnswer answer)
     {
@@ -70,4 +117,7 @@ public static partial class DocumentCheck
 
     [GeneratedRegex(@"\A-?[0-9]{1,9}(\.[0-9]{1,3})?\z")]
     private static partial Regex Reading();
+
+    [GeneratedRegex(@"\A[0-9a-f]{64}\z")]
+    private static partial Regex Hash();
 }

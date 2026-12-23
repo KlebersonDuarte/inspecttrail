@@ -1,7 +1,6 @@
 using System.Net;
 using InspectTrail.Api.Access;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace InspectTrail.Api.Tests;
@@ -23,9 +22,9 @@ public sealed class ServiceTests(ApiFixture fixture)
     [Fact]
     public async Task Database_outage_keeps_the_process_alive_and_asks_to_try_again()
     {
-        await using var api = ApiFixture.CreateApi(
+        await using var api = fixture.CreateApi(
             "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2",
-            services => services.AddSingleton<ITokenVerifier, AcceptingVerifier>());
+            tokens: new AcceptingVerifier());
         using var client = api.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", "any");
 
