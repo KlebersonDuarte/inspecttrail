@@ -132,17 +132,19 @@ struct Receipt {
 
 struct Package<'a> {
     entries: Entries<'a>,
+    sums_match: bool,
     document: Document,
     receipt: Receipt,
 }
 
 impl<'a> Package<'a> {
     fn read(bytes: &'a [u8]) -> Option<Self> {
-        let entries = archive::read(bytes)?;
+        let archive::Archive { entries, sums_match } = archive::read(bytes)?;
         if REQUIRED.iter().any(|name| !entries.contains_key(name)) {
             return None;
         }
         Some(Self {
+            sums_match,
             document: serde_json::from_slice(entries["inspection.json"]).ok()?,
             receipt: serde_json::from_slice(entries["receipt.json"]).ok()?,
             entries,
@@ -214,13 +216,14 @@ impl<'a> Package<'a> {
 /// Returns nothing when the key of the server is not a P-256 public key.
 pub fn verify(package: &[u8], server_key: &str) -> Option<Report> {
     let server_key = read_key(server_key)?;
+    let unreadable = Report {
+        outcome: Outcome::Unreadable,
+        passed: vec![],
+        failed: None,
+        inspection: None,
+    };
     let Some(package) = Package::read(package) else {
-        return Some(Report {
-            outcome: Outcome::Unreadable,
-            passed: vec![],
-            failed: None,
-            inspection: None,
-        });
+        return Some(unreadable);
     };
     let mut passed = vec![];
     for step in Step::ALL {
@@ -233,6 +236,9 @@ pub fn verify(package: &[u8], server_key: &str) -> Option<Report> {
             });
         }
         passed.push(step);
+    }
+    if !package.sums_match {
+        return Some(unreadable);
     }
     Some(Report {
         outcome: Outcome::Authentic,

@@ -65,6 +65,21 @@ fn authentic() -> Entries {
     sealed(|_, _| {})
 }
 
+fn crc32(content: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for byte in content {
+        crc ^= u32::from(*byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 fn zip(entries: &Entries) -> Vec<u8> {
     let (mut package, mut directory) = (vec![], vec![]);
     for (name, content) in entries {
@@ -72,7 +87,8 @@ fn zip(entries: &Entries) -> Vec<u8> {
         let size = (content.len() as u32).to_le_bytes();
         let name_length = (name.len() as u16).to_le_bytes();
         let shared = [
-            &[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][..],
+            &[20, 0, 0, 0, 0, 0, 0, 0, 0, 0][..],
+            &crc32(content).to_le_bytes(),
             &size,
             &size,
             &name_length,
@@ -246,6 +262,17 @@ fn directory_that_describes_other_content_is_refused() {
         let edited = edit_first_directory_entry(&package, offset, value);
         assert_eq!(check(&edited), UNREADABLE, "directory at {offset}");
     }
+}
+
+#[test]
+fn content_that_other_readers_refuse_or_extract_as_a_link_is_refused() {
+    let package = zip(&authentic());
+    let mut wrong_sum = edit_first_directory_entry(&package, 16, &[1, 2, 3, 4]);
+    wrong_sum[14..18].copy_from_slice(&[1, 2, 3, 4]);
+    assert_eq!(check(&wrong_sum), UNREADABLE);
+
+    let symbolic_link = edit_first_directory_entry(&package, 38, &0xA1ED_0000u32.to_le_bytes());
+    assert_eq!(check(&symbolic_link), UNREADABLE);
 }
 
 #[test]

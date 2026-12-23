@@ -11,13 +11,20 @@ const LOCAL_LENGTH: usize = 30;
 const DIRECTORY_LENGTH: usize = 46;
 const UTF8_NAME: u16 = 1 << 11;
 const LEVEL_BITS: u16 = 0b110;
+const REGULAR_FILE: u32 = 0o100644 << 16;
 
 pub const MAXIMUM_BYTES: usize = 64 * 1024 * 1024;
 const MAXIMUM_ENTRIES: usize = 60;
 
 pub type Entries<'a> = BTreeMap<&'a str, &'a [u8]>;
 
-pub fn read(package: &[u8]) -> Option<Entries<'_>> {
+pub struct Archive<'a> {
+    pub entries: Entries<'a>,
+    /// Without this another program would refuse a file that is accepted here.
+    pub sums_match: bool,
+}
+
+pub fn read(package: &[u8]) -> Option<Archive<'_>> {
     if package.len() > MAXIMUM_BYTES {
         return None;
     }
@@ -38,10 +45,12 @@ pub fn read(package: &[u8]) -> Option<Entries<'_>> {
     let start_of_directory = directory;
     let mut position = 0;
     let mut entries = Entries::new();
+    let mut sums_match = true;
     for _ in 0..count {
         if u32_at(package, directory)? != DIRECTORY_ENTRY
             || u32_at(package, directory + 42)? as usize != position
-            || u16_at(package, directory + 32)? != 0
+            || slice(package, directory + 32, 6)? != [0; 6]
+            || !matches!(u32_at(package, directory + 38)?, 0 | REGULAR_FILE)
         {
             return None;
         }
@@ -55,13 +64,14 @@ pub fn read(package: &[u8]) -> Option<Entries<'_>> {
             return None;
         }
         let content = local_content(package, position, name, size)?;
+        sums_match &= crc32(content) == u32_at(package, position + 14)?;
         if entries.insert(std::str::from_utf8(name).ok()?, content).is_some() {
             return None;
         }
         position += LOCAL_LENGTH + name_length + size;
         directory = directory.checked_add(DIRECTORY_LENGTH + name_length + extra_length)?;
     }
-    (position == start_of_directory && directory == end).then_some(entries)
+    (position == start_of_directory && directory == end).then_some(Archive { entries, sums_match })
 }
 
 fn local_content<'a>(package: &'a [u8], at: usize, name: &[u8], size: usize) -> Option<&'a [u8]> {
@@ -79,6 +89,14 @@ fn local_content<'a>(package: &'a [u8], at: usize, name: &[u8], size: usize) -> 
         return None;
     }
     slice(package, at + LOCAL_LENGTH + name_length, size)
+}
+
+fn crc32(content: &[u8]) -> u32 {
+    !content.iter().fold(u32::MAX, |crc, byte| {
+        (0..8).fold(crc ^ u32::from(*byte), |crc, _| {
+            (crc >> 1) ^ (0xEDB8_8320 & (crc & 1).wrapping_neg())
+        })
+    })
 }
 
 fn slice(bytes: &[u8], at: usize, length: usize) -> Option<&[u8]> {
