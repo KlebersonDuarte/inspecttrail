@@ -5,6 +5,7 @@ using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
 using InspectTrail.Api.Evidence;
+using InspectTrail.Api.Tickets;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -40,7 +41,7 @@ public sealed record InspectionSeal(long Receipt, string DocumentSha256, string?
 
 public sealed record InspectionDetails(
     ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal,
-    InspectionCorrection? Correction);
+    InspectionCorrection? Correction, IEnumerable<TicketSummary> Tickets);
 
 public static class InspectionEndpoints
 {
@@ -205,6 +206,7 @@ public static class InspectionEndpoints
             inspection.SubmittedAt = time.GetUtcNow();
             inspection.AbandonedAt = null;
             await receipts.AppendAsync(inspection, device, cancellation);
+            await TicketEndpoints.RegisterAsync(inspection, db, time.GetUtcNow(), cancellation);
             await db.SaveChangesAsync(cancellation);
             await transaction.CommitAsync(cancellation);
         }
@@ -311,7 +313,9 @@ public static class InspectionEndpoints
             new InspectionSeal(
                 seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
                 seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt)),
-            await FindCorrectionAsync(id, db, cancellation)));
+            await FindCorrectionAsync(id, db, cancellation),
+            await TicketEndpoints.Describe(db, db.FailureTickets.Where(t => t.InspectionId == id))
+                .ToListAsync(cancellation)));
     }
 
     public static Task<List<InspectedItem>> ReadItemsAsync(

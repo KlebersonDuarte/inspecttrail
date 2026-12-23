@@ -1,6 +1,7 @@
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Data;
 using InspectTrail.Api.Inspections;
+using InspectTrail.Api.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -38,7 +39,8 @@ public static class AssignmentEndpoints
     }
 
     private static async Task<IResult> CreateAsync(
-        AssignmentInput input, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+        AssignmentInput input, InspectTrailDb db, TimeProvider time, AssignmentNotifier notifier,
+        CancellationToken cancellation)
     {
         var validation = new Validation()
             .Require(input.EquipmentId is not null, "equipmentId", "Choose the equipment.")
@@ -73,28 +75,35 @@ public static class AssignmentEndpoints
             return AlreadyAssigned();
         }
 
+        notifier.Tell(assignment.Id);
         return Results.Created((string?)null, assignment);
     }
 
     private static async Task<IResult> UpdateAsync(
-        Guid id, AssignmentChange change, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+        Guid id, AssignmentChange change, InspectTrailDb db, TimeProvider time, AssignmentNotifier notifier,
+        CancellationToken cancellation)
     {
         var validation = new Validation();
         await CheckAsync(validation, change.TechnicianId, change.DueOn, db, time, cancellation);
         if (validation.Problem is { } problem) return problem;
 
-        return await ChangeOpenAsync(id, db, assignment =>
+        var hasNewTechnician = false;
+        var answer = await ChangeOpenAsync(id, db, assignment =>
         {
+            hasNewTechnician = change.TechnicianId is { } chosen && chosen != assignment.TechnicianId;
             assignment.TechnicianId = change.TechnicianId ?? assignment.TechnicianId;
             assignment.DueOn = change.DueOn ?? assignment.DueOn;
         }, cancellation);
+        if (hasNewTechnician) notifier.Tell(id);
+        return answer;
     }
 
     private static Task<IResult> CancelAsync(Guid id, InspectTrailDb db, CancellationToken cancellation) =>
         ChangeOpenAsync(id, db, assignment => assignment.Status = AssignmentStatus.Cancelled, cancellation);
 
     /// <summary>Undoes a cancellation, so that work already sealed for this assignment still closes it.</summary>
-    private static async Task<IResult> ReopenAsync(Guid id, InspectTrailDb db, CancellationToken cancellation)
+    private static async Task<IResult> ReopenAsync(
+        Guid id, InspectTrailDb db, AssignmentNotifier notifier, CancellationToken cancellation)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var assignment = await LockAsync(id, db, cancellation);
@@ -121,6 +130,7 @@ public static class AssignmentEndpoints
         }
 
         await transaction.CommitAsync(cancellation);
+        notifier.Tell(id);
         return Results.Ok(assignment);
     }
 
