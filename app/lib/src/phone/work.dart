@@ -64,6 +64,12 @@ final evidenceProvider = FutureProvider.autoDispose.family<Uint8List?, String>(
   retry: (_, _) => null,
 );
 
+/// Where the technician does this work.
+String locationOf(WorkItem work) => switch (work.inspection) {
+  final inspection? => '/inspection/${inspection.id}',
+  null => '/equipment/${work.equipment.id}?assignment=${work.assignment!.id}',
+};
+
 final lastDownloadProvider = StreamProvider<DateTime?>(
   (ref) => switch (ref.watch(signedInUserProvider)) {
     null => const Stream.empty(),

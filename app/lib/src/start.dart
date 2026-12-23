@@ -1,5 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +9,8 @@ import 'app.dart';
 import 'app_kind.dart';
 import 'design/broken_view.dart';
 import 'environment.dart';
+import 'session/open_sign_in.dart';
+import 'session/sign_in_service.dart';
 
 Future<void> start(
   AppKind kind,
@@ -22,30 +22,14 @@ Future<void> start(
   if (kReleaseMode) BrokenView.install();
   Environment.check();
 
-  // Without this, a page reload sends the local session to the real service.
-  FirebaseAuth.persistWebEmulatorOrigin = Environment.authEmulator.isNotEmpty;
-  await Firebase.initializeApp(
-    options: const FirebaseOptions(
-      apiKey: Environment.firebaseApiKey,
-      appId: Environment.firebaseAppId,
-      messagingSenderId: '',
-      projectId: Environment.firebaseProjectId,
-    ),
-  );
-  if (Environment.authEmulator.isNotEmpty) {
-    final emulator = Uri.parse('http://${Environment.authEmulator}');
-    await FirebaseAuth.instance.useAuthEmulator(
-      emulator.host,
-      emulator.port,
-      automaticHostMapping: false,
-    );
-  }
+  final signIn = await openSignIn(kind);
 
   runApp(
     ProviderScope(
       overrides: [
         appKindProvider.overrideWithValue(kind),
         homeRouteProvider.overrideWithValue(home),
+        signInServiceProvider.overrideWithValue(signIn),
         ...overrides,
       ],
       child: const InspectTrailApp(),

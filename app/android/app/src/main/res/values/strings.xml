@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="assignments_channel" translatable="false">assignments</string>
+    <string name="assignments_channel_name">Inspections for you</string>
+    <string name="assignments_channel_description">New inspections and corrections from your supervisor</string>
+</resources>

@@ -11,7 +11,7 @@ abstract interface class SignInService {
 }
 
 final signInServiceProvider = Provider<SignInService>(
-  (ref) => FirebaseSignInService(FirebaseAuth.instance),
+  (ref) => throw UnimplementedError('Provided when the app starts.'),
 );
 
 class FirebaseSignInService implements SignInService {

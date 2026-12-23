@@ -1,0 +1,9 @@
+services:
+  api:
+    environment:
+      Notifications__CredentialFile: /run/secrets/notifications
+    secrets: [notifications]
+
+secrets:
+  notifications:
+    file: ${NOTIFICATIONS_CREDENTIAL:-secrets/notifications.json}

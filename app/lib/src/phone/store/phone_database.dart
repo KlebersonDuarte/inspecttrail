@@ -190,6 +190,11 @@ class Downloads extends Table {
   Set<Column<Object>> get primaryKey => {technicianId};
 }
 
+/// The application may open while Android still sends in the background.
+final _native = DriftNativeOptions(
+  setup: (database) => database.execute('PRAGMA busy_timeout = 5000'),
+);
+
 @DriftDatabase(
   tables: [
     SavedProfiles,
@@ -209,7 +214,7 @@ class Downloads extends Table {
 )
 class PhoneDatabase extends _$PhoneDatabase {
   PhoneDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'inspecttrail'));
+    : super(executor ?? driftDatabase(name: 'inspecttrail', native: _native));
 
   @override
   int get schemaVersion => 4;

@@ -1,17 +1,27 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:inspecttrail/src/api_client.dart';
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/phone/background_sending.dart';
+import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
+import 'package:inspecttrail/src/phone/phone_routes.dart';
 import 'package:inspecttrail/src/phone/store/delivery_store.dart';
 import 'package:inspecttrail/src/phone/store/inspection_store.dart';
 import 'package:inspecttrail/src/phone/store/phone_data.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
 import 'package:inspecttrail/src/phone/store/phone_profile_store.dart';
 import 'package:inspecttrail/src/session/profile.dart';
+import 'package:inspecttrail/src/phone/work.dart';
+import 'package:inspecttrail/src/session/session.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
+import 'package:inspecttrail/src/session/sign_in_service.dart';
+import 'package:inspecttrail/src/today.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../contrast.dart';
@@ -574,6 +584,147 @@ void main() {
       findsNothing,
     );
     expect(await deliveriesOf(database), {Delivery.waiting});
+  });
+
+  group('with the application away', () {
+    testWidgets('finished work is left to Android until it is sent', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(server);
+      final background = FakeBackgroundSending();
+      var online = false;
+      await openPhone(
+        tester,
+        database: database,
+        background: background,
+        server: (request) => online
+            ? server.answer(request)
+            : throw http.ClientException('offline'),
+      );
+      expect(background.scheduled, 1);
+      expect(await background.ask(), isFalse);
+
+      online = true;
+      expect(await background.ask(), isTrue);
+      expect(server.submitted, ids);
+    });
+
+    testWidgets('nothing is left to Android without finished work', (
+      tester,
+    ) async {
+      final background = FakeBackgroundSending();
+      await openPhone(tester, background: background);
+      expect(background.scheduled, 0);
+      expect(await background.ask(), isTrue);
+    });
+
+    testWidgets('the application does not keep trying by itself', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, _) = await finishedOffline(server);
+      final background = FakeBackgroundSending();
+      var requests = 0;
+      await openPhone(
+        tester,
+        database: database,
+        background: background,
+        server: (_) {
+          requests++;
+          throw http.ClientException('offline');
+        },
+      );
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await background.ask();
+      final before = requests;
+      await tester.pump(const Duration(minutes: 10));
+      expect(requests, before);
+
+      tester.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(requests, greaterThan(before));
+    });
+  });
+
+  group('without a screen', () {
+    ProviderContainer unattended(
+      PhoneDatabase database,
+      Answering server, {
+      bool signedIn = true,
+    }) {
+      final container = ProviderContainer(
+        overrides: [
+          appKindProvider.overrideWithValue(AppKind.technician),
+          signInServiceProvider.overrideWithValue(
+            FakeSignInService(signedIn: signedIn),
+          ),
+          ...phoneOverrides,
+          sessionProvider.overrideWith(UnattendedSession.new),
+          phoneDatabaseProvider.overrideWithValue(database),
+          deviceKeyProvider.overrideWithValue(FakeDeviceKey()),
+          backgroundSendingProvider.overrideWithValue(FakeBackgroundSending()),
+          clockProvider.overrideWithValue(() => now),
+          apiClientProvider.overrideWithValue(
+            ApiClient(
+              baseUrl: Uri.parse('http://api.test'),
+              client: MockClient((request) async => server(request)),
+              token: ({bool refresh = false}) async => 'token',
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    testWidgets('everything is sent', (tester) async {
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(
+        server,
+        equipment: ['e4', 'e7'],
+      );
+      expect(await sendEverything(unattended(database, server.answer)), isTrue);
+      expect(server.submitted, ids);
+      expect(await deliveriesOf(database), {Delivery.sent});
+    });
+
+    testWidgets('it asks for another time when the network fails', (
+      tester,
+    ) async {
+      final (database, _) = await finishedOffline(technicianServer());
+      final container = unattended(
+        database,
+        (_) => throw http.ClientException('offline'),
+      );
+      expect(await sendEverything(container), isFalse);
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+
+    testWidgets('a lost access keeps the work and the person', (tester) async {
+      final (database, _) = await finishedOffline(technicianServer());
+      final container = unattended(
+        database,
+        (_) => refusal(403, 'user_inactive'),
+      );
+      expect(await sendEverything(container), isTrue);
+      expect(await deliveriesOf(database), {Delivery.waiting});
+      expect(await PhoneProfileStore(database).read(), isNotNull);
+    });
+
+    testWidgets('nobody signed in means nothing to do', (tester) async {
+      final server = technicianServer();
+      final (database, _) = await finishedOffline(server);
+      final container = unattended(database, server.answer, signedIn: false);
+      expect(await sendEverything(container), isTrue);
+      expect(server.submitted, isEmpty);
+    });
   });
 
   testWidgets('the list is not downloaded again without changes', (
