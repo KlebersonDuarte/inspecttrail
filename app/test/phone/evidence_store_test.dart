@@ -120,7 +120,7 @@ void main() {
     await store.sign(draft, 'Rosa Demo', signature, now);
     await store.finish(draft, now);
 
-    final sealed = await store.sealed(draft);
+    final sealed = (await store.sealed(draft))!;
     expect(sealed.seal, FakeDeviceKey.seal(sealed.deviceKey, sealed.document));
     final document =
         jsonDecode(utf8.decode(sealed.document)) as Map<String, Object?>;
@@ -170,9 +170,26 @@ void main() {
 
     key.broken = false;
     await store.finish(draft, now);
-    final before = await store.sealed(draft);
+    final before = (await store.sealed(draft))!;
     key.version = 2;
-    expect((await store.sealed(draft)).deviceKey, before.deviceKey);
+    expect((await store.sealed(draft))!.deviceKey, before.deviceKey);
+  });
+
+  test('a full phone refuses the photo and keeps the rest', () async {
+    await store.saveAnswer(answer(draft, 'door', value: failValue));
+    await addPhoto();
+    final size = await database.customSelect('PRAGMA page_count').getSingle();
+    await database.customStatement(
+      'PRAGMA max_page_count = ${size.read<int>('page_count') + 4}',
+    );
+
+    await expectLater(addPhoto(), throwsException);
+    expect((await work()).files, hasLength(1));
+    expect(await contents(), 1);
+
+    await store.explainAbsence(draft, 'Closed');
+    await store.finish(draft, now);
+    expect((await work()).inspection?.seal, isNotNull);
   });
 
   test('photos leave after the receipt, which stays', () async {
@@ -183,7 +200,7 @@ void main() {
     expect(await contents(), 2);
 
     final deliveries = DeliveryStore(database);
-    final document = (await store.sealed(draft)).document;
+    final document = (await store.sealed(draft))!.document;
     await deliveries.markSent(draft, now, receiptFor(draft, document));
     expect(await contents(), 0);
     expect((await work()).files, hasLength(2));

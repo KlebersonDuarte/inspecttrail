@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -92,10 +93,7 @@ class SyncController extends Notifier<SyncStatus> {
     await send();
   }
 
-  void _wake() {
-    ref.invalidate(todayProvider);
-    unawaited(run());
-  }
+  void _wake() => unawaited(run());
 
   bool _isCurrent(int session) => ref.mounted && _session == session;
 
@@ -131,7 +129,13 @@ class SyncController extends Notifier<SyncStatus> {
     final unsent = await _send(session, user);
     if (!_isCurrent(session)) return null;
     _show(session, SyncStep.updating);
-    await _download(session, user);
+    try {
+      await _download(session, user);
+    } on SessionException catch (error) {
+      if (unsent != SessionProblem.phoneBlocked || !error.problem.isTemporary) {
+        rethrow;
+      }
+    }
     return unsent;
   }
 
@@ -154,6 +158,7 @@ class SyncController extends Notifier<SyncStatus> {
       _show(session, SyncStep.sending);
       try {
         final sealed = await inspections.sealed(id);
+        if (sealed == null) continue;
         final receipt = await guardSession(
           ref,
           () => _deliver(session, id, sealed),
@@ -163,10 +168,16 @@ class SyncController extends Notifier<SyncStatus> {
       } on RefusedException catch (refusal) {
         if (!_isCurrent(session)) return null;
         await deliveries.markRefused(id, refusal.message);
+      } on PlatformException {
+        problem ??= SessionProblem.cannotSeal;
       } on SessionException catch (error) {
-        if (error.problem == SessionProblem.phoneBlocked) return error.problem;
-        if (error.problem != SessionProblem.unavailable) rethrow;
-        problem = error.problem;
+        if (error.problem == SessionProblem.noConnection ||
+            !error.problem.isTemporary) {
+          rethrow;
+        }
+        problem = error.problem == SessionProblem.phoneBlocked
+            ? error.problem
+            : problem ?? error.problem;
       }
     }
     return problem;
@@ -181,8 +192,10 @@ class SyncController extends Notifier<SyncStatus> {
   ) async {
     final api = ref.read(apiClientProvider);
     final inspections = ref.read(inspectionStoreProvider);
+    var answered = false;
     try {
       var state = await _store(api, id, sealed);
+      answered = true;
       for (final file in state.missingFiles) {
         if (!_isCurrent(session)) return null;
         final content = await inspections.contentOf(file);
@@ -211,6 +224,11 @@ class SyncController extends Notifier<SyncStatus> {
           when state.id == id && receipt.isFor(id, sealed.document)) {
         return receipt;
       }
+      throw const SessionException(SessionProblem.unavailable);
+    } on SessionException catch (error) {
+      // A photo that does not pass is not a phone without a network, so the
+      // next inspections still have their turn.
+      if (!answered || error.problem != SessionProblem.noConnection) rethrow;
       throw const SessionException(SessionProblem.unavailable);
     } on RefusedException catch (refusal) {
       if (!_startsAgain.contains(refusal.code)) rethrow;

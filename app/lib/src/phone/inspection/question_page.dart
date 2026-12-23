@@ -344,7 +344,12 @@ class _QuestionPageState extends State<QuestionPage> {
     textCapitalization: TextCapitalization.sentences,
     decoration: InputDecoration(
       labelText: skipped ? 'Why does it not apply?' : 'What did you find?',
-      helperText: skipped ? 'Needed to finish the inspection.' : 'Optional.',
+      helperText: skipped
+          ? 'Needed to finish the inspection.'
+          : _outcome == Outcome.unanswered && !widget.item.required
+          ? 'Answer the question or remove this note.'
+          : 'Optional.',
+      helperMaxLines: 2,
     ),
     onChanged: (note) => _change(_answer.copyWith(note: note)),
   );

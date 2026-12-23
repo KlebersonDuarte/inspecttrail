@@ -9,7 +9,7 @@ import '../store/inspection_store.dart';
 import '../store/phone_database.dart';
 import 'rules.dart';
 
-const _formatVersion = 2;
+const _formatVersion = 3;
 
 /// The bytes that the phone seals and the server keeps. They are written once,
 /// when the inspection is finished, because every attempt sends the same ones.
@@ -25,6 +25,7 @@ Uint8List writeDocument(WorkItem work, Uint8List deviceKey) {
         'id': work.equipment.id,
         'code': work.equipment.code,
         'name': work.equipment.name,
+        'site': {'id': work.site.id, 'name': work.site.name},
       },
       'checklist': {
         'versionId': work.version!.id,

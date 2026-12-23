@@ -153,7 +153,14 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     }
                   else ...[
-                    if (work.open.isEmpty)
+                    if (neverDownloaded)
+                      _MissingList(
+                        problem: status.running ? null : status.problem,
+                        onRetry: ref.read(syncProvider.notifier).run,
+                      ),
+                    if (work.open.isEmpty && neverDownloaded)
+                      const SizedBox.shrink()
+                    else if (work.open.isEmpty)
                       _EmptyHook(
                         finished: work.waiting.isNotEmpty || sent.isNotEmpty,
                       )
@@ -299,7 +306,9 @@ class _SyncLine extends StatelessWidget {
           switch (problem) {
             SessionProblem.storage => 'The phone is out of space',
             SessionProblem.unavailable => 'The server did not answer',
-            SessionProblem.phoneBlocked => 'A supervisor blocked this phone',
+            SessionProblem.phoneBlocked => 'This phone is not accepted',
+            SessionProblem.cannotSeal =>
+              'The phone could not seal an inspection',
             _ => 'No connection',
           },
           if (when != null) 'Updated $when',
@@ -638,6 +647,36 @@ class _EmptyHook extends StatelessWidget {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// Another person used this phone, and only the finished work is left here.
+class _MissingList extends StatelessWidget {
+  const _MissingList({required this.problem, required this.onRetry});
+
+  /// Missing while the list is on its way.
+  final SessionProblem? problem;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(28, 28, 28, 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
+      children: [
+        Text(
+          'Your list is not on this phone yet',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        Text(
+          problem?.message(AppKind.technician) ?? 'It is being downloaded now.',
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        if (problem != null)
+          FilledButton(onPressed: onRetry, child: const Text('Try again')),
+      ],
     ),
   );
 }

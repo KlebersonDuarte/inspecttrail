@@ -43,7 +43,7 @@ void main() {
       deliveries.markSent(id, at, receiptFor(id, const []));
 
   Future<Map<String, Object?>> documentOf(String id) async =>
-      jsonDecode(utf8.decode((await inspections.sealed(id)).document))
+      jsonDecode(utf8.decode((await inspections.sealed(id))!.document))
           as Map<String, Object?>;
 
   test('the document describes the inspection for the server', () async {
@@ -51,7 +51,7 @@ void main() {
     final id = await finished('e1', note: ' Pino solto\u0000 🔧 ');
 
     expect(await documentOf(id), {
-      'formatVersion': 2,
+      'formatVersion': 3,
       'inspectionId': id,
       'assignmentId': 'a-e1',
       'correctionOf': null,
@@ -59,6 +59,7 @@ void main() {
         'id': 'e1',
         'code': 'EQ-000001',
         'name': 'Fire extinguisher 1',
+        'site': {'id': 's1', 'name': 'Harbor Warehouse'},
       },
       'checklist': {'versionId': 'v1', 'number': 1},
       'technicianId': 'ana',
@@ -93,7 +94,7 @@ void main() {
   test('a renamed equipment does not change a finished document', () async {
     await downloads.apply(phoneData(), now);
     final id = await finished('e1');
-    final before = (await inspections.sealed(id)).document;
+    final before = (await inspections.sealed(id))!.document;
     await downloads.apply(
       phoneData(
         equipment: [
@@ -102,7 +103,7 @@ void main() {
       ),
       now,
     );
-    expect((await inspections.sealed(id)).document, before);
+    expect((await inspections.sealed(id))!.document, before);
   });
 
   test('sent work leaves the list, and its assignment too', () async {
@@ -138,12 +139,13 @@ void main() {
     expect(await deliveries.waiting('ana'), isEmpty);
     final refused = (await work()).refused.single;
     expect(refused.inspection?.refusal, 'Not published.');
-    expect((await work()).open, isEmpty);
+    expect((await work()).open.single.assignment?.id, 'a-e1');
     expect((await work()).unsent, 1);
 
     await deliveries.tryAgain(id);
     expect(await deliveries.waiting('ana'), [id]);
     expect((await work()).waiting.single.inspection?.refusal, isNull);
+    expect((await work()).open, isEmpty);
   });
 
   test('only old sent inspections are forgotten', () async {

@@ -16,7 +16,13 @@ const _months = [
 
 String weekday(DateTime date) => _weekdays[date.weekday - 1];
 
-String shortDate(DateTime date) => '${date.day} ${_months[date.month - 1]}';
+String fullDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+/// The year only appears when it is not the current one.
+String shortDate(DateTime today, DateTime date) => date.year == today.year
+    ? '${date.day} ${_months[date.month - 1]}'
+    : fullDate(date);
 
 String clockTime(DateTime today, DateTime moment) {
   final time =
@@ -24,7 +30,7 @@ String clockTime(DateTime today, DateTime moment) {
       '${moment.minute.toString().padLeft(2, '0')}';
   return daysBetween(moment, today) == 0
       ? 'today at $time'
-      : '${shortDate(moment)} at $time';
+      : '${shortDate(today, moment)} at $time';
 }
 
 String isoDate(DateTime date) =>
@@ -48,5 +54,5 @@ String dueText(DateTime today, DateTime dueOn) =>
       < 0 && final days => '${-days} days overdue',
       0 => 'Due today',
       1 => 'Due tomorrow',
-      _ => 'Due ${weekday(dueOn)}, ${shortDate(dueOn)}',
+      _ => 'Due ${weekday(dueOn)}, ${shortDate(today, dueOn)}',
     };

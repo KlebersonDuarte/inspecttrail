@@ -103,5 +103,12 @@ void main() {
       ).isComplete,
       isFalse,
     );
+    expect(
+      Assessment(
+        [optional],
+        {'i1': answer('x', 'i1', note: 'Gauge is broken')},
+      ).unanswered,
+      [optional],
+    );
   });
 }

@@ -30,8 +30,6 @@ final deliveryStoreProvider = Provider<DeliveryStore>(
   (ref) => DeliveryStore(ref.watch(phoneDatabaseProvider)),
 );
 
-final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
-
 final workProvider = StreamProvider<Work>(
   (ref) => switch (ref.watch(signedInUserProvider)) {
     null => const Stream.empty(),

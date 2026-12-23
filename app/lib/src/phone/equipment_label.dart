@@ -7,6 +7,7 @@ import '../design/tag.dart';
 import '../design/theme.dart';
 import 'inspection/rules.dart';
 import 'store/inspection_store.dart';
+import 'store/phone_database.dart';
 
 /// The large tag with everything a person reads to find the equipment.
 class LargeTag extends StatelessWidget {
@@ -102,6 +103,10 @@ class WorkStatus extends StatelessWidget {
       height: 1.2,
     );
     final dueOn = work.dueOn;
+    final startedOn = switch (work.inspection) {
+      Inspection(finishedAt: null, :final startedAt) => startedAt.toLocal(),
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: small ? 4 : 6,
@@ -112,6 +117,12 @@ class WorkStatus extends StatelessWidget {
             style: style.copyWith(
               color: dueOn.isBefore(today) ? Palette.tagStamp : Palette.tagInk,
             ),
+          ),
+        if (startedOn != null && daysBetween(startedOn, today) != 0)
+          Text(
+            'Started ${shortDate(today, startedOn)}'
+            '${work.startedForAnother ? ' for an earlier assignment' : ''}',
+            style: style.copyWith(color: Palette.tagStamp),
           ),
         if (work.inspection != null) ...[
           Text(
