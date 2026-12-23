@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_kind.dart';
+import '../counting.dart';
 import '../dates.dart';
 import '../design/controls.dart';
 import '../design/motion.dart';
@@ -412,7 +413,7 @@ class _NextTag extends StatelessWidget {
       WorkStatus(work: work, today: today),
       if (work.version case final version? when work.inspection == null)
         Text(
-          '${version.name}, ${work.items.length} items to check',
+          '${version.name}, ${counted(work.items.length, 'item')} to check',
           style: archivo(15, height: 1.35),
         ),
       if (work.dueOn case final dueOn?) ...[

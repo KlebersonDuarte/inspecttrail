@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../counting.dart';
 import '../dates.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
@@ -203,10 +204,9 @@ class _Report extends StatelessWidget {
   }
 
   static String _length(int minutes) => switch (minutes) {
-    1 => '1 minute',
-    < 120 => '$minutes minutes',
-    < 2880 => '${minutes ~/ 60} hours',
-    _ => '${minutes ~/ 1440} days',
+    < 120 => counted(minutes, 'minute'),
+    < 2880 => counted(minutes ~/ 60, 'hour'),
+    _ => counted(minutes ~/ 1440, 'day'),
   };
 }
 
