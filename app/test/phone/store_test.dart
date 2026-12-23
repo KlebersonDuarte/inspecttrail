@@ -148,6 +148,14 @@ void main() {
       expect((await work()).waiting.single.inspection?.assignmentId, 'a-new');
     });
 
+    test('finishes for its own when the list changed in the middle', () async {
+      await inspections.finish(draft, now);
+
+      final seen = await work();
+      expect(seen.waiting.single.inspection?.assignmentId, 'a-e1');
+      expect(seen.open.single.assignment?.id, 'a-new');
+    });
+
     test('starts again without the old answers', () async {
       final again = await inspections.startAgain(draft, now);
 

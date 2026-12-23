@@ -359,7 +359,7 @@ class InspectionStore {
           finishedAt: Value(now),
           result: Value(assessment.result),
           assignmentId: Value(
-            (await _assignmentOf(inspection))?.id ?? inspection.assignmentId,
+            inspection.assignmentId ?? (await _assignmentOf(inspection))?.id,
           ),
         );
         await _seal(item.withInspection(finished));

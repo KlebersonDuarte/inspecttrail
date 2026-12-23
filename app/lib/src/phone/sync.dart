@@ -153,12 +153,16 @@ class SyncController extends Notifier<SyncStatus> {
 
     await deliveries.forgetSent(now().subtract(sentInspectionsStay));
     SessionProblem? problem;
+    final blockedKeys = <String>{};
     for (final id in await deliveries.waiting(user)) {
       if (!_isCurrent(session)) return null;
       _show(session, SyncStep.sending);
+      var key = '';
       try {
         final sealed = await inspections.sealed(id);
         if (sealed == null) continue;
+        key = base64Encode(sealed.deviceKey);
+        if (blockedKeys.contains(key)) continue;
         final receipt = await guardSession(
           ref,
           () => _deliver(session, id, sealed),
@@ -175,9 +179,12 @@ class SyncController extends Notifier<SyncStatus> {
             !error.problem.isTemporary) {
           rethrow;
         }
-        problem = error.problem == SessionProblem.phoneBlocked
-            ? error.problem
-            : problem ?? error.problem;
+        if (error.problem == SessionProblem.phoneBlocked) {
+          blockedKeys.add(key);
+          problem = error.problem;
+        } else {
+          problem ??= error.problem;
+        }
       }
     }
     return problem;

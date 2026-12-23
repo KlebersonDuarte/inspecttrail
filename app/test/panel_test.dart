@@ -658,9 +658,12 @@ void main() {
       expect(find.text('1 file is missing.'), findsOneWidget);
       expect(find.textContaining('30 Dec 2025 at 09:00'), findsOneWidget);
       expect(find.textContaining('Ask Ana Demo to open'), findsOneWidget);
-      expect(find.textContaining('Accept it under Phones'), findsOneWidget);
+      expect(find.textContaining('accept it under Phones'), findsOneWidget);
 
-      server.arriving.clear();
+      server
+        ..receive(5)
+        ..arriving.removeRange(0, 2)
+        ..arriving.single['id'] = 'i5';
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
       expect(find.text('Still arriving'), findsNothing);

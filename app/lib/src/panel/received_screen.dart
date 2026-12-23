@@ -213,7 +213,8 @@ class _ArrivingWall extends StatelessWidget {
       final amount => '$amount files are missing.',
     },
     if (item.phoneBlocked)
-      'The phone is blocked. Accept it under Phones to receive the rest.'
+      'The phone is blocked. If it was found, accept it under Phones to '
+          'receive the rest.'
     else if (item.isLate(now))
       'Ask ${item.technician} to open the app where there is a connection.',
   ].join(' ');

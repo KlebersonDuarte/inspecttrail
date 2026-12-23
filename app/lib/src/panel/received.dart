@@ -368,16 +368,22 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
   }
 
   Future<ReceivedList> _newest() async {
+    // In this order, one that completes meanwhile is in both and never in none.
+    final arriving = await ref
+        .read(apiClientProvider)
+        .get(
+          '/inspections/arriving',
+          (json) => listOf(json, ArrivingInspection.fromJson),
+        );
     final page = await _page(1);
+    final arrived = {for (final item in page.items) item.id};
     return ReceivedList(
       items: page.items,
       hasMore: page.hasMore,
-      arriving: await ref
-          .read(apiClientProvider)
-          .get(
-            '/inspections/arriving',
-            (json) => listOf(json, ArrivingInspection.fromJson),
-          ),
+      arriving: [
+        for (final item in arriving)
+          if (!arrived.contains(item.id)) item,
+      ],
     );
   }
 

@@ -365,6 +365,46 @@ void main() {
       expect(await contents(database), 3);
     });
 
+    testWidgets('asks once in each round when its phone is blocked', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(
+        server,
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      var asked = 0;
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) {
+          if (request.method != 'PUT') return server.answer(request);
+          asked++;
+          return refusal(403, 'device_revoked');
+        },
+      );
+      expect(ids, hasLength(3));
+      expect(asked, 1);
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+
+    testWidgets('waits when too many phones were registered today', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, _) = await photographed(server);
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) => switch (request.method) {
+          'PUT' => refusal(409, 'device_unknown'),
+          'POST' => refusal(429, 'too_many_devices'),
+          _ => server.answer(request),
+        },
+      );
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+
     testWidgets('of a blocked phone waits, and the list still updates', (
       tester,
     ) async {
@@ -420,6 +460,10 @@ void main() {
       final (database, ids) = await finishedOffline(
         server,
         equipment: ['e4', 'e7', 'e10'],
+      );
+      await database.customStatement(
+        "UPDATE inspections SET device_key = X'01' WHERE id = ?",
+        [ids[0]],
       );
       await openPhone(
         tester,
