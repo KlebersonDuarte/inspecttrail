@@ -104,7 +104,8 @@ class _Report extends StatelessWidget {
                   '${clockTime(today, summary.finishedAt)}'
                   '${minutes > 0 ? ', after ${_length(minutes)}' : ''}.',
               'It arrived ${clockTime(today, summary.submittedAt)}.',
-              'Checklist version ${details.checklistVersion}.',
+              if (details.checklistVersion case final version?)
+                'Checklist version $version.',
             ].join('\n'),
             style: archivo(15, height: 1.45, color: palette.ink),
           ),
@@ -143,7 +144,14 @@ class _Report extends StatelessWidget {
           const SizedBox(height: 20),
           SealReport(details),
           const SizedBox(height: 18),
-          for (final (index, answer) in details.answers.indexed) ...[
+          if (details.answers == null)
+            Text(
+              'The sealed document was damaged on the server, so the answers '
+              'cannot be shown.',
+              style: archivo(15, height: 1.4, color: palette.ink),
+            ),
+          for (final (index, answer)
+              in (details.answers ?? const <ReceivedAnswer>[]).indexed) ...[
             const Divider(),
             Arriving(
               index: index,
@@ -154,9 +162,11 @@ class _Report extends StatelessWidget {
               ),
             ),
           ],
-          const Divider(),
-          const SizedBox(height: 12),
-          ReceivedSignature(details),
+          if (details.answers != null) ...[
+            const Divider(),
+            const SizedBox(height: 12),
+            ReceivedSignature(details),
+          ],
         ],
       ),
     );
@@ -186,7 +196,7 @@ class _SealedTag extends StatelessWidget {
         text: sealText(details.seal.receipt),
         holeRadius: _holeRadius,
         closes: true,
-        broken: details.seal.problem != null,
+        broken: details.seal.state == SealState.broken,
       ),
       holeRadius: _holeRadius,
       degrees: 5,
@@ -249,6 +259,7 @@ class _AnswerRow extends StatelessWidget {
   final ReceivedAnswer answer;
 
   String get _result {
+    if (answer.empty) return 'Left empty';
     if (answer.notApplicable) return 'Not applicable';
     final unit = answer.unit == null ? '' : ' ${answer.unit}';
     return switch (answer.value) {

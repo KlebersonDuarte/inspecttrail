@@ -98,18 +98,22 @@ class ReceivedInspection {
 }
 
 class ReceivedAnswer {
-  ReceivedAnswer(Json json, Json? item, this.photos)
-    : prompt = json['prompt']! as String,
-      value = json['value'] as String?,
+  ReceivedAnswer(Json? json, Json? item, this.photos)
+    : prompt = (json ?? item)!['prompt']! as String,
+      empty = json == null,
+      value = json?['value'] as String?,
       unit = item?['unit'] as String?,
       minimum = item?['minimum'] as num?,
       maximum = item?['maximum'] as num?,
       isCheck = item?['kind'] == ItemKind.passFail.code,
-      note = json['note']! as String,
-      notApplicable = json['notApplicable']! as bool,
-      failed = json['failed']! as bool;
+      note = json?['note'] as String? ?? '',
+      notApplicable = json?['notApplicable'] as bool? ?? false,
+      failed = json?['failed'] as bool? ?? false;
 
   final String prompt;
+
+  /// An optional item that the technician left without an answer.
+  final bool empty;
   final String? value;
   final String? unit;
   final num? minimum;
@@ -121,12 +125,48 @@ class ReceivedAnswer {
   final List<String> photos;
 }
 
+/// The answers are on the server, but some photos did not arrive yet.
+class ArrivingInspection {
+  ArrivingInspection.fromJson(Json json)
+    : id = json['id']! as String,
+      code = json['equipmentCode']! as String,
+      name = json['equipmentName']! as String,
+      technician = json['technicianName']! as String,
+      failed = json['result'] == 'failed',
+      receivedAt = DateTime.parse(json['receivedAt']! as String).toLocal(),
+      missingFiles = json['missingFiles']! as int,
+      phoneBlocked = json['phoneBlocked']! as bool;
+
+  static const _patience = Duration(hours: 1);
+
+  final String id;
+  final String code;
+  final String name;
+  final String technician;
+  final bool failed;
+  final DateTime receivedAt;
+  final int missingFiles;
+  final bool phoneBlocked;
+
+  bool isLate(DateTime now) => now.difference(receivedAt) > _patience;
+}
+
+enum SealState { whole, copyDiffers, broken }
+
 /// What the server found when it checked the seal again.
 class Seal {
   Seal.fromJson(Json json)
     : receipt = json['receipt']! as int,
+      state = switch (json['problem']) {
+        null => SealState.whole,
+        'copy_changed' => SealState.copyDiffers,
+        _ => SealState.broken,
+      },
       problem = switch (json['problem']) {
-        null => null,
+        null || 'copy_changed' => null,
+        'file_changed' =>
+          'A photo or the signature of the site no longer matches what the '
+              'phone sealed.',
         'receipt_missing' => 'The server lost the receipt of this inspection.',
         'server_key_unknown' =>
           'The receipt was signed with a key that this server does not use.',
@@ -134,51 +174,71 @@ class Seal {
       };
 
   final int receipt;
+  final SealState state;
+
+  /// Why the seal is broken.
   final String? problem;
 }
 
 class InspectionDetails {
-  InspectionDetails.fromJson(Json json)
-    : summary = ReceivedInspection.fromJson(json['summary']! as Json),
-      checklistVersion =
-          ((json['document']! as Json)['checklist']! as Json)['number']! as int,
-      seal = Seal.fromJson(json['seal']! as Json),
-      signer =
-          ((json['document']! as Json)['siteSignature'] as Json?)?['name']
-              as String?,
-      signatureId =
-          ((json['document']! as Json)['siteSignature'] as Json?)?['fileId']
-              as String?,
-      signatureAbsence =
-          (json['document']! as Json)['siteSignatureAbsence'] as String?,
-      answers = _answers(json);
+  factory InspectionDetails.fromJson(Json json) {
+    final document = json['document'] as Json?;
+    final signature = document?['siteSignature'] as Json?;
+    return InspectionDetails._(
+      summary: ReceivedInspection.fromJson(json['summary']! as Json),
+      seal: Seal.fromJson(json['seal']! as Json),
+      checklistVersion: (document?['checklist'] as Json?)?['number'] as int?,
+      signer: signature?['name'] as String?,
+      signatureId: signature?['fileId'] as String?,
+      signatureAbsence: document?['siteSignatureAbsence'] as String?,
+      answers: document == null ? null : _answers(json, document),
+    );
+  }
+
+  const InspectionDetails._({
+    required this.summary,
+    required this.checklistVersion,
+    required this.seal,
+    required this.signer,
+    required this.signatureId,
+    required this.signatureAbsence,
+    required this.answers,
+  });
 
   final ReceivedInspection summary;
-  final int checklistVersion;
+  final int? checklistVersion;
   final Seal seal;
   final String? signer;
   final String? signatureId;
   final String? signatureAbsence;
-  final List<ReceivedAnswer> answers;
 
-  static List<ReceivedAnswer> _answers(Json json) {
-    final items = {
-      for (final item in listOf(json['items'], (item) => item))
-        item['id']: item,
+  /// Every item of the checklist in its order. Missing when the document was
+  /// damaged and cannot be read.
+  final List<ReceivedAnswer>? answers;
+
+  static List<ReceivedAnswer> _answers(Json json, Json document) {
+    final items = listOf(
+      json['items'],
+      (item) => item,
+    )..sort((a, b) => (a['position']! as int).compareTo(b['position']! as int));
+    final answers = {
+      for (final answer in listOf(document['answers'], (answer) => answer))
+        answer['itemId']: answer,
     };
-    final document = json['document']! as Json;
     final photos = <Object?, List<String>>{};
     for (final file in listOf(document['files'], (file) => file)) {
       photos.putIfAbsent(file['itemId'], () => []).add(file['id']! as String);
     }
-    return listOf(
-      document['answers'],
-      (answer) => ReceivedAnswer(
-        answer,
-        items[answer['itemId']],
-        photos[answer['itemId']] ?? const [],
-      ),
-    );
+    return [
+      for (final item in items)
+        ReceivedAnswer(
+          answers.remove(item['id']),
+          item,
+          photos[item['id']] ?? const [],
+        ),
+      for (final MapEntry(:key, value: answer) in answers.entries)
+        ReceivedAnswer(answer, null, photos[key] ?? const []),
+    ];
   }
 }
 
@@ -186,6 +246,7 @@ class ReceivedList {
   const ReceivedList({
     required this.items,
     required this.hasMore,
+    this.arriving = const [],
     this.unseen = 0,
     this.current = true,
   });
@@ -193,6 +254,7 @@ class ReceivedList {
   /// Newest first.
   final List<ReceivedInspection> items;
   final bool hasMore;
+  final List<ArrivingInspection> arriving;
   final int unseen;
 
   /// False when the last update did not work.
@@ -201,6 +263,7 @@ class ReceivedList {
   ReceivedList copyWith({int? unseen, bool? current}) => ReceivedList(
     items: items,
     hasMore: hasMore,
+    arriving: arriving,
     unseen: unseen ?? this.unseen,
     current: current ?? this.current,
   );
@@ -226,7 +289,7 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
     ref
       ..onDispose(timer.cancel)
       ..onDispose(lifecycle.dispose);
-    return guardSession(ref, () => _page(1));
+    return guardSession(ref, _newest);
   }
 
   /// Puts what is new on top of the pages that are already open.
@@ -235,7 +298,7 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
     final user = ref.read(signedInUserProvider);
     _following = true;
     try {
-      final newest = await guardSession(ref, () => _page(1));
+      final newest = await guardSession(ref, _newest);
       if (!_isCurrent(user)) return;
       final before = state.requireValue;
       final known = {for (final item in before.items) item.id};
@@ -297,7 +360,25 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
     final items = {
       for (final item in [...second.items, ...first.items]) item.id: item,
     }.values.toList()..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
-    return ReceivedList(items: items, hasMore: oldest.hasMore);
+    return ReceivedList(
+      items: items,
+      hasMore: oldest.hasMore,
+      arriving: first.arriving,
+    );
+  }
+
+  Future<ReceivedList> _newest() async {
+    final page = await _page(1);
+    return ReceivedList(
+      items: page.items,
+      hasMore: page.hasMore,
+      arriving: await ref
+          .read(apiClientProvider)
+          .get(
+            '/inspections/arriving',
+            (json) => listOf(json, ArrivingInspection.fromJson),
+          ),
+    );
   }
 
   Future<ReceivedList> _page(int number) =>

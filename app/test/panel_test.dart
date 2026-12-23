@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' show Image, encodePng;
 import 'package:inspecttrail/src/app_kind.dart';
 import 'package:inspecttrail/src/design/broken_view.dart';
 import 'package:inspecttrail/src/design/motion.dart';
@@ -12,7 +13,7 @@ import 'package:inspecttrail/src/panel/panel_routes.dart';
 import 'package:inspecttrail/src/design/photo_print.dart';
 import 'package:inspecttrail/src/panel/received.dart' show Flag;
 import 'package:inspecttrail/src/session/session_problem.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Image;
 
 import 'contrast.dart';
 import 'fake_catalog.dart';
@@ -25,6 +26,8 @@ void main() {
     WidgetTester tester, {
     FakeCatalog? catalog,
     Size size = const Size(1360, 900),
+    DateTime Function()? clock,
+    http.Response Function(http.Request request)? answer,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -33,9 +36,10 @@ void main() {
     await openApp(
       tester,
       signIn: FakeSignInService(signedIn: true),
-      server: server.answer,
+      server: answer ?? server.answer,
       kind: AppKind.panel,
       home: panelRoute,
+      clock: clock,
     );
     return server;
   }
@@ -92,6 +96,24 @@ void main() {
         'dueOn': '2026-12-22',
       });
     }, variant: _mouse);
+
+    testWidgets('a board left open follows the day', (tester) async {
+      var now = DateTime(2026, 12, 31, 23, 59);
+      await openPanel(tester, clock: () => now);
+      expect(find.text('31 Dec'), findsOneWidget);
+      expect(find.text('1 Jan 2027'), findsOneWidget);
+      await tap(tester, find.text('Equipment'));
+      await tap(tester, find.text('EQ-000005'));
+      await tap(tester, find.text('Assign inspection'));
+      expect(find.text('Due today'), findsWidgets);
+
+      now = DateTime(2027, 1, 1, 0, 0, 30);
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byType(DropdownButtonFormField<String>));
+      await tap(tester, find.text('Bruno Demo').last);
+      expect(find.text('Due today'), findsWidgets);
+    });
 
     testWidgets('the keyboard shows which tag it opens', (tester) async {
       await openPanel(tester);
@@ -174,6 +196,35 @@ void main() {
       expect(server.changes.last.url.path, endsWith('/cancel'));
       expect(find.text('Inspection of EQ-000005 cancelled.'), findsOneWidget);
     }, variant: _mouse);
+
+    for (final arrived in [false, true]) {
+      testWidgets(
+        'undo gives the same overdue inspection back, arrived: $arrived',
+        (tester) async {
+          final server = await openPanel(
+            tester,
+            clock: () => today.add(const Duration(days: 3)),
+          );
+          final id = server.assignments.firstWhere(
+            (item) => item['equipmentId'] == 'e2',
+          )['id'];
+          await tap(tester, find.text('EQ-000002'));
+          await tap(tester, find.text('Cancel inspection'));
+          if (arrived) server.cancelled.single['status'] = 'completed';
+          await tap(tester, find.text('Undo'));
+
+          expect(
+            server.changes.last.url.path,
+            '/api/v1/assignments/$id/reopen',
+          );
+          expect(
+            find.text('The inspection of EQ-000002 had already arrived.'),
+            arrived ? findsOneWidget : findsNothing,
+          );
+          expect(server.assignments.any((item) => item['id'] == id), !arrived);
+        },
+      );
+    }
 
     testWidgets('everything also works without dragging', (tester) async {
       final server = await openPanel(tester);
@@ -501,10 +552,11 @@ void main() {
 
     Future<FakeCatalog> openDetails(
       WidgetTester tester,
-      FakeCatalog server,
-    ) async {
+      FakeCatalog server, {
+      http.Response Function(http.Request request)? answer,
+    }) async {
       server.receive(1, failed: true);
-      await openPanel(tester, catalog: server);
+      await openPanel(tester, catalog: server, answer: answer);
       await tap(tester, find.text('Received'));
       await tap(tester, find.text('EQ-000001'));
       return server;
@@ -531,6 +583,102 @@ void main() {
       await tap(tester, find.text('Download proof'));
       expect(requestsFor(server, '/inspections/i1/package'), 1);
       expect(find.text('Download proof'), findsOneWidget);
+    });
+
+    testWidgets('every item of the checklist is listed in its order', (
+      tester,
+    ) async {
+      await openDetails(tester, FakeCatalog());
+
+      final prompts = [
+        'Pressure',
+        'Pin and tamper seal are in place',
+        'Anything else to report',
+        'Serial number on the cylinder',
+      ];
+      final places = [
+        for (final prompt in prompts) tester.getTopLeft(find.text(prompt)).dy,
+      ];
+      expect(places, [...places]..sort());
+      expect(find.text('Left empty'), findsOneWidget);
+    });
+
+    testWidgets('a different copy keeps the seal and the proof', (
+      tester,
+    ) async {
+      await openDetails(tester, FakeCatalog()..sealProblem = 'copy_changed');
+      expect(find.text('The seal is whole'), findsOneWidget);
+      expect(find.textContaining('Only the copy'), findsOneWidget);
+      expect(find.text('Download proof'), findsOneWidget);
+    });
+
+    testWidgets('a damaged document still explains itself', (tester) async {
+      await openDetails(
+        tester,
+        FakeCatalog()
+          ..documentLost = true
+          ..sealProblem = 'document_changed',
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('The seal is broken'), findsOneWidget);
+      expect(find.textContaining('answers cannot be shown'), findsOneWidget);
+    });
+
+    testWidgets('forty photos and one very tall fit', (tester) async {
+      final server = FakeCatalog()..photos = 40;
+      final tall = encodePng(Image(width: 60, height: 6000));
+      await openDetails(
+        tester,
+        server,
+        answer: (request) => request.url.path.endsWith('files/photo-1')
+            ? http.Response.bytes(tall, 200)
+            : server.answer(request),
+      );
+      expect(find.bySemanticsLabel(RegExp(r'^Photo \d+$')), findsNWidgets(40));
+      await tap(tester, find.bySemanticsLabel('Photo 1'));
+      expect(tester.takeException(), isNull);
+      await tap(tester, find.text('Close'));
+    });
+
+    testWidgets('an inspection without all its photos is not hidden', (
+      tester,
+    ) async {
+      final server = FakeCatalog()
+        ..arrive(1, since: today.add(const Duration(hours: 8, minutes: 50)))
+        ..arrive(2, since: DateTime(2025, 12, 30, 9), missing: 3)
+        ..arrive(3, since: today, missing: 0, blocked: true);
+      await openPanel(
+        tester,
+        catalog: server,
+        clock: () => today.add(const Duration(hours: 9)),
+      );
+      await tap(tester, find.text('Received'));
+
+      expect(find.text('Still arriving'), findsOneWidget);
+      expect(find.text('1 file is missing.'), findsOneWidget);
+      expect(find.textContaining('30 Dec 2025 at 09:00'), findsOneWidget);
+      expect(find.textContaining('Ask Ana Demo to open'), findsOneWidget);
+      expect(find.textContaining('Accept it under Phones'), findsOneWidget);
+
+      server.arriving.clear();
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('Still arriving'), findsNothing);
+    });
+
+    testWidgets('a new phone waits for the supervisor', (tester) async {
+      final server = FakeCatalog();
+      server.phones.last
+        ..['revokedAt'] = '2026-12-22T12:00:00+00:00'
+        ..['waitsForAcceptance'] = true;
+      await openPanel(tester, catalog: server);
+      await tap(tester, find.text('Received'));
+      await tap(tester, find.text('Phones'));
+      expect(find.textContaining('waiting for you to accept'), findsOneWidget);
+
+      await tap(tester, find.text('Accept'));
+      expect(find.textContaining('waiting for you to accept'), findsNothing);
+      expect(server.changes.single.url.path, '/api/v1/devices/d2/restore');
     });
 
     testWidgets('a broken seal warns and offers no proof', (tester) async {

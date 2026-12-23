@@ -105,7 +105,13 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
             ),
           ],
         ),
-        if (received.items.isEmpty)
+        if (received.arriving.isNotEmpty)
+          _ArrivingWall(
+            items: received.arriving,
+            now: ref.watch(clockProvider)(),
+            today: today,
+          )
+        else if (received.items.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(horizontal: pageMargin(context)),
             child: Text(
@@ -120,7 +126,7 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
             title: switch (daysBetween(day, today)) {
               0 => 'Today',
               1 => 'Yesterday',
-              _ => '${weekday(day)}, ${shortDate(day)}',
+              _ => '${weekday(day)}, ${shortDate(today, day)}',
             },
             items: items,
             selectedId: selectedId,
@@ -189,6 +195,95 @@ class _UpdateLamp extends StatelessWidget {
   );
 }
 
+class _ArrivingWall extends StatelessWidget {
+  const _ArrivingWall({
+    required this.items,
+    required this.now,
+    required this.today,
+  });
+
+  final List<ArrivingInspection> items;
+  final DateTime now;
+  final DateTime today;
+
+  String _explain(ArrivingInspection item) => [
+    switch (item.missingFiles) {
+      0 => 'The last confirmation is missing.',
+      1 => '1 file is missing.',
+      final amount => '$amount files are missing.',
+    },
+    if (item.phoneBlocked)
+      'The phone is blocked. Accept it under Phones to receive the rest.'
+    else if (item.isLate(now))
+      'Ask ${item.technician} to open the app where there is a connection.',
+  ].join(' ');
+
+  @override
+  Widget build(BuildContext context) => _Wall(
+    title: 'Still arriving',
+    tags: [
+      for (final item in items)
+        (
+          id: item.id,
+          tag: MergeSemantics(
+            child: TagCard(
+              color: item.phoneBlocked || item.isLate(now)
+                  ? Palette.tag
+                  : Palette.idleTag,
+              padding: const EdgeInsets.fromLTRB(13, 2, 13, 13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ..._equipmentLines(item.code, item.name),
+                  Text(
+                    '${item.technician}, since '
+                    '${clockTime(today, item.receivedAt)}',
+                    style: archivo(13, height: 1.22),
+                  ),
+                  const SizedBox(height: 8),
+                  Stamp(
+                    label: item.failed ? 'Failed' : 'Passed',
+                    color: item.failed ? Palette.tagStamp : Palette.tagPass,
+                    degrees: -4,
+                    size: 14,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _explain(item),
+                    style: archivo(13, weight: 640, height: 1.25),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+List<Widget> _equipmentLines(String code, String name) => [
+  FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(
+      code,
+      style: archivo(
+        31,
+        weight: 820,
+        width: LetterWidth.condensed,
+        height: 1.1,
+      ),
+    ),
+  ),
+  const SizedBox(height: 2),
+  Text(
+    name,
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: archivo(13.5, weight: 520, height: 1.22),
+  ),
+  const SizedBox(height: 6),
+];
+
 class _DayWall extends StatelessWidget {
   const _DayWall({
     required this.title,
@@ -202,6 +297,29 @@ class _DayWall extends StatelessWidget {
   final List<ReceivedInspection> items;
   final String? selectedId;
   final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) => _Wall(
+    title: title,
+    tags: [
+      for (final item in items)
+        (
+          id: item.id,
+          tag: _ReceivedTag(
+            item: item,
+            selected: item.id == selectedId,
+            onTap: () => onSelect(item.id),
+          ),
+        ),
+    ],
+  );
+}
+
+class _Wall extends StatelessWidget {
+  const _Wall({required this.title, required this.tags});
+
+  final String title;
+  final List<({String id, Widget tag})> tags;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -224,21 +342,17 @@ class _DayWall extends StatelessWidget {
           spacing: 18,
           runSpacing: 6,
           children: [
-            for (final (index, item) in items.indexed)
+            for (final (index, (:id, :tag)) in tags.indexed)
               SizedBox(
-                key: ValueKey(item.id),
+                key: ValueKey(id),
                 width: wallTagWidth(context, 196),
                 child: Arriving(
                   index: index,
                   child: HangingTag(
                     stringLength: 20,
-                    degrees: item.id.hashCode.isEven ? 5 : -4,
+                    degrees: id.hashCode.isEven ? 5 : -4,
                     followsPointer: true,
-                    child: _ReceivedTag(
-                      item: item,
-                      selected: item.id == selectedId,
-                      onTap: () => onSelect(item.id),
-                    ),
+                    child: tag,
                   ),
                 ),
               ),
@@ -272,26 +386,7 @@ class _ReceivedTag extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                item.code,
-                style: archivo(
-                  31,
-                  weight: 820,
-                  width: LetterWidth.condensed,
-                  height: 1.1,
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              item.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: archivo(13.5, weight: 520, height: 1.22),
-            ),
-            const SizedBox(height: 6),
+            ..._equipmentLines(item.code, item.name),
             Text(
               '${item.technician}, '
               '${time.hour.toString().padLeft(2, '0')}:'

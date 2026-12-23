@@ -46,6 +46,33 @@ class FakeCatalog {
   String? signedBy = 'Rosa Demo';
   String? sealProblem;
   final lostFiles = <String>{};
+  bool documentLost = false;
+  int photos = 2;
+
+  /// Waiting for photos, as the panel lists them.
+  final arriving = <Json>[];
+  final cancelled = <Json>[];
+
+  void arrive(
+    int number, {
+    required DateTime since,
+    int missing = 1,
+    bool blocked = false,
+  }) {
+    final equipment = this.equipment[number - 1];
+    arriving.add({
+      'id': 'arriving-$number',
+      'equipmentCode': equipment['code'],
+      'equipmentName': equipment['name'],
+      'siteName': _find(sites, equipment['siteId'])['name'],
+      'technicianName': 'Ana Demo',
+      'result': 'failed',
+      'receivedAt': since.toUtc().toIso8601String(),
+      'missingFiles': missing,
+      'phoneBlocked': blocked,
+    });
+  }
+
   final phones = <Json>[
     for (final (id, name, model, used) in const [
       ('d1', 'Ana Demo', 'Google Pixel 7', '2026-12-22T11:20:00+00:00'),
@@ -59,6 +86,7 @@ class FakeCatalog {
         'registeredAt': '2026-12-20T12:00:00+00:00',
         'lastUsedAt': used,
         'revokedAt': null,
+        'waitsForAcceptance': false,
       },
   ];
   static final photo = File('../samples/photo.jpg').readAsBytesSync();
@@ -379,6 +407,8 @@ class FakeCatalog {
           'items': received.skip(start).take(50).toList(),
           'hasMore': received.length > start + 50,
         });
+      case ('GET', ['inspections', 'arriving']):
+        return _json(arriving);
       case ('GET', ['inspections', final id]):
         return _json({
           'summary': _find(received, id),
@@ -387,50 +417,62 @@ class FakeCatalog {
             'documentSha256': 'ab' * 32,
             'problem': sealProblem,
           },
-          'document': {
-            'checklist': {'versionId': 'c1-v1', 'number': 1},
-            'files': [
-              for (final (file, item) in const [
-                ('photo-1', 'q1'),
-                ('photo-2', 'q1'),
-                ('signature', null),
-              ])
-                {'id': file, 'itemId': item},
-            ],
-            'siteSignature': signedBy == null
-                ? null
-                : {'name': signedBy, 'fileId': 'signature'},
-            'siteSignatureAbsence': signedBy == null ? 'Site is closed' : null,
-            'answers': [
-              {
-                'itemId': 'q1',
-                'prompt': 'Pressure',
-                'value': '9.2',
-                'notApplicable': false,
-                'note': 'Gauge moves slowly',
-                'failed': true,
-              },
-              {
-                'itemId': 'q2',
-                'prompt': 'Pin and tamper seal are in place',
-                'value': 'pass',
-                'notApplicable': false,
-                'note': '',
-                'failed': false,
-              },
-              {
-                'itemId': 'q3',
-                'prompt': 'Serial number on the cylinder',
-                'value': null,
-                'notApplicable': true,
-                'note': 'Plate is missing',
-                'failed': false,
-              },
-            ],
-          },
+          'document': documentLost
+              ? null
+              : {
+                  'checklist': {'versionId': 'c1-v1', 'number': 1},
+                  'files': [
+                    for (var i = 1; i <= photos; i++)
+                      {'id': 'photo-$i', 'itemId': 'q1'},
+                    {'id': 'signature', 'itemId': null},
+                  ],
+                  'siteSignature': signedBy == null
+                      ? null
+                      : {'name': signedBy, 'fileId': 'signature'},
+                  'siteSignatureAbsence': signedBy == null
+                      ? 'Site is closed'
+                      : null,
+                  'answers': [
+                    {
+                      'itemId': 'q1',
+                      'prompt': 'Pressure',
+                      'value': '9.2',
+                      'notApplicable': false,
+                      'note': 'Gauge moves slowly',
+                      'failed': true,
+                    },
+                    {
+                      'itemId': 'q2',
+                      'prompt': 'Pin and tamper seal are in place',
+                      'value': 'pass',
+                      'notApplicable': false,
+                      'note': '',
+                      'failed': false,
+                    },
+                    {
+                      'itemId': 'q3',
+                      'prompt': 'Serial number on the cylinder',
+                      'value': null,
+                      'notApplicable': true,
+                      'note': 'Plate is missing',
+                      'failed': false,
+                    },
+                  ],
+                },
           'items': [
             {
+              'id': 'q4',
+              'position': 3,
+              'prompt': 'Anything else to report',
+              'kind': 'text',
+              'minimum': null,
+              'maximum': null,
+              'unit': null,
+            },
+            {
               'id': 'q1',
+              'position': 0,
+              'prompt': 'Pressure',
               'kind': 'number',
               'minimum': 10,
               'maximum': 14.5,
@@ -438,14 +480,9 @@ class FakeCatalog {
             },
             {
               'id': 'q2',
+              'position': 1,
+              'prompt': 'Pin and tamper seal are in place',
               'kind': 'pass_fail',
-              'minimum': null,
-              'maximum': null,
-              'unit': null,
-            },
-            {
-              'id': 'q3',
-              'kind': 'text',
               'minimum': null,
               'maximum': null,
               'unit': null,
@@ -469,6 +506,7 @@ class FakeCatalog {
         phone['revokedAt'] = change == 'revoke'
             ? '2026-12-22T12:00:00+00:00'
             : null;
+        phone['waitsForAcceptance'] = false;
         return _json(phone);
       case ('POST', ['devices']):
         final key = base64Decode(body['publicKey']! as String);
@@ -521,7 +559,12 @@ class FakeCatalog {
       case ('POST', ['assignments', final id, 'cancel']):
         final cancelled = _find(assignments, id);
         assignments.remove(cancelled);
+        this.cancelled.add(cancelled);
         return _json(cancelled);
+      case ('POST', ['assignments', final id, 'reopen']):
+        final reopened = _find(cancelled, id);
+        if (reopened['status'] == 'open') assignments.add(reopened);
+        return _json(reopened);
       case ('POST', ['checklists']):
         checklists.add({
           'id': 'c${checklists.length + 1}',
