@@ -560,7 +560,12 @@ public sealed class EvidenceTests(ApiFixture fixture)
             $"BlobEndpoint=http://{silent.LocalEndpoint}/devstoreaccount1;");
         var file = new EvidenceFile
         {
-            Id = Guid.NewGuid(), InspectionId = Guid.NewGuid(), ItemId = null, Kind = FileKind.Photo, Type = "image/jpeg", Size = 1,
+            Id = Guid.NewGuid(),
+            InspectionId = Guid.NewGuid(),
+            ItemId = null,
+            Kind = FileKind.Photo,
+            Type = "image/jpeg",
+            Size = 1,
             Sha256 = new byte[32]
         };
         var watch = Stopwatch.StartNew();
