@@ -51,7 +51,7 @@ public sealed class FirebasePushSender(FirebaseMessaging firebase, ILogger<Fireb
             if (answer.IsSuccess) continue;
             logger.LogWarning("Notification not sent: {Reason}", answer.Exception?.MessagingErrorCode);
             if (answer.Exception?.MessagingErrorCode is MessagingErrorCode.Unregistered
-                or MessagingErrorCode.SenderIdMismatch or MessagingErrorCode.InvalidArgument)
+                or MessagingErrorCode.SenderIdMismatch)
                 gone.Add(installations[index]);
         }
 
