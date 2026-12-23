@@ -18,8 +18,8 @@ Under construction, in parts.
 | 4 | Synchronization and conflicts | Ready |
 | 5 | Photos, signature, seal and independent verifier in Rust | Ready |
 | 6 | Review, correction and PDF report | Ready |
-| 7 | SupportFlow tickets and notifications | Next |
-| 8 | Final tests and release | Planned |
+| 7 | SupportFlow tickets, notifications and sending with the app closed | Ready |
+| 8 | Final tests and release | Next |
 
 ## How it fits together
 
@@ -33,6 +33,8 @@ flowchart LR
     API --> Files[(Azure Blob Storage<br/>Azurite here)]
     API -- evidence package --> Verifier[Verifier<br/>Rust, terminal and browser]
     API -. checks tokens .-> SignIn
+    API -. critical failures .-> SupportFlow[SupportFlow<br/>C#, SQL Server]
+    API -. new assignments .-> Push[Firebase Cloud Messaging] -.-> Phone
 ```
 
 Firebase proves who the person is. PostgreSQL decides the role and whether the access is active, at every request, so deactivating someone applies immediately.
@@ -46,6 +48,7 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Sees the photos, the signature and whether the seal is still whole.
 - Approves each inspection, or returns it with a reason, a technician and a day. The decision is final, and the correction hangs on the board.
 - Downloads a PDF report for reading and the proof for checking.
+- Follows the repair ticket of each critical failure, and sees why one is still waiting.
 - Blocks a lost phone, so that nothing it seals is accepted. The next phone of that person waits for the supervisor.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
@@ -57,6 +60,8 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Takes photos inside the app. A failure can require one, and the location and other hidden data never leave the phone.
 - Hands the phone to someone from the site, who sees the result and signs. Changing an answer after that drops the signature.
 - Finishes the inspection, which is sealed with a key that cannot leave the phone and sent as soon as a connection works. A refused one stays on the phone with the reason.
+- Puts the phone away. Android sends the inspection when a connection returns, even with the app closed.
+- Gets a notification for each new inspection or correction, if they turn it on.
 - Sees what was approved. A returned one comes back with the reason clipped to it, and is answered with a new inspection.
 
 The interface comes from the inspection tags that hang on real equipment: the tag is an equipment, the rail holds the work of one technician, and the colored tape marks the site.
@@ -133,6 +138,33 @@ adb install app-debug.apk
 
 `adb reverse` lets the phone reach the services of the computer without opening them to the network.
 
+## Repair tickets
+
+A critical failure opens a ticket in [SupportFlow](https://github.com/KlebersonDuarte/SupportFlow), with up to three photos. SupportFlow never holds an inspection: when it is stopped, the ticket waits and is tried again. Each ticket has its own key, so a repeated request returns the same ticket. The same failure joins a ticket that is still open.
+
+With SupportFlow in the folder next to this one:
+
+```powershell
+docker compose -f compose.yaml -f compose.supportflow.yaml up -d --build --wait
+```
+
+SupportFlow answers at <http://127.0.0.1:5090>. Its SQL Server needs about 2 GB of memory. Without this second file everything else works and no ticket is sent.
+
+## Notifications
+
+They need a Firebase project, on the free plan. Without one, the app and the server work the same and nobody is asked for permission.
+
+| File, never in Git | Used by |
+|---|---|
+| `app/android/app/google-services.json` | The APK. In CI it comes from the `GOOGLE_SERVICES` secret |
+| `secrets/notifications.json` | The server: a service account that can only send messages |
+
+```powershell
+docker compose -f compose.yaml -f compose.notifications.yaml up -d --build --wait
+```
+
+A notification carries the equipment code, the date and two identifiers. It has no names of people and no answers. An app that was force-stopped in the Android settings gets nothing until it is opened again.
+
 ## Tests
 
 | Command | Where | What it proves |
@@ -143,8 +175,9 @@ adb install app-debug.apk
 | `docker build --target app-check .` | root | The same app checks, without installing Flutter |
 | `flutter test test_system` | `app` | The code of the phone against the running API: 20 sealed offline inspections, with photos, arrive exactly once while requests are lost and the API restarts |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
+| `./scripts/tickets.sh` | root | With the real SupportFlow: it stops, an answer is lost, and exactly one ticket exists |
 
-The last two leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+The last three leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
 
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 
