@@ -207,7 +207,7 @@ void main() {
       await openQuestion(tester, camera: (_, overlay) => overlay);
       await tap(tester, find.text('Take a photo'));
       await tap(tester, shutter());
-      expect(find.text('0 of 5 photos'), findsOneWidget);
+      expect(find.text('Keep people out of the photo'), findsOneWidget);
     });
 
     testWidgets('a signature needs a name and more than a dot', (tester) async {

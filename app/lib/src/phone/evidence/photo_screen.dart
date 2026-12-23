@@ -149,6 +149,8 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                 child: Text(
                   full
                       ? '${photos.length} photos, the limit'
+                      : photos.isEmpty
+                      ? 'Keep people out of the photo'
                       : '${photos.length} of $maximumPhotosOfItem photos',
                   style: archivo(14, color: const Color(0xFFC3D0CE)),
                 ),

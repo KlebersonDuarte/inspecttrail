@@ -23,6 +23,13 @@ RUN dart format --output=none --set-exit-if-changed lib test \
  && flutter test
 
 FROM app AS panel
+RUN cd web/fonts \
+ && cut -d' ' -f3 SHA256SUMS > fonts.txt \
+ && grep -oE '(notocoloremoji|notosanssymbols2?)/v[0-9]+/[A-Za-z0-9_.-]+woff2' \
+      /flutter/bin/cache/flutter_web_sdk/lib/ui/src/engine/font_fallback_data.dart | LC_ALL=C sort -u | diff - fonts.txt \
+ && xargs -I{} curl -fsS --retry 3 --create-dirs -o {} https://fonts.gstatic.com/s/{} < fonts.txt \
+ && sha256sum --quiet -c SHA256SUMS \
+ && rm fonts.txt
 ARG CONFIG=local
 ARG FIREBASE_JS_VERSION=13.4.0
 ADD --checksum=sha256:5320122b348b6010b78e1f24fd5264d63031162a0f4f97cfb17f55d5049fee81 \

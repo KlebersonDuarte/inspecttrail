@@ -142,9 +142,11 @@ check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assign
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
 
 for file in main.dart.js firebase/firebase-auth.js canvaskit/canvaskit.wasm assets/AssetManifest.bin assets/NOTICES \
-  verify/inspecttrail_verifier_bg.wasm assets/assets/fonts/Archivo.ttf; do
+  verify/inspecttrail_verifier_bg.wasm assets/assets/fonts/Archivo.ttf fonts/LICENSE.txt \
+  "$(sed -n '1s/.* //p' app/web/fonts/SHA256SUMS | sed 's#^#fonts/#')"; do
   check "panel serves $file" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$api/$file")"
 done
+contains "panel takes emoji from its own server" "fontFallbackBaseUrl: 'fonts/'" "$(curl -s "$api/flutter_bootstrap.js")"
 contains "verifier page opens" "Was this inspection changed?" "$(curl -s "$api/verify")"
 contains "panel has a content policy" "script-src 'self'" "$(curl -sI "$api/")"
 check "unknown API path" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$api/api/v1/unknown")"
