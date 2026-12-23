@@ -50,6 +50,10 @@ pub fn read(package: &[u8]) -> Option<Entries<'_>> {
         let name = slice(package, directory + DIRECTORY_LENGTH, name_length)?;
         let size = u32_at(package, directory + 24)? as usize;
 
+        // From the needed version to the length of the extra field, both headers have the same layout.
+        if slice(package, directory + 6, 26)? != slice(package, position + 4, 26)? {
+            return None;
+        }
         let content = local_content(package, position, name, size)?;
         if entries.insert(std::str::from_utf8(name).ok()?, content).is_some() {
             return None;

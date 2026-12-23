@@ -133,6 +133,7 @@ fn authentic_package_is_accepted_and_described() {
     let inspection = report.inspection.unwrap();
     assert_eq!((inspection.receipt, inspection.files), (7, 1));
     assert_eq!(inspection.equipment_code, "EQ-000001");
+    assert_eq!(inspection.site_name, None);
 }
 
 #[test]
@@ -229,6 +230,70 @@ fn ambiguous_archives_are_refused() {
     let mut encrypted = package.clone();
     encrypted[6] = 1;
     assert_eq!(check(&encrypted), UNREADABLE);
+}
+
+fn edit_first_directory_entry(package: &[u8], offset: usize, value: &[u8]) -> Vec<u8> {
+    let mut edited = package.to_vec();
+    let start = package.windows(4).position(|part| part == b"PK\x01\x02").unwrap() + offset;
+    edited[start..start + value.len()].copy_from_slice(value);
+    edited
+}
+
+#[test]
+fn directory_that_describes_other_content_is_refused() {
+    let package = zip(&authentic());
+    for (offset, value) in [(10, &[8, 0][..]), (16, &[1, 2, 3, 4]), (20, &[5, 0, 0, 0])] {
+        let edited = edit_first_directory_entry(&package, offset, value);
+        assert_eq!(check(&edited), UNREADABLE, "directory at {offset}");
+    }
+}
+
+#[test]
+fn second_name_in_the_directory_is_refused() {
+    let other_name = [&b"up\x0b\x00\x01\0\0\0\0"[..], b"photo2"].concat();
+    let mut package = zip(&authentic());
+    let end = package.len() - 22;
+    let last_entry = end - 46 - "files/f1".len();
+    package[last_entry + 30] = other_name.len() as u8;
+    let length = u32::from_le_bytes(package[end + 12..end + 16].try_into().unwrap());
+    package[end + 12..end + 16].copy_from_slice(&(length + other_name.len() as u32).to_le_bytes());
+    package.splice(end..end, other_name);
+    assert_eq!(check(&package), UNREADABLE);
+}
+
+#[test]
+fn text_around_the_phone_key_is_refused() {
+    for changed_pem in [
+        format!("This phone was stolen\n{}", pem(&key(2))),
+        format!("{}\n", pem(&key(2))),
+        pem(&key(2)).replace('\n', "\r\n"),
+    ] {
+        let mut entries = authentic();
+        replace(&mut entries, "device-key.pem", changed_pem);
+        assert_eq!(check(&zip(&entries)), changed(Step::PhoneKey));
+    }
+}
+
+#[test]
+fn result_with_another_spelling_is_not_described() {
+    for result in ["Passed", "PASSED", " passed", "approved"] {
+        let entries = sealed(|document, _| document["result"] = result.into());
+        assert_eq!(check(&zip(&entries)), UNREADABLE, "{result}");
+    }
+}
+
+#[test]
+fn site_sealed_by_the_phone_is_reported() {
+    let entries = sealed(|document, _| document["equipment"]["site"] = json!({"id": "s1", "name": "Harbor"}));
+    let report = verify(&zip(&entries), &pem(&key(1))).unwrap();
+    assert_eq!(report.inspection.unwrap().site_name.unwrap(), "Harbor");
+}
+
+#[test]
+fn warnings_of_the_server_are_reported() {
+    let entries = sealed(|_, receipt| receipt["flags"] = json!(["phone_clock_ahead", "future"]));
+    let report = verify(&zip(&entries), &pem(&key(1))).unwrap();
+    assert_eq!(report.inspection.unwrap().flags, ["phone_clock_ahead", "future"]);
 }
 
 #[test]

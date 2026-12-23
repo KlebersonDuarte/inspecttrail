@@ -8,7 +8,18 @@ const tag = find('tag');
 const loading = init();
 loading.catch(() => {});
 
+const WARNINGS = {
+  duplicate_assignment: 'This assignment was already completed by another inspection.',
+  cancelled_assignment: 'The assignment was cancelled before this inspection arrived.',
+  reassigned: 'The assignment had moved to another technician.',
+  outdated_checklist: 'A newer version of the checklist already existed.',
+  inactive_equipment: 'The equipment was inactive when this inspection arrived.',
+  phone_clock_ahead: 'The clock of the phone was ahead of the server.',
+  phone_clock_changed: 'The clock of the phone went back during the inspection.',
+};
+
 let ownKey = null;
+let lastPackage = null;
 let run = 0;
 
 const wait = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -24,15 +35,17 @@ function show(state, title, detail, stamp = '') {
 
 function describe(inspection) {
   const moment = (text) => new Date(text).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
-  const facts = {
-    Equipment: `${inspection.equipmentCode}, ${inspection.equipmentName}`,
-    Result: inspection.result === 'passed' ? 'Passed' : 'Failed',
-    Finished: moment(inspection.finishedAt),
-    Received: moment(inspection.receivedAt),
-    Receipt: `Number ${inspection.receipt}`,
-    Files: String(inspection.files),
-  };
-  find('facts').replaceChildren(...Object.entries(facts).flatMap(([name, value]) => {
+  const facts = [
+    ['Equipment', `${inspection.equipmentCode}, ${inspection.equipmentName}`],
+    ...(inspection.siteName ? [['Site', inspection.siteName]] : []),
+    ['Result', inspection.result === 'passed' ? 'Passed' : 'Failed'],
+    ['Finished, by the phone clock', moment(inspection.finishedAt)],
+    ['Received by the server', moment(inspection.receivedAt)],
+    ['Receipt', `Number ${inspection.receipt}`],
+    ['Files', String(inspection.files)],
+    ...inspection.flags.map((flag) => ['Warning', WARNINGS[flag] ?? flag]),
+  ];
+  find('facts').replaceChildren(...facts.flatMap(([name, value]) => {
     const [term, content] = [document.createElement('dt'), document.createElement('dd')];
     term.textContent = name;
     content.textContent = value;
@@ -50,6 +63,7 @@ async function readServerKey() {
 
 async function check(file) {
   const current = ++run;
+  lastPackage = file;
   document.querySelectorAll('[data-result]').forEach((step) => delete step.dataset.result);
   find('facts').hidden = true;
   show('checking', 'Checking…', file.name);
@@ -101,8 +115,10 @@ find('key').addEventListener('change', async ({ target }) => {
   const [file] = target.files;
   target.value = '';
   if (!file) return;
+  run++;
   ownKey = file.size < 10_000 ? await file.text() : 'not a key';
   find('key-name').textContent = `Using ${file.name}`;
+  if (lastPackage) check(lastPackage);
 });
 
 let before = 'waiting';

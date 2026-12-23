@@ -4,7 +4,7 @@ mod archive;
 
 use p256::PublicKey;
 use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
-use p256::pkcs8::{DecodePublicKey, EncodePublicKey};
+use p256::pkcs8::{DecodePublicKey, EncodePublicKey, LineEnding};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -57,6 +57,13 @@ impl Step {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InspectionResult {
+    Passed,
+    Failed,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
@@ -71,11 +78,13 @@ pub struct Report {
 pub struct Summary {
     pub equipment_code: String,
     pub equipment_name: String,
-    pub result: String,
+    pub site_name: Option<String>,
+    pub result: InspectionResult,
     pub finished_at: String,
     pub received_at: String,
     pub receipt: u64,
     pub files: usize,
+    pub flags: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -85,13 +94,19 @@ struct Document {
     device_key_sha256: String,
     equipment: Equipment,
     finished_at: String,
-    result: String,
+    result: InspectionResult,
     files: Vec<File>,
 }
 
 #[derive(Deserialize)]
 struct Equipment {
     code: String,
+    name: String,
+    site: Option<Site>,
+}
+
+#[derive(Deserialize)]
+struct Site {
     name: String,
 }
 
@@ -111,6 +126,8 @@ struct Receipt {
     signature_sha256: String,
     device_key_sha256: String,
     received_at: String,
+    #[serde(default)]
+    flags: Vec<String>,
 }
 
 struct Package<'a> {
@@ -159,9 +176,14 @@ impl<'a> Package<'a> {
     }
 
     fn phone_key(&self) -> Option<VerifyingKey> {
-        let key = read_key(std::str::from_utf8(self.entries["device-key.pem"]).ok()?)?;
-        let hash = sha256(PublicKey::from(&key).to_public_key_der().ok()?.as_bytes());
-        (hash == self.document.device_key_sha256 && hash == self.receipt.device_key_sha256).then_some(key)
+        let pem = self.entries["device-key.pem"];
+        let key = read_key(std::str::from_utf8(pem).ok()?)?;
+        let public_key = PublicKey::from(&key);
+        let hash = sha256(public_key.to_public_key_der().ok()?.as_bytes());
+        (hash == self.document.device_key_sha256
+            && hash == self.receipt.device_key_sha256
+            && public_key.to_public_key_pem(LineEnding::LF).ok()?.as_bytes() == pem)
+            .then_some(key)
     }
 
     fn has_exactly_its_files(&self) -> bool {
@@ -178,11 +200,13 @@ impl<'a> Package<'a> {
         Summary {
             equipment_code: self.document.equipment.code,
             equipment_name: self.document.equipment.name,
+            site_name: self.document.equipment.site.map(|site| site.name),
             result: self.document.result,
             finished_at: self.document.finished_at,
             received_at: self.receipt.received_at,
             receipt: self.receipt.sequence,
             files: self.document.files.len(),
+            flags: self.receipt.flags,
         }
     }
 }
