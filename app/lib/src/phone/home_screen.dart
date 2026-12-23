@@ -516,6 +516,7 @@ class _SentList extends StatelessWidget {
               Material(
                 color: palette.sheet,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final (index, item) in sent.indexed)
                       Arriving(

@@ -548,6 +548,27 @@ void main() {
     });
   }
 
+  testWidgets('sent inspections start at the same margin', (tester) async {
+    final (database, ids) = await finishedOffline(
+      technicianServer(),
+      equipment: ['e4', 'e7', 'e10'],
+    );
+    final deliveries = DeliveryStore(database);
+    for (final id in ids) {
+      await deliveries.markSent(id, now, receiptFor(id, const []));
+    }
+    await openPhone(
+      tester,
+      database: database,
+      size: const Size(390, 2600),
+      server: (_) => throw http.ClientException('offline'),
+    );
+
+    for (final code in ['EQ-000004', 'EQ-000007', 'EQ-000010']) {
+      expect(tester.getTopLeft(find.text(code)).dx, 36, reason: code);
+    }
+  });
+
   testWidgets('every sending state fits a small phone with large text', (
     tester,
   ) async {
