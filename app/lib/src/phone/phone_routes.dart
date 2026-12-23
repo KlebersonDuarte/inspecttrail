@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../session/profile_store.dart';
 import 'equipment_screen.dart';
+import 'evidence/photo_screen.dart';
+import 'evidence/signature_screen.dart';
 import 'home_screen.dart';
 import 'inspection/inspection_screen.dart';
 import 'scan/scan_screen.dart';
@@ -21,6 +23,19 @@ final phoneRoute = GoRoute(
     GoRoute(
       path: 'inspection/:id',
       builder: (_, state) => InspectionScreen(state.pathParameters['id']!),
+      routes: [
+        GoRoute(
+          path: 'photo/:item',
+          builder: (_, state) => PhotoScreen(
+            inspectionId: state.pathParameters['id']!,
+            itemId: state.pathParameters['item']!,
+          ),
+        ),
+        GoRoute(
+          path: 'signature',
+          builder: (_, state) => SignatureScreen(state.pathParameters['id']!),
+        ),
+      ],
     ),
   ],
 );

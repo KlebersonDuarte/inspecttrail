@@ -68,6 +68,7 @@ contains "version 1 keeps the old text" "First text" "$answer"
 site=$(send POST /sites "{\"name\":\"Smoke $run\",\"address\":\"1 Test Street\"}" | field id)
 equipment=$(send POST /equipment \
   "{\"name\":\"Smoke $run\",\"siteId\":\"$site\",\"checklistId\":\"$checklist\"}" | field id)
+code=$(call "/api/v1/equipment/$equipment/label" "${as_carla[@]}" | grep -o 'EQ-[0-9]*' | head -1)
 contains "label is an SVG" "<svg" "$(call "/api/v1/equipment/$equipment/label" "${as_carla[@]}")"
 
 technician=$(call /api/v1/me -H "Authorization: Bearer $ana" | field id)
@@ -85,13 +86,68 @@ check "supervisor reads received inspections" 200 "$(status "$(call /api/v1/insp
 check "technician does not read them" 403 "$(status "$(call /api/v1/inspections -H "Authorization: Bearer $ana")")"
 answer=$(call "/api/v1/inspections/$equipment" -X PUT -H "Authorization: Bearer $ana" --data-binary 'not a document')
 check "unreadable inspection is refused" document_unreadable "$(field code <<<"$answer")"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+sha() { openssl dgst -sha256 -r "$1" | cut -d' ' -f1; }
+uuid() { openssl rand -hex 16 | sed -E 's/(.{8})(.{4}).(.{3}).(.{3})(.{12})/\1-\2-4\3-8\4-\5/'; }
+put() { call "/api/v1$1" -X PUT -H "Authorization: Bearer $ana" --data-binary "@$2" "${@:3}"; }
+verify() {
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$(cd "$work" && (pwd -W 2>/dev/null || pwd)):/work:ro" \
+    inspecttrail-verify --server-key /work/server.pem "/work/$1" 2>&1
+}
+
+openssl ecparam -name prime256v1 -genkey -noout -out "$work/phone.pem"
+openssl pkey -in "$work/phone.pem" -pubout -outform DER -out "$work/phone.der"
+answer=$(call /api/v1/devices -H "Authorization: Bearer $ana" -H 'Content-Type: application/json' \
+  -d "{\"publicKey\":\"$(openssl base64 -A -in "$work/phone.der")\",\"model\":\"Smoke\"}")
+check "phone key is registered" "$(sha "$work/phone.der")" "$(field keySha256 <<<"$answer")"
+
+published=$(call /api/v1/sync -H "Authorization: Bearer $ana" \
+  | grep -o "{[^{}]*\"checklistId\":\"$checklist\"[^{}]*\"items\":\[{[^}]*}")
+inspection=$(uuid) photo=$(uuid)
+cat >"$work/inspection.json" <<JSON
+{"formatVersion":2,"inspectionId":"$inspection","assignmentId":null,"correctionOf":null,
+"equipment":{"id":"$equipment","code":"$code","name":"Smoke $run"},
+"checklist":{"versionId":"$(field versionId <<<"$published")","number":2},"technicianId":"$technician",
+"deviceKeySha256":"$(sha "$work/phone.der")","startedAt":"$(date -u +%FT%TZ)","finishedAt":"$(date -u +%FT%TZ)",
+"result":"failed","answers":[{"itemId":"$(field id <<<"${published#*items}")","prompt":"Second text","value":"fail",
+"notApplicable":false,"note":"","failed":true}],"siteSignature":null,"siteSignatureAbsence":"Automatic check",
+"files":[{"id":"$photo","itemId":"$(field id <<<"${published#*items}")","kind":"photo","type":"image/jpeg",
+"size":$(wc -c <samples/photo.jpg | tr -d ' '),"sha256":"$(sha samples/photo.jpg)"}]}
+JSON
+openssl dgst -sha256 -sign "$work/phone.pem" -out "$work/seal" "$work/inspection.json"
+seal=(-H "X-Signature: $(openssl base64 -A -in "$work/seal")")
+answer=$(put "/inspections/$inspection" "$work/inspection.json" "${seal[@]}")
+check "sealed inspection is stored" 200 "$(status "$answer")"
+contains "server asks for the photo" "$photo" "$(sed 's/.*missingFiles//' <<<"$answer")"
+complete() { call "/api/v1/inspections/$inspection/complete" -X POST -H "Authorization: Bearer $ana"; }
+check "inspection without its photo is not complete" files_missing "$(field code <<<"$(complete)")"
+check "photo is stored" 200 "$(status "$(put "/inspections/$inspection/files/$photo" samples/photo.jpg)")"
+contains "completion returns a receipt" '"receipt":{"sequence"' "$(complete)"
+
+curl -fsS "$api/.well-known/inspecttrail-key.pem" -o "$work/server.pem"
+curl -fsS "$api/api/v1/inspections/$inspection/package" "${as_carla[@]}" -o "$work/evidence.zip"
+contains "independent verifier accepts the package" AUTHENTIC "$(verify evidence.zip || true)"
+sed 's/"value":"fail"/"value":"pass"/' "$work/evidence.zip" >"$work/changed.zip"
+answer=$(verify changed.zip || true)
+contains "independent verifier refuses a changed answer" CHANGED "$answer"
+contains "and names what changed" "FAILED  The answers" "$answer"
+
+contains "every stored seal is whole" "0 problems" \
+  "$(MSYS_NO_PATHCONV=1 ${COMPOSE:-docker compose} exec -T api dotnet InspectTrail.Api.dll verify-store 2>&1 | tail -1)"
+
 check "supervisor does not download phone data" 403 "$(status "$(call /api/v1/sync "${as_carla[@]}")")"
 check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
 
-for file in main.dart.js firebase/firebase-auth.js canvaskit/canvaskit.wasm assets/AssetManifest.bin assets/NOTICES; do
+for file in main.dart.js firebase/firebase-auth.js canvaskit/canvaskit.wasm assets/AssetManifest.bin assets/NOTICES \
+  verify/inspecttrail_verifier_bg.wasm assets/assets/fonts/Archivo.ttf fonts/LICENSE.txt \
+  "$(sed -n '1s/.* //p' app/web/fonts/SHA256SUMS | sed 's#^#fonts/#')"; do
   check "panel serves $file" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$api/$file")"
 done
+contains "panel takes emoji from its own server" "fontFallbackBaseUrl: 'fonts/'" "$(curl -s "$api/flutter_bootstrap.js")"
+contains "verifier page opens" "Was this inspection changed?" "$(curl -s "$api/verify")"
 contains "panel has a content policy" "script-src 'self'" "$(curl -sI "$api/")"
 check "unknown API path" 404 "$(curl -s -o /dev/null -w '%{http_code}' "$api/api/v1/unknown")"
 

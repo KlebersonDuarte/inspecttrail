@@ -1,7 +1,10 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using InspectTrail.Api.Access;
+using InspectTrail.Api.Evidence;
 
 namespace InspectTrail.Api.Tests;
 
@@ -9,13 +12,25 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
 {
     private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
 
+    private readonly ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+    private readonly Dictionary<Guid, byte[]> files = [];
+
+    public byte[] PublicKey => key.ExportSubjectPublicKeyInfo();
+
     public User Technician => technician;
 
     public static async Task<PhoneDriver> CreateAsync(ApiFixture fixture)
     {
         var technician = await fixture.RegisterAsync(UserRole.Technician);
-        return new PhoneDriver(technician, fixture.ClientFor(technician.FirebaseUid));
+        var phone = new PhoneDriver(technician, fixture.ClientFor(technician.FirebaseUid));
+        await CatalogDriver.OkAsync(phone.RegisterAsync());
+        return phone;
     }
+
+    public static byte[] Sample(string name) => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", name));
+
+    public Task<HttpResponseMessage> RegisterAsync(byte[]? publicKey = null) => client.PostAsJsonAsync(
+        "/api/v1/devices", new { publicKey = publicKey ?? PublicKey, model = "Pixel 7" }, Cancellation);
 
     /// <summary>Answers every question with success, from what the server sent to the phone.</summary>
     public async Task<JsonObject> InspectAsync(Guid equipmentId, bool failed = false)
@@ -43,9 +58,10 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         });
         return new JsonObject
         {
-            ["formatVersion"] = 1,
+            ["formatVersion"] = 2,
             ["inspectionId"] = Guid.NewGuid(),
             ["assignmentId"] = (string?)assignment?["id"],
+            ["correctionOf"] = null,
             ["equipment"] = new JsonObject
             {
                 ["id"] = equipmentId,
@@ -58,21 +74,60 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
                 ["number"] = (int)checklist["number"]!
             },
             ["technicianId"] = technician.Id,
+            ["deviceKeySha256"] = P256.Fingerprint(PublicKey),
             ["startedAt"] = now.AddMinutes(-9),
             ["finishedAt"] = now,
             ["result"] = failed ? "failed" : "passed",
-            ["answers"] = new JsonArray([.. answers])
+            ["answers"] = new JsonArray([.. answers]),
+            ["siteSignature"] = null,
+            ["siteSignatureAbsence"] = "The site was closed.",
+            ["files"] = new JsonArray()
         };
+    }
+
+    public Guid AddPhoto(JsonObject document, byte[]? photo = null) => AddFile(
+        document, (string)document["answers"]![0]!["itemId"]!, "photo", ImageCheck.Jpeg, photo ?? Sample("photo.jpg"));
+
+    public void SignAs(JsonObject document, string name, byte[]? drawing = null)
+    {
+        var id = AddFile(document, null, "site_signature", ImageCheck.Png, drawing ?? Sample("site-signature.png"));
+        document["siteSignature"] = new JsonObject { ["name"] = name, ["fileId"] = id };
+        document["siteSignatureAbsence"] = null;
+    }
+
+    private Guid AddFile(JsonObject document, string? itemId, string kind, string type, byte[] content)
+    {
+        var id = Guid.NewGuid();
+        files[id] = content;
+        document["files"]!.AsArray().Add((JsonNode)new JsonObject
+        {
+            ["id"] = id,
+            ["itemId"] = itemId,
+            ["kind"] = kind,
+            ["type"] = type,
+            ["size"] = content.Length,
+            ["sha256"] = P256.Fingerprint(content)
+        });
+        return id;
     }
 
     public Task<HttpResponseMessage> StoreAsync(JsonObject document) =>
         StoreAsync(document["inspectionId"]!.GetValue<Guid>(), JsonSerializer.SerializeToUtf8Bytes(document));
 
-    public Task<HttpResponseMessage> StoreAsync(Guid id, byte[] bytes)
+    public Task<HttpResponseMessage> StoreAsync(Guid id, byte[] bytes, string? signature = null) =>
+        PutAsync($"/api/v1/inspections/{id}", bytes, signature ?? Convert.ToBase64String(
+            key.SignData(bytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)));
+
+    public Task<HttpResponseMessage> StoreFileAsync(JsonObject document, Guid fileId, byte[]? content = null) =>
+        PutAsync($"/api/v1/inspections/{document["inspectionId"]!.GetValue<Guid>()}/files/{fileId}",
+            content ?? files[fileId]);
+
+    private Task<HttpResponseMessage> PutAsync(string path, byte[] bytes, string? signature = null)
     {
-        var content = new ByteArrayContent(bytes);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        return client.PutAsync($"/api/v1/inspections/{id}", content, Cancellation);
+        var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = new ByteArrayContent(bytes) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        if (signature is not null) request.Headers.Add("X-Signature", signature);
+        return client.SendAsync(request, Cancellation);
     }
 
     public Task<HttpResponseMessage> CompleteAsync(JsonObject document) =>
@@ -80,7 +135,9 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
 
     public async Task<string[]> SendAsync(JsonObject document)
     {
-        await CatalogDriver.OkAsync(StoreAsync(document));
+        var stored = await CatalogDriver.OkAsync(StoreAsync(document));
+        foreach (var missing in stored.GetProperty("missingFiles").EnumerateArray())
+            await CatalogDriver.OkAsync(StoreFileAsync(document, missing.GetGuid()));
         var state = await CatalogDriver.OkAsync(CompleteAsync(document));
         Assert.Equal("submitted", state.GetProperty("status").GetString());
         return [.. state.GetProperty("flags").EnumerateArray().Select(flag => flag.GetString()!)];
@@ -93,5 +150,9 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         return client.SendAsync(request, Cancellation);
     }
 
-    public void Dispose() => client.Dispose();
+    public void Dispose()
+    {
+        key.Dispose();
+        client.Dispose();
+    }
 }

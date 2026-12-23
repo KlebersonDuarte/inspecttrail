@@ -4,12 +4,15 @@ using InspectTrail.Api.Access;
 using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Evidence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace InspectTrail.Api.Inspections;
 
-public sealed record InspectionState(Guid Id, InspectionStatus Status, IEnumerable<FlagReason> Flags);
+public sealed record InspectionState(
+    Guid Id, InspectionStatus Status, IEnumerable<FlagReason> Flags, IEnumerable<Guid> MissingFiles,
+    SignedReceipt? Receipt);
 
 public sealed record ReceivedInspection(
     Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
@@ -19,11 +22,15 @@ public sealed record ReceivedInspection(
 public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore);
 public sealed record InspectedItem(Guid Id, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
 
+public sealed record InspectionSeal(long Receipt, string DocumentSha256, string? Problem);
+
 public sealed record InspectionDetails(
-    ReceivedInspection Summary, JsonElement Document, IEnumerable<InspectedItem> Items);
+    ReceivedInspection Summary, JsonElement Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal);
 
 public static class InspectionEndpoints
 {
+    private const string SignatureHeader = "X-Signature";
+    private const int MaximumSignature = 200;
     private const int PageSize = 50;
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
 
@@ -40,20 +47,28 @@ public static class InspectionEndpoints
         Guid id, HttpRequest request, CurrentUser current, InspectTrailDb db, TimeProvider time,
         CancellationToken cancellation)
     {
-        if (await ReadBodyAsync(request.Body, cancellation) is not { } bytes)
+        if (await request.ReadLimitedAsync(SealedDocument.MaximumBytes, cancellation) is not { } bytes)
             return Problems.Create(StatusCodes.Status413PayloadTooLarge, "document_too_large",
                 "This inspection is larger than the server accepts.");
 
         var sha256 = SHA256.HashData(bytes);
         if (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation) is { } stored) return stored;
 
+        if (SealedDocument.IsOtherVersion(bytes))
+            return Refuse(new("unsupported_format", "This version of the app is not accepted by the server."));
         if (SealedDocument.Read(bytes) is not { } document || document.InspectionId != id)
             return Refuse(new("document_unreadable", "The server could not read this inspection."));
-        if (document.FormatVersion != SealedDocument.SupportedVersion)
-            return Refuse(new("unsupported_format", "This version of the app is not accepted by the server."));
         if (document.TechnicianId != current.User.Id)
             return Problems.Create(StatusCodes.Status403Forbidden, "technician_mismatch",
                 "This inspection belongs to another technician.");
+
+        var signature = ReadSignature(request);
+        var device = await FindDeviceAsync(document.DeviceKeySha256, current.User.Id, db, cancellation);
+        if (device is null)
+            return Problems.Create(StatusCodes.Status409Conflict, "device_unknown", "This phone is not registered.");
+        if (device.RevokedAt is not null) return Revoked();
+        if (!P256.IsSignedBy(device.PublicKey, bytes, signature))
+            return Refuse(new("invalid_signature", "The seal does not belong to this inspection."));
 
         var equipment = await db.Equipment.AsNoTracking()
             .SingleOrDefaultAsync(e => e.Id == document.Equipment.Id, cancellation);
@@ -63,7 +78,7 @@ public static class InspectionEndpoints
             .SingleOrDefaultAsync(a => a.Id == document.AssignmentId, cancellation);
         if (DocumentCheck.Find(document, equipment, version, assignment) is { } refusal) return Refuse(refusal);
 
-        db.Inspections.Add(Register(document, bytes, sha256, time.GetUtcNow()));
+        db.Inspections.Add(Register(document, bytes, sha256, device.Id, signature, time.GetUtcNow()));
         try
         {
             await db.SaveChangesAsync(cancellation);
@@ -73,28 +88,64 @@ public static class InspectionEndpoints
             SqlState: PostgresErrorCodes.UniqueViolation
         })
         {
-            return (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation))!;
+            // The same inspection arrived at the same time.
         }
 
-        return Results.Ok(new InspectionState(id, InspectionStatus.Receiving, []));
+        return (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation))!;
+    }
+
+    public static IResult Revoked() => Problems.Create(StatusCodes.Status403Forbidden, "device_revoked",
+        "This phone was blocked by a supervisor.");
+
+    private static byte[] ReadSignature(HttpRequest request)
+    {
+        var text = request.Headers[SignatureHeader].ToString();
+        var signature = new byte[MaximumSignature];
+        return text.Length <= MaximumSignature && Convert.TryFromBase64String(text, signature, out var length)
+            ? signature[..length]
+            : [];
+    }
+
+    private static async Task<Device?> FindDeviceAsync(
+        string keySha256, Guid technicianId, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var hash = new byte[SHA256.HashSizeInBytes];
+        return Convert.FromHexString(keySha256, hash, out _, out var length) is System.Buffers.OperationStatus.Done
+               && length == hash.Length
+            ? await DeviceEndpoints.FindAsync(hash, technicianId, db, cancellation)
+            : null;
     }
 
     private static async Task<IResult?> FindStoredAsync(
         Guid id, byte[] sha256, Guid technicianId, InspectTrailDb db, CancellationToken cancellation)
     {
         var stored = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
-            .Select(i => new { i.TechnicianId, i.DocumentSha256, i.Status, Flags = i.Flags.Select(f => f.Reason) })
-            .SingleOrDefaultAsync(cancellation);
+            .Select(i => new { i.TechnicianId, i.DocumentSha256 }).SingleOrDefaultAsync(cancellation);
         if (stored is null) return null;
         if (stored.TechnicianId != technicianId) return Problems.NotFound();
         return stored.DocumentSha256.AsSpan().SequenceEqual(sha256)
-            ? Results.Ok(new InspectionState(id, stored.Status, stored.Flags.Order()))
+            ? Results.Ok(await ReadStateAsync(id, db, cancellation))
             : Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
                 "The server already has this inspection with other answers.");
     }
 
+    public static async Task<InspectionState> ReadStateAsync(
+        Guid id, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var inspection = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
+            .Select(i => new
+            {
+                i.Status,
+                Flags = i.Flags.Select(f => f.Reason).ToList(),
+                Missing = i.Files.Where(f => f.StoredAt == null).Select(f => f.Id).ToList()
+            }).SingleAsync(cancellation);
+        var receipt = await db.Receipts.AsNoTracking().SingleOrDefaultAsync(r => r.InspectionId == id, cancellation);
+        return new(id, inspection.Status, inspection.Flags.Order(), inspection.Missing, SignedReceipt.From(receipt));
+    }
+
     private static async Task<IResult> CompleteAsync(
-        Guid id, CurrentUser current, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+        Guid id, CurrentUser current, InspectTrailDb db, ReceiptChain receipts, TimeProvider time,
+        CancellationToken cancellation)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var inspection = await db.Inspections
@@ -105,15 +156,22 @@ public static class InspectionEndpoints
 
         if (inspection.Status == InspectionStatus.Receiving)
         {
+            var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == inspection.DeviceId, cancellation);
+            if (device.RevokedAt is not null) return Revoked();
+            if (await db.Set<EvidenceFile>().AnyAsync(f => f.InspectionId == id && f.StoredAt == null, cancellation))
+                return Problems.Create(StatusCodes.Status409Conflict, "files_missing",
+                    "Some photos of this inspection did not arrive.");
+
             foreach (var reason in await CloseAssignmentAsync(inspection, db, cancellation))
                 inspection.Flags.Add(new InspectionFlag { InspectionId = id, Reason = reason });
             inspection.Status = InspectionStatus.Submitted;
             inspection.SubmittedAt = time.GetUtcNow();
+            await receipts.AppendAsync(inspection, device, cancellation);
             await db.SaveChangesAsync(cancellation);
             await transaction.CommitAsync(cancellation);
         }
 
-        return Results.Ok(new InspectionState(id, inspection.Status, inspection.Flags.Select(f => f.Reason).Order()));
+        return Results.Ok(await ReadStateAsync(id, db, cancellation));
     }
 
     /// <summary>Completes the assignment when this inspection is the first, and reports everything unusual.</summary>
@@ -161,19 +219,22 @@ public static class InspectionEndpoints
         return Results.Ok(new InspectionPage([.. items.Take(PageSize)], items.Count > PageSize));
     }
 
-    private static async Task<IResult> ReadAsync(Guid id, InspectTrailDb db, CancellationToken cancellation)
+    private static async Task<IResult> ReadAsync(
+        Guid id, InspectTrailDb db, SealCheck seals, CancellationToken cancellation)
     {
         var summary = await Describe(db, db.Inspections
             .Where(i => i.Id == id && i.Status == InspectionStatus.Submitted)).SingleOrDefaultAsync(cancellation);
         if (summary is null) return Problems.NotFound();
         var stored = await db.Inspections.Where(i => i.Id == id)
             .Select(i => new { i.Document, i.ChecklistVersionId }).SingleAsync(cancellation);
+        var seal = await seals.ReadAsync(id, cancellation);
         var items = await db.Set<ChecklistItem>()
             .Where(item => item.VersionId == stored.ChecklistVersionId).OrderBy(item => item.Position)
             .Select(item => new InspectedItem(item.Id, item.Kind, item.Minimum, item.Maximum, item.Unit))
             .ToListAsync(cancellation);
         return Results.Ok(new InspectionDetails(
-            summary, JsonSerializer.Deserialize<JsonElement>(stored.Document), items));
+            summary, JsonSerializer.Deserialize<JsonElement>(stored.Document), items,
+            new InspectionSeal(seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document), seal.FindProblem())));
     }
 
     private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
@@ -187,7 +248,8 @@ public static class InspectionEndpoints
             inspection.Flags.Select(f => f.Reason).ToList());
 
     private static Inspection Register(
-        SealedDocument document, byte[] bytes, byte[] sha256, DateTimeOffset receivedAt) => new()
+        SealedDocument document, byte[] bytes, byte[] sha256, Guid deviceId, byte[] signature,
+        DateTimeOffset receivedAt) => new()
         {
             Id = document.InspectionId,
             AssignmentId = document.AssignmentId,
@@ -196,6 +258,8 @@ public static class InspectionEndpoints
             TechnicianId = document.TechnicianId,
             Document = bytes,
             DocumentSha256 = sha256,
+            DeviceId = deviceId,
+            Signature = signature,
             Result = document.Result,
             StartedAt = document.StartedAt.ToUniversalTime(),
             FinishedAt = document.FinishedAt.ToUniversalTime(),
@@ -211,22 +275,22 @@ public static class InspectionEndpoints
                     Note = answer.Note,
                     Failed = answer.Failed
                 })
+            ],
+            Files =
+            [
+                .. document.Files.Select(file => new EvidenceFile
+                {
+                    InspectionId = document.InspectionId,
+                    Id = file!.Id,
+                    ItemId = file.ItemId,
+                    Kind = file.Kind,
+                    Type = file.Type,
+                    Size = file.Size,
+                    Sha256 = Convert.FromHexString(file.Sha256)
+                })
             ]
         };
 
-    private static async Task<byte[]?> ReadBodyAsync(Stream body, CancellationToken cancellation)
-    {
-        using var content = new MemoryStream();
-        var buffer = new byte[16 * 1024];
-        while (await body.ReadAsync(buffer, cancellation) is > 0 and var read)
-        {
-            if (content.Length + read > SealedDocument.MaximumBytes) return null;
-            content.Write(buffer, 0, read);
-        }
-
-        return content.ToArray();
-    }
-
-    private static IResult Refuse(Refusal refusal) =>
+    public static IResult Refuse(Refusal refusal) =>
         Problems.Create(StatusCodes.Status422UnprocessableEntity, refusal.Code, refusal.Detail);
 }

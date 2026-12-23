@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../dates.dart';
 import '../design/palette.dart';
+import '../design/security_seal.dart';
 import '../design/tag.dart';
 import '../design/theme.dart';
 import 'inspection/rules.dart';
@@ -13,23 +14,36 @@ class LargeTag extends StatelessWidget {
     required this.work,
     required this.children,
     this.onTap,
+    this.closesSeal = false,
     super.key,
   });
+
+  static const _holeRadius = 10.0;
 
   final WorkItem work;
   final List<Widget> children;
   final VoidCallback? onTap;
+  final bool closesSeal;
+
+  bool get _sealed => work.inspection?.finishedAt != null;
 
   @override
   Widget build(BuildContext context) => HangingTag(
-    stringLength: 34,
-    holeRadius: 10,
+    stringLength: _sealed ? SecuritySeal.height : 34,
+    seal: _sealed
+        ? SecuritySeal(
+            text: sealText(work.receipt),
+            holeRadius: _holeRadius,
+            closes: closesSeal,
+          )
+        : null,
+    holeRadius: _holeRadius,
     degrees: 6,
     period: const Duration(milliseconds: 1100),
     child: MergeSemantics(
       child: TagCard(
         cut: 32,
-        holeRadius: 10,
+        holeRadius: _holeRadius,
         padding: const EdgeInsets.fromLTRB(24, 4, 24, 22),
         onTap: onTap,
         child: Column(

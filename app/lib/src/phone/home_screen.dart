@@ -299,6 +299,7 @@ class _SyncLine extends StatelessWidget {
           switch (problem) {
             SessionProblem.storage => 'The phone is out of space',
             SessionProblem.unavailable => 'The server did not answer',
+            SessionProblem.phoneBlocked => 'A supervisor blocked this phone',
             _ => 'No connection',
           },
           if (when != null) 'Updated $when',
@@ -515,6 +516,7 @@ class _SentList extends StatelessWidget {
               Material(
                 color: palette.sheet,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final (index, item) in sent.indexed)
                       Arriving(

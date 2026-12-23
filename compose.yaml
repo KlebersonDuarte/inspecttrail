@@ -29,6 +29,20 @@ services:
       timeout: 3s
       retries: 30
 
+  storage:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: [azurite-blob, --blobHost, 0.0.0.0, --location, /data, --skipApiVersionCheck, --disableTelemetry]
+    volumes:
+      - evidence:/data
+
+  create-key:
+    image: inspecttrail-api
+    build: .
+    command: [create-key, /keys/server.pem]
+    network_mode: none
+    volumes:
+      - server-key:/keys
+
   migrate:
     image: inspecttrail-api
     build: .
@@ -44,16 +58,22 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__InspectTrail: Host=postgres;GSS Encryption Mode=Disable;Database=inspecttrail;Username=inspecttrail_app;Password=${APP_PASSWORD:-local-app}
+      ConnectionStrings__Storage: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://storage
+      Evidence__KeyFile: /keys/server.pem
       Firebase__ProjectId: demo-inspecttrail
       FIREBASE_AUTH_EMULATOR_HOST: sign-in:9099
       Demo__Password: ${DEMO_PASSWORD:-inspect-demo}
     ports: ["127.0.0.1:5080:8080"]
     read_only: true
     tmpfs: [/tmp]
+    volumes:
+      - server-key:/keys:ro
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+      create-key: { condition: service_completed_successfully }
+      storage: { condition: service_started }
       sign-in: { condition: service_healthy, restart: true }
     healthcheck:
       test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
@@ -63,3 +83,5 @@ services:
 
 volumes:
   database:
+  evidence:
+  server-key:

@@ -188,6 +188,7 @@ class HangingTag extends StatelessWidget {
     required this.child,
     this.stringLength = 26,
     this.stringColor,
+    this.seal,
     this.holeRadius = 6,
     this.trigger,
     this.degrees = 7,
@@ -199,6 +200,9 @@ class HangingTag extends StatelessWidget {
   final Widget child;
   final double stringLength;
   final Color? stringColor;
+
+  /// Holds the tag instead of the string.
+  final Widget? seal;
   final double holeRadius;
   final Object? trigger;
   final double degrees;
@@ -223,12 +227,14 @@ class HangingTag extends StatelessWidget {
           right: 0,
           height: stringLength + holeRadius * 2.4,
           child: IgnorePointer(
-            child: CustomPaint(
-              painter: _StringPainter(
-                stringColor ?? Palette.of(context).ink,
-                holeRadius,
-              ),
-            ),
+            child:
+                seal ??
+                CustomPaint(
+                  painter: _StringPainter(
+                    stringColor ?? Palette.of(context).ink,
+                    holeRadius,
+                  ),
+                ),
           ),
         ),
       ],

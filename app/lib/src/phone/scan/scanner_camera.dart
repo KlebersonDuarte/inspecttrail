@@ -50,6 +50,12 @@ class _ScannerCameraState extends State<_ScannerCamera> {
         placeholderBuilder: (_) => const ColoredBox(color: Palette.tagInk),
         errorBuilder: (_, error) => CameraFailure(
           denied: error.errorCode == MobileScannerErrorCode.permissionDenied,
+          whenDenied:
+              'Allow the camera for InspectTrail in the phone settings, or '
+              'type the code printed on the tag.',
+          whenClosed:
+              'It did not open on this phone. Type the code printed on the '
+              'tag.',
         ),
       ),
       ValueListenableBuilder(
@@ -90,9 +96,16 @@ class _ScannerCameraState extends State<_ScannerCamera> {
 }
 
 class CameraFailure extends StatelessWidget {
-  const CameraFailure({required this.denied, super.key});
+  const CameraFailure({
+    required this.denied,
+    required this.whenDenied,
+    required this.whenClosed,
+    super.key,
+  });
 
   final bool denied;
+  final String whenDenied;
+  final String whenClosed;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -124,14 +137,7 @@ class CameraFailure extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      denied
-                          ? 'Allow the camera for InspectTrail in the phone '
-                                'settings, or type the code printed on the tag.'
-                          : 'It did not open on this phone. '
-                                'Type the code printed on the tag.',
-                      style: archivo(16),
-                    ),
+                    Text(denied ? whenDenied : whenClosed, style: archivo(16)),
                   ],
                 ),
               ),

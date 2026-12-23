@@ -44,11 +44,12 @@ void main() {
     await PhoneProfileStore(database).save(
       const Profile(id: 't1', displayName: 'Ana Demo', role: Role.technician),
     );
-    final store = InspectionStore(database);
+    final store = InspectionStore(database, FakeDeviceKey());
     final ids = <String>[];
     for (final item in equipment) {
       final id = await store.start(item, 't1', now);
       await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+      await store.explainAbsence(id, 'Site is closed');
       await store.finish(id, now.add(Duration(minutes: ids.length)));
       ids.add(id);
     }
@@ -159,7 +160,14 @@ void main() {
     ('a server in trouble', () => http.Response('', 500)),
     (
       'another inspection',
-      () => http.Response('{"id":"other","status":"submitted"}', 200),
+      () => http.Response(
+        jsonEncode({
+          'id': 'other',
+          'missingFiles': <String>[],
+          'receipt': FakeCatalog.receipt('other', const []),
+        }),
+        200,
+      ),
     ),
   ]) {
     testWidgets('$name does not count as sent or refused', (tester) async {
@@ -220,6 +228,165 @@ void main() {
     expect(find.textContaining('The server did not answer'), findsOneWidget);
   });
 
+  group('evidence', () {
+    /// An inspection with two photos and a signature, finished offline.
+    Future<(PhoneDatabase, String)> photographed(FakeCatalog server) async {
+      final (database, _) = await finishedOffline(server, equipment: []);
+      final store = InspectionStore(database, FakeDeviceKey());
+      final id = await store.start('e4', 't1', now);
+      await store.saveAnswer(answer(id, 'c2-v1-0', value: failValue));
+      await store.addPhoto(id, 'c2-v1-0', photo, now);
+      await store.addPhoto(id, 'c2-v1-0', photo, now);
+      await store.sign(id, 'Rosa Demo', signature, now);
+      await store.finish(id, now);
+      return (database, id);
+    }
+
+    Future<int> contents(PhoneDatabase database) async =>
+        (await database.select(database.evidenceContents).get()).length;
+
+    bool isFile(http.Request request) => request.url.path.contains('/files/');
+
+    testWidgets('leaves the phone when the receipt arrives', (tester) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      await openPhone(tester, server: server.answer, database: database);
+
+      expect(server.submitted, [id]);
+      expect(server.files.values, unorderedEquals([photo, photo, signature]));
+      expect(await contents(database), 0);
+      final sent = server.requests.firstWhere(
+        (request) => request.url.path.endsWith('/inspections/$id'),
+      );
+      expect(
+        base64Decode(sent.headers['X-Signature']!),
+        FakeDeviceKey.seal(utf8.encode('t1-1'), sent.bodyBytes),
+      );
+    });
+
+    testWidgets('continues from the photo where the connection was lost', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      var lost = false;
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) {
+          if (isFile(request) && server.files.length == 1 && !lost) {
+            lost = true;
+            throw http.ClientException('lost');
+          }
+          return server.answer(request);
+        },
+      );
+      expect(server.submitted, isEmpty);
+      expect(await contents(database), 3);
+
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(server.submitted, [id]);
+      expect(server.requests.where(isFile), hasLength(3));
+    });
+
+    testWidgets('waits longer for a photo than for an answer', (tester) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) async {
+          if (isFile(request)) {
+            await Future<void>.delayed(const Duration(seconds: 40));
+          }
+          return server.answer(request);
+        },
+      );
+      await tester.pump(const Duration(seconds: 121));
+      await tester.pumpAndSettle();
+      expect(server.submitted, [id]);
+    });
+
+    testWidgets('stays when the receipt is of another document', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) {
+          final answer = server.answer(request);
+          return request.url.path.endsWith('/complete')
+              ? http.Response(
+                  jsonEncode({
+                    'id': id,
+                    'missingFiles': <String>[],
+                    'receipt': FakeCatalog.receipt(id, const [1]),
+                  }),
+                  200,
+                )
+              : answer;
+        },
+      );
+      expect(await deliveriesOf(database), {Delivery.waiting});
+      expect(await contents(database), 3);
+    });
+
+    testWidgets('of a blocked phone waits, and the list still updates', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      var blocked = true;
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) => blocked && request.method == 'PUT'
+            ? refusal(403, 'device_revoked')
+            : server.answer(request),
+      );
+      expect(find.text('Hello, Ana Demo'), findsOneWidget);
+      expect(
+        find.textContaining('A supervisor blocked this phone. Updated'),
+        findsOneWidget,
+      );
+      expect(await deliveriesOf(database), {Delivery.waiting});
+
+      blocked = false;
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(server.submitted, [id]);
+    });
+
+    testWidgets('is sent to a server that was created again', (tester) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      var recreated = false;
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) {
+          if (request.url.path.endsWith('/complete') && !recreated) {
+            recreated = true;
+            server
+              ..documents.clear()
+              ..devices.clear()
+              ..files.clear();
+            return refusal(404, 'not_found');
+          }
+          return server.answer(request);
+        },
+      );
+      expect(await deliveriesOf(database), {Delivery.waiting});
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(server.submitted, [id]);
+      expect(server.files, hasLength(3));
+    });
+  });
+
   testWidgets('an inspection finished during the sending is also sent', (
     tester,
   ) async {
@@ -234,20 +401,21 @@ void main() {
       },
     );
     held = true;
+    final store = InspectionStore(database, FakeDeviceKey());
     await tester.fling(find.text('EQ-000001'), const Offset(0, 400), 1000);
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
-    final id = await InspectionStore(database).start('e4', 't1', now);
+    final id = await store.start('e4', 't1', now);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await InspectionStore(database)
-        .saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await store.explainAbsence(id, 'Site is closed');
     await tester.pump(const Duration(seconds: 1));
     await tester.tap(find.text('EQ-000004'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Finish inspection'));
+    await tester.tap(find.text('Finish and seal'));
     await tester.pump(const Duration(seconds: 1));
     expect(server.submitted, isEmpty);
 
@@ -331,8 +499,11 @@ void main() {
   testWidgets('sent inspections leave the phone after a week', (tester) async {
     final server = technicianServer();
     final (database, ids) = await finishedOffline(server);
-    await DeliveryStore(database)
-        .markSent(ids.single, now.subtract(const Duration(days: 8)));
+    await DeliveryStore(database).markSent(
+      ids.single,
+      now.subtract(const Duration(days: 8)),
+      receiptFor(ids.single, const []),
+    );
     await openPhone(tester, server: server.answer, database: database);
 
     expect(await kept(database), isEmpty);
@@ -351,7 +522,7 @@ void main() {
         equipment: ['e4', 'e7', 'e10'],
       );
       final deliveries = DeliveryStore(database);
-      await deliveries.markSent(ids[0], now);
+      await deliveries.markSent(ids[0], now, receiptFor(ids[0], const []));
       await deliveries.markRefused(ids[1], 'The checklist is another one.');
       await openPhone(
         tester,
@@ -377,6 +548,27 @@ void main() {
     });
   }
 
+  testWidgets('sent inspections start at the same margin', (tester) async {
+    final (database, ids) = await finishedOffline(
+      technicianServer(),
+      equipment: ['e4', 'e7', 'e10'],
+    );
+    final deliveries = DeliveryStore(database);
+    for (final id in ids) {
+      await deliveries.markSent(id, now, receiptFor(id, const []));
+    }
+    await openPhone(
+      tester,
+      database: database,
+      size: const Size(390, 2600),
+      server: (_) => throw http.ClientException('offline'),
+    );
+
+    for (final code in ['EQ-000004', 'EQ-000007', 'EQ-000010']) {
+      expect(tester.getTopLeft(find.text(code)).dx, 36, reason: code);
+    }
+  });
+
   testWidgets('every sending state fits a small phone with large text', (
     tester,
   ) async {
@@ -386,7 +578,7 @@ void main() {
       equipment: ['e4', 'e7', 'e10'],
     );
     final deliveries = DeliveryStore(database);
-    await deliveries.markSent(ids[0], now);
+    await deliveries.markSent(ids[0], now, receiptFor(ids[0], const []));
     await deliveries.markRefused(ids[1], 'A long reason. ' * 8);
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);

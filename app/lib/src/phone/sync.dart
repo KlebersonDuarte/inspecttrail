@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,10 +10,14 @@ import '../json.dart';
 import '../session/session.dart';
 import '../session/session_problem.dart';
 import '../today.dart';
+import 'evidence/device_key.dart';
+import 'evidence/server_receipt.dart';
+import 'store/inspection_store.dart';
 import 'store/phone_data.dart';
 import 'work.dart';
 
 const sentInspectionsStay = Duration(days: 7);
+const _waitForPhoto = Duration(minutes: 2);
 const _waitToUpdate = Duration(minutes: 5);
 const _waitToTryAgain = [
   Duration(seconds: 15),
@@ -141,7 +145,6 @@ class SyncController extends Notifier<SyncStatus> {
   Future<SessionProblem?> _send(int session, String user) async {
     final deliveries = ref.read(deliveryStoreProvider);
     final inspections = ref.read(inspectionStoreProvider);
-    final api = ref.read(apiClientProvider);
     final now = ref.read(clockProvider);
 
     await deliveries.forgetSent(now().subtract(sentInspectionsStay));
@@ -150,13 +153,18 @@ class SyncController extends Notifier<SyncStatus> {
       if (!_isCurrent(session)) return null;
       _show(session, SyncStep.sending);
       try {
-        final document = await inspections.documentOf(id);
-        await guardSession(ref, () => _deliver(api, id, document));
-        await deliveries.markSent(id, now());
+        final sealed = await inspections.sealed(id);
+        final receipt = await guardSession(
+          ref,
+          () => _deliver(session, id, sealed),
+        );
+        if (receipt == null) return null;
+        await deliveries.markSent(id, now(), receipt);
       } on RefusedException catch (refusal) {
         if (!_isCurrent(session)) return null;
         await deliveries.markRefused(id, refusal.message);
       } on SessionException catch (error) {
+        if (error.problem == SessionProblem.phoneBlocked) return error.problem;
         if (error.problem != SessionProblem.unavailable) rethrow;
         problem = error.problem;
       }
@@ -164,27 +172,78 @@ class SyncController extends Notifier<SyncStatus> {
     return problem;
   }
 
-  static Future<void> _deliver(
-    ApiClient api,
+  /// Continues where the last attempt stopped. Returns nothing when the person
+  /// left in the middle.
+  Future<ServerReceipt?> _deliver(
+    int session,
     String id,
-    Uint8List document,
+    SealedInspection sealed,
   ) async {
+    final api = ref.read(apiClientProvider);
+    final inspections = ref.read(inspectionStoreProvider);
     try {
-      final stored = await api.putBytes('/inspections/$id', document, _state);
-      final state = stored == (id, 'receiving')
-          ? await api.post('/inspections/$id/complete', null, _state)
-          : stored;
-      if (state != (id, 'submitted')) {
-        throw const SessionException(SessionProblem.unavailable);
+      var state = await _store(api, id, sealed);
+      for (final file in state.missingFiles) {
+        if (!_isCurrent(session)) return null;
+        final content = await inspections.contentOf(file);
+        if (content == null) {
+          throw const RefusedException(
+            'photo_lost',
+            'A photo of this inspection is no longer on this phone.',
+          );
+        }
+        await api.putBytes(
+          '/inspections/$id/files/$file',
+          content,
+          _DeliveryState.fromJson,
+          timeout: _waitForPhoto,
+        );
       }
+      if (!_isCurrent(session)) return null;
+      if (state.id == id && state.receipt == null) {
+        state = await api.post(
+          '/inspections/$id/complete',
+          null,
+          _DeliveryState.fromJson,
+        );
+      }
+      if (state.receipt case final receipt?
+          when state.id == id && receipt.isFor(id, sealed.document)) {
+        return receipt;
+      }
+      throw const SessionException(SessionProblem.unavailable);
     } on RefusedException catch (refusal) {
-      if (refusal.code != 'not_found') rethrow;
+      if (!_startsAgain.contains(refusal.code)) rethrow;
       throw const SessionException(SessionProblem.unavailable);
     }
   }
 
-  static (String, String) _state(Object? json) =>
-      ((json! as Json)['id']! as String, (json as Json)['status']! as String);
+  /// The server lost something between two steps, so the next attempt begins
+  /// from the first one.
+  static const _startsAgain = {'not_found', 'files_missing', 'device_unknown'};
+
+  Future<_DeliveryState> _store(
+    ApiClient api,
+    String id,
+    SealedInspection sealed,
+  ) async {
+    Future<_DeliveryState> attempt() => api.putBytes(
+      '/inspections/$id',
+      sealed.document,
+      _DeliveryState.fromJson,
+      headers: {'X-Signature': base64Encode(sealed.seal)},
+    );
+    try {
+      return await attempt();
+    } on RefusedException catch (refusal) {
+      if (refusal.code != 'device_unknown') rethrow;
+      await api.post('/devices', {
+        'publicKey': base64Encode(sealed.deviceKey),
+        'model': await ref.read(deviceKeyProvider).model(),
+      }, (_) => null);
+      return attempt();
+    }
+  }
 
   Future<void> _download(int session, String user) async {
     final store = ref.read(downloadStoreProvider);
@@ -207,4 +266,28 @@ class SyncController extends Notifier<SyncStatus> {
     }
     await store.apply(data, now(), version: version);
   }
+}
+
+class _DeliveryState {
+  const _DeliveryState({
+    required this.id,
+    required this.missingFiles,
+    required this.receipt,
+  });
+
+  factory _DeliveryState.fromJson(Object? json) {
+    final state = json! as Json;
+    return _DeliveryState(
+      id: state['id']! as String,
+      missingFiles: (state['missingFiles']! as List<Object?>).cast<String>(),
+      receipt: switch (state['receipt']) {
+        final Json receipt => ServerReceipt.fromJson(receipt),
+        _ => null,
+      },
+    );
+  }
+
+  final String id;
+  final List<String> missingFiles;
+  final ServerReceipt? receipt;
 }

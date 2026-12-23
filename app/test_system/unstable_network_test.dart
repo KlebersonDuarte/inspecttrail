@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import 'package:inspecttrail/src/api_client.dart';
 import 'package:inspecttrail/src/app_kind.dart';
 import 'package:inspecttrail/src/dates.dart';
 import 'package:inspecttrail/src/json.dart';
+import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
 import 'package:inspecttrail/src/phone/phone_routes.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
@@ -77,6 +79,48 @@ class EmulatorSignIn implements SignInService {
   }
 }
 
+/// Seals like the phone does, because the real server checks it.
+class OpensslKey implements DeviceKey {
+  OpensslKey(this.folder);
+
+  final Directory folder;
+
+  String get _private => '${folder.path}/private.pem';
+
+  Future<void> create() => _openssl([
+    'genpkey',
+    ...['-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256'],
+    ...['-out', _private],
+  ]);
+
+  Future<Uint8List> _openssl(List<String> arguments) async {
+    final result = await Process.run(
+      'openssl',
+      arguments,
+      stdoutEncoding: null,
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    return Uint8List.fromList(result.stdout as List<int>);
+  }
+
+  @override
+  Future<String> model() async => 'System test';
+
+  @override
+  Future<Uint8List> publicKey(String technicianId) =>
+      _openssl(['pkey', '-in', _private, '-pubout', '-outform', 'DER']);
+
+  @override
+  Future<Uint8List> sign(
+    String technicianId, {
+    required Uint8List publicKey,
+    required Uint8List content,
+  }) async {
+    final file = await File('${folder.path}/content').writeAsBytes(content);
+    return _openssl(['dgst', '-sha256', '-sign', _private, file.path]);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
@@ -92,11 +136,18 @@ void main() {
 
     final network = UnstableClient();
     final database = PhoneDatabase(NativeDatabase.memory());
+    final folder = await Directory.systemTemp.createTemp('inspecttrail');
+    addTearDown(() => folder.delete(recursive: true));
+    final key = OpensslKey(folder);
+    await key.create();
+    final photo = await File('../samples/photo.jpg').readAsBytes();
+    final drawing = await File('../samples/site-signature.png').readAsBytes();
     final phone = ProviderContainer(
       overrides: [
         ...phoneOverrides,
         appKindProvider.overrideWithValue(AppKind.technician),
         phoneDatabaseProvider.overrideWithValue(database),
+        deviceKeyProvider.overrideWithValue(key),
         signInServiceProvider.overrideWithValue(const EmulatorSignIn('ana')),
         apiClientProvider.overrideWith(
           (ref) => ApiClient(
@@ -122,7 +173,12 @@ void main() {
     await supervisor.put('/checklists/$checklist/draft', {
       'version': 1,
       'items': [
-        {'prompt': 'Fixação do suporte', 'kind': 'pass_fail', 'required': true},
+        {
+          'prompt': 'Fixação do suporte',
+          'kind': 'pass_fail',
+          'required': true,
+          'photoOnFailure': true,
+        },
         {
           'prompt': 'Pressure',
           'kind': 'number',
@@ -183,6 +239,19 @@ void main() {
           ),
         );
       }
+      if (index.isOdd) {
+        await store.addPhoto(
+          inspection,
+          version.items.first.id,
+          photo,
+          DateTime.now(),
+        );
+      }
+      if (index % 3 == 0) {
+        await store.explainAbsence(inspection, 'Ninguém no local');
+      } else {
+        await store.sign(inspection, 'Rosa Demo', drawing, DateTime.now());
+      }
       await store.finish(inspection, DateTime.now());
       sent.add(inspection);
     }
@@ -235,6 +304,24 @@ void main() {
       work.open.where((item) => equipment.contains(item.equipment.id)),
       isEmpty,
     );
+    expect(await database.select(database.evidenceContents).get(), isEmpty);
+    final receipts = await database.select(database.receipts).get();
+    expect(receipts.map((row) => row.inspectionId).toSet(), sent.toSet());
+    for (final inspection in sent) {
+      final details = await supervisor.get('/inspections/$inspection', body);
+      expect(body(details['seal'])['problem'], isNull);
+      for (final file in listOf(
+        body(details['document'])['files'],
+        (file) => file,
+      )) {
+        expect(
+          await supervisor.bytes(
+            '/inspections/$inspection/files/${file['id']}',
+          ),
+          file['kind'] == 'photo' ? photo : drawing,
+        );
+      }
+    }
     final first = await supervisor.get('/inspections/${sent.first}', body);
     final answers = listOf(body(first['document'])['answers'], (item) => item);
     expect(answers, hasLength(3));

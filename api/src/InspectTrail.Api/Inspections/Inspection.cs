@@ -12,6 +12,12 @@ public enum InspectionResult
     Failed
 }
 
+public enum FileKind
+{
+    Photo,
+    SiteSignature
+}
+
 public enum FlagReason
 {
     DuplicateAssignment,
@@ -32,6 +38,8 @@ public sealed class Inspection
     public required Guid TechnicianId { get; init; }
     public required byte[] Document { get; init; }
     public required byte[] DocumentSha256 { get; init; }
+    public required Guid DeviceId { get; init; }
+    public required byte[] Signature { get; init; }
     public required InspectionResult Result { get; init; }
     public required DateTimeOffset StartedAt { get; init; }
     public required DateTimeOffset FinishedAt { get; init; }
@@ -40,6 +48,19 @@ public sealed class Inspection
     public DateTimeOffset? SubmittedAt { get; set; }
     public List<InspectionAnswer> Answers { get; init; } = [];
     public List<InspectionFlag> Flags { get; } = [];
+    public List<EvidenceFile> Files { get; init; } = [];
+}
+
+public sealed class EvidenceFile
+{
+    public required Guid InspectionId { get; init; }
+    public required Guid Id { get; init; }
+    public required Guid? ItemId { get; init; }
+    public required FileKind Kind { get; init; }
+    public required string Type { get; init; }
+    public required int Size { get; init; }
+    public required byte[] Sha256 { get; init; }
+    public DateTimeOffset? StoredAt { get; set; }
 }
 
 public sealed class InspectionAnswer

@@ -43,6 +43,7 @@ public static class Panel
     public static void MapPanel(this WebApplication app)
     {
         app.MapFallback("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
+        app.MapFallbackToFile("/verify/{*path:nonfile}", "verify/index.html", Files).AllowAnonymous();
         app.MapFallbackToFile("index.html", Files).AllowAnonymous();
     }
 }

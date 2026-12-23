@@ -101,6 +101,10 @@ class Inspections extends Table {
   BlobColumn get document => blob().nullable()();
   TextColumn get refusal => text().nullable()();
   DateTimeColumn get sentAt => dateTime().nullable()();
+  TextColumn get signerName => text().nullable()();
+  TextColumn get signatureAbsence => text().nullable()();
+  BlobColumn get seal => blob().nullable()();
+  BlobColumn get deviceKey => blob().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -117,6 +121,45 @@ class Answers extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {inspectionId, itemId};
+}
+
+enum FileKind { photo, siteSignature }
+
+@TableIndex(name: 'files_of_inspection', columns: {#inspectionId})
+class EvidenceFiles extends Table {
+  TextColumn get id => text()();
+  TextColumn get inspectionId =>
+      text().references(Inspections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get itemId => text().nullable()();
+  TextColumn get kind => textEnum<FileKind>()();
+  IntColumn get size => integer()();
+  TextColumn get sha256 => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Apart from the description, so that a list never loads every photo.
+class EvidenceContents extends Table {
+  TextColumn get fileId =>
+      text().references(EvidenceFiles, #id, onDelete: KeyAction.cascade)();
+  BlobColumn get content => blob()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {fileId};
+}
+
+/// The proof of delivery, which stays after the inspection leaves the phone.
+class Receipts extends Table {
+  TextColumn get inspectionId => text()();
+  IntColumn get sequence => integer()();
+  BlobColumn get content => blob()();
+  BlobColumn get signature => blob()();
+  TextColumn get keyId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {inspectionId};
 }
 
 class Downloads extends Table {
@@ -138,6 +181,9 @@ class Downloads extends Table {
     Assignments,
     Inspections,
     Answers,
+    EvidenceFiles,
+    EvidenceContents,
+    Receipts,
     Downloads,
   ],
 )
@@ -146,7 +192,7 @@ class PhoneDatabase extends _$PhoneDatabase {
     : super(executor ?? driftDatabase(name: 'inspecttrail'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -165,6 +211,16 @@ class PhoneDatabase extends _$PhoneDatabase {
         await migrator.addColumn(inspections, inspections.refusal);
         await migrator.addColumn(inspections, inspections.sentAt);
         await migrator.addColumn(downloads, downloads.version);
+      }
+      if (from < 3) {
+        await migrator.addColumn(inspections, inspections.signerName);
+        await migrator.addColumn(inspections, inspections.signatureAbsence);
+        await migrator.addColumn(inspections, inspections.seal);
+        await migrator.addColumn(inspections, inspections.deviceKey);
+        await migrator.createTable(evidenceFiles);
+        await migrator.createIndex(filesOfInspection);
+        await migrator.createTable(evidenceContents);
+        await migrator.createTable(receipts);
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),

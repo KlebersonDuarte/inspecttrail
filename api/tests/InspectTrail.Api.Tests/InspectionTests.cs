@@ -200,10 +200,16 @@ public sealed class InspectionTests(ApiFixture fixture)
         { "equipment.id", $"\"{Guid.NewGuid()}\"", "equipment_unknown" },
         { "equipment.code", "\"EQ-999999\"", "equipment_unknown" },
         { "assignmentId", $"\"{Guid.NewGuid()}\"", "assignment_mismatch" },
-        { "formatVersion", "2", "unsupported_format" },
+        { "formatVersion", "3", "unsupported_format" },
         { "unknown", "1", "document_unreadable" },
         { "startedAt", "\"yesterday\"", "document_unreadable" },
-        { "result", "1", "document_unreadable" }
+        { "result", "1", "document_unreadable" },
+        { "correctionOf", $"\"{Guid.NewGuid()}\"", "validation_failed" },
+        { "siteSignatureAbsence", "null", "site_signature_missing" },
+        { "siteSignatureAbsence", "\" \"", "site_signature_missing" },
+        { "siteSignature", $$"""{"name":"Rui","fileId":"{{Guid.NewGuid()}}"}""", "site_signature_missing" },
+        { "files", "[null]", "validation_failed" },
+        { "files", "null", "document_unreadable" }
     };
 
     [Theory]
@@ -272,9 +278,9 @@ public sealed class InspectionTests(ApiFixture fixture)
     [InlineData("")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("{\"formatVersion\":1,\"formatVersion\":1}")]
+    [InlineData("{\"formatVersion\":2,\"formatVersion\":2}")]
     [InlineData("<html>Welcome to the hotel</html>")]
-    [InlineData("{\"formatVersion\":1,\"inspectionId\":\"\\ud800\"}")]
+    [InlineData("{\"formatVersion\":2,\"inspectionId\":\"\\ud800\"}")]
     public async Task Unreadable_content_is_refused(string content)
     {
         using var ana = await PhoneDriver.CreateAsync(fixture);

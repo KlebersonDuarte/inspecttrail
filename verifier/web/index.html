@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Check that an inspection was not changed after it was sealed">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="stylesheet" href="/verify/style.css">
+  <title>Check evidence | InspectTrail</title>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Was this inspection changed?</h1>
+      <p>Open the evidence package that you received. It is checked here, inside your browser, and is not sent to anyone.</p>
+    </header>
+
+    <section class="bench" aria-live="polite">
+      <div class="rail" aria-hidden="true"></div>
+      <div class="hanging" id="tag" data-state="waiting">
+        <svg class="strap" viewBox="0 0 120 150" aria-hidden="true">
+          <path class="loop" pathLength="100" d="M60 146 C18 118 14 26 60 26 C106 26 102 118 60 146"/>
+          <g class="lock">
+            <rect x="34" y="6" width="52" height="34" rx="5"/>
+            <path d="M44 16h32M44 23h32M44 30h20"/>
+          </g>
+        </svg>
+        <div class="card">
+          <span class="eyelet" aria-hidden="true"></span>
+          <div class="content">
+            <h2 id="title">Drop the package here</h2>
+            <p id="detail">A ZIP file whose name starts with “evidence”.</p>
+            <dl id="facts" hidden></dl>
+            <label class="choose">
+              <input type="file" id="package" accept=".zip,application/zip">
+              <span id="choose">Choose a file</span>
+            </label>
+          </div>
+          <strong class="stamp" id="stamp" hidden></strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="checks">
+      <h2>What is checked</h2>
+      <ol id="steps">
+        <li data-step="server_receipt"><b>Receipt</b> The server signed it when the inspection arrived.</li>
+        <li data-step="document"><b>Answers</b> They are the same ones that the server received.</li>
+        <li data-step="phone_key"><b>Phone</b> The key is from the phone named in the receipt.</li>
+        <li data-step="phone_seal"><b>Seal</b> That phone sealed exactly these answers.</li>
+        <li data-step="files"><b>Photos and signature</b> All of them are here, unchanged.</li>
+      </ol>
+      <details>
+        <summary>Check without trusting this website</summary>
+        <p>This page uses the public key of the server that you are visiting. If you saved the key before, use your copy.</p>
+        <label class="choose small">
+          <input type="file" id="key" accept=".pem">
+          <span id="key-name">Use my copy of the key</span>
+        </label>
+        <p>The same check runs in a terminal, without a browser or a connection:</p>
+        <code>inspecttrail-verify --server-key server.pem evidence.zip</code>
+      </details>
+      <p class="limits">An authentic result means that nothing changed after the technician sealed the inspection. It does not prove that a photo shows the right equipment.</p>
+    </section>
+  </main>
+  <script type="module" src="/verify/verify.js"></script>
+</body>
+</html>

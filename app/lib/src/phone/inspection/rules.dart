@@ -41,18 +41,36 @@ Outcome judge(ChecklistItem item, Answer? answer) {
 }
 
 class Assessment {
-  Assessment(this.items, Map<String, Answer> answers)
-    : outcomes = [for (final item in items) judge(item, answers[item.id])],
-      unfinished = [
-        for (final item in items)
-          if (_isUnfinished(item, answers[item.id])) item,
-      ];
+  Assessment(
+    this.items,
+    Map<String, Answer> answers, [
+    Set<String> photographed = const {},
+  ]) : outcomes = [for (final item in items) judge(item, answers[item.id])],
+       withoutPhoto = [
+         for (final item in items)
+           if (item.photoOnFailure &&
+               !photographed.contains(item.id) &&
+               judge(item, answers[item.id]) == Outcome.failed)
+             item,
+       ],
+       unanswered = [
+         for (final item in items)
+           if (_isUnanswered(
+             item,
+             answers[item.id],
+             photographed: photographed.contains(item.id),
+           ))
+             item,
+       ];
 
   final List<ChecklistItem> items;
   final List<Outcome> outcomes;
 
   /// Required items without an answer, and optional items left half answered.
-  final List<ChecklistItem> unfinished;
+  final List<ChecklistItem> unanswered;
+
+  /// Failed items that only count with a photo.
+  final List<ChecklistItem> withoutPhoto;
 
   int get answered =>
       outcomes.where((outcome) => outcome != Outcome.unanswered).length;
@@ -60,14 +78,19 @@ class Assessment {
   int get failures =>
       outcomes.where((outcome) => outcome == Outcome.failed).length;
 
-  bool get isComplete => unfinished.isEmpty;
+  bool get isComplete => unanswered.isEmpty && withoutPhoto.isEmpty;
 
   InspectionResult get result =>
       failures > 0 ? InspectionResult.failed : InspectionResult.passed;
 
-  static bool _isUnfinished(ChecklistItem item, Answer? answer) {
+  static bool _isUnanswered(
+    ChecklistItem item,
+    Answer? answer, {
+    required bool photographed,
+  }) {
     if (judge(item, answer) != Outcome.unanswered) return false;
     return item.required ||
+        photographed ||
         (answer != null &&
             (answer.notApplicable || answer.value.trim().isNotEmpty));
   }

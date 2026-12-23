@@ -3,6 +3,7 @@ using InspectTrail.Api.Access;
 using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
+using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,8 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
     public DbSet<Checklist> Checklists => Set<Checklist>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Inspection> Inspections => Set<Inspection>();
+    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<Receipt> Receipts => Set<Receipt>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -103,6 +106,7 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
             inspection.HasOne<ChecklistVersion>().WithMany().HasForeignKey(i => i.ChecklistVersionId)
                 .OnDelete(DeleteBehavior.Restrict);
             inspection.HasOne<User>().WithMany().HasForeignKey(i => i.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+            inspection.HasOne<Device>().WithMany().HasForeignKey(i => i.DeviceId).OnDelete(DeleteBehavior.Restrict);
             inspection.HasIndex(i => i.SubmittedAt);
             HasNames(inspection, i => i.Status, "inspections", "status");
             HasNames(inspection, i => i.Result, "inspections", "result");
@@ -125,6 +129,34 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
             flag.HasOne<Inspection>().WithMany(i => i.Flags).HasForeignKey(f => f.InspectionId)
                 .OnDelete(DeleteBehavior.Restrict);
             HasNames(flag, f => f.Reason, "inspection_flags", "reason");
+        });
+
+        modelBuilder.Entity<Device>(device =>
+        {
+            device.Property(d => d.Id).ValueGeneratedNever();
+            device.Property(d => d.Model).HasMaxLength(80);
+            device.HasOne<User>().WithMany().HasForeignKey(d => d.TechnicianId).OnDelete(DeleteBehavior.Restrict);
+            device.HasIndex(d => new { d.TechnicianId, d.KeySha256 }).IsUnique();
+        });
+
+        modelBuilder.Entity<EvidenceFile>(file =>
+        {
+            file.HasKey(f => new { f.InspectionId, f.Id });
+            file.Property(f => f.Type).HasMaxLength(20);
+            file.HasOne<Inspection>().WithMany(i => i.Files).HasForeignKey(f => f.InspectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            file.HasOne<ChecklistItem>().WithMany().HasForeignKey(f => f.ItemId).OnDelete(DeleteBehavior.Restrict);
+            HasNames(file, f => f.Kind, "evidence_files", "kind");
+        });
+
+        modelBuilder.Entity<Receipt>(receipt =>
+        {
+            receipt.HasKey(r => r.Sequence);
+            receipt.Property(r => r.Sequence).ValueGeneratedNever();
+            receipt.Property(r => r.KeyId).HasMaxLength(64);
+            receipt.HasOne<Inspection>().WithOne().HasForeignKey<Receipt>(r => r.InspectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            receipt.HasIndex(r => r.PreviousSha256).IsUnique();
         });
     }
 

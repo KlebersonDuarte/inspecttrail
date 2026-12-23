@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../session/session.dart';
+import 'evidence/device_key.dart';
 import 'store/delivery_store.dart';
 import 'store/inspection_store.dart';
 import 'store/phone_data.dart';
@@ -17,7 +20,10 @@ final downloadStoreProvider = Provider<DownloadStore>(
 );
 
 final inspectionStoreProvider = Provider<InspectionStore>(
-  (ref) => InspectionStore(ref.watch(phoneDatabaseProvider)),
+  (ref) => InspectionStore(
+    ref.watch(phoneDatabaseProvider),
+    ref.watch(deviceKeyProvider),
+  ),
 );
 
 final deliveryStoreProvider = Provider<DeliveryStore>(
@@ -47,6 +53,12 @@ final inspectionProvider = StreamProvider.autoDispose.family<WorkItem?, String>(
     null => const Stream.empty(),
     final user => ref.watch(inspectionStoreProvider).watchInspection(id, user),
   },
+  retry: (_, _) => null,
+);
+
+/// Missing after the photo was delivered to the server.
+final evidenceProvider = FutureProvider.autoDispose.family<Uint8List?, String>(
+  (ref, fileId) => ref.watch(inspectionStoreProvider).contentOf(fileId),
   retry: (_, _) => null,
 );
 

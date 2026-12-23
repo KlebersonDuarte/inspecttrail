@@ -4,11 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../dates.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
+import '../design/security_seal.dart';
 import '../design/stamp.dart';
+import '../design/tag.dart';
 import '../design/theme.dart';
 import '../today.dart';
 import 'panel_shell.dart';
 import 'received.dart';
+import 'received_evidence.dart';
 
 class ReceivedDetails extends ConsumerWidget {
   const ReceivedDetails({
@@ -85,42 +88,16 @@ class _Report extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  summary.code,
-                  style: archivo(
-                    38,
-                    weight: 850,
-                    width: LetterWidth.condensed,
-                    height: 1,
-                    color: palette.ink,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close details',
-                icon: const Icon(Icons.close_sharp),
-                onPressed: onClose,
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(summary.name, style: Theme.of(context).textTheme.titleMedium),
-          Text(summary.site, style: archivo(14.5, color: palette.softInk)),
-          const SizedBox(height: 16),
           Align(
-            alignment: Alignment.centerLeft,
-            child: Stamp(
-              label: summary.failed ? 'Failed' : 'Passed',
-              color: summary.failed ? palette.stamp : palette.pass,
-              degrees: -4,
-              size: 26,
-              slams: true,
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: 'Close details',
+              icon: const Icon(Icons.close_sharp),
+              onPressed: onClose,
             ),
           ),
-          const SizedBox(height: 16),
+          Center(child: _SealedTag(details)),
+          const SizedBox(height: 20),
           Text(
             [
               '${summary.technician} finished it '
@@ -164,13 +141,22 @@ class _Report extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 20),
+          SealReport(details),
+          const SizedBox(height: 18),
           for (final (index, answer) in details.answers.indexed) ...[
             const Divider(),
             Arriving(
               index: index,
-              child: _AnswerRow(number: index + 1, answer: answer),
+              child: _AnswerRow(
+                inspectionId: summary.id,
+                number: index + 1,
+                answer: answer,
+              ),
             ),
           ],
+          const Divider(),
+          const SizedBox(height: 12),
+          ReceivedSignature(details),
         ],
       ),
     );
@@ -184,9 +170,81 @@ class _Report extends StatelessWidget {
   };
 }
 
-class _AnswerRow extends StatelessWidget {
-  const _AnswerRow({required this.number, required this.answer});
+class _SealedTag extends StatelessWidget {
+  const _SealedTag(this.details);
 
+  static const _holeRadius = 8.0;
+
+  final InspectionDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = details.summary;
+    return HangingTag(
+      stringLength: SecuritySeal.height,
+      seal: SecuritySeal(
+        text: sealText(details.seal.receipt),
+        holeRadius: _holeRadius,
+        closes: true,
+        broken: details.seal.problem != null,
+      ),
+      holeRadius: _holeRadius,
+      degrees: 5,
+      child: MergeSemantics(
+        child: TagCard(
+          cut: 24,
+          holeRadius: _holeRadius,
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+          child: SizedBox(
+            width: 280,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    summary.code,
+                    style: archivo(
+                      50,
+                      weight: 850,
+                      width: LetterWidth.condensed,
+                      height: 1.05,
+                    ),
+                  ),
+                ),
+                Text(
+                  summary.name,
+                  style: archivo(17, weight: 700, height: 1.25),
+                ),
+                Text(summary.site, style: archivo(15, height: 1.35)),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Stamp(
+                    label: summary.failed ? 'Failed' : 'Passed',
+                    color: summary.failed ? Palette.tagStamp : Palette.tagPass,
+                    degrees: -6,
+                    size: 26,
+                    slams: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnswerRow extends StatelessWidget {
+  const _AnswerRow({
+    required this.inspectionId,
+    required this.number,
+    required this.answer,
+  });
+
+  final String inspectionId;
   final int number;
   final ReceivedAnswer answer;
 
@@ -213,7 +271,7 @@ class _AnswerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return MergeSemantics(
+    final row = MergeSemantics(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 11),
         child: Row(
@@ -260,6 +318,20 @@ class _AnswerRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (answer.photos.isEmpty) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: const EdgeInsets.only(left: 28, bottom: 14),
+          child: ReceivedPhotos(
+            inspectionId: inspectionId,
+            fileIds: answer.photos,
+          ),
+        ),
+      ],
     );
   }
 }

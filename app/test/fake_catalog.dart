@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/dates.dart';
 
@@ -35,6 +37,33 @@ class FakeCatalog {
   /// Documents by inspection, and the ones that were completed.
   final documents = <String, List<int>>{};
   final submitted = <String>[];
+
+  /// Keys of the phones, and the files that arrived.
+  final devices = <String>{};
+  final files = <String, List<int>>{};
+
+  /// What the panel reads about the evidence.
+  String? signedBy = 'Rosa Demo';
+  String? sealProblem;
+  final lostFiles = <String>{};
+  final phones = <Json>[
+    for (final (id, name, model, used) in const [
+      ('d1', 'Ana Demo', 'Google Pixel 7', '2026-12-22T11:20:00+00:00'),
+      ('d2', 'Bruno Demo', 'Samsung Galaxy A54', null),
+    ])
+      {
+        'id': id,
+        'technicianId': 't1',
+        'technicianName': name,
+        'model': model,
+        'registeredAt': '2026-12-20T12:00:00+00:00',
+        'lastUsedAt': used,
+        'revokedAt': null,
+      },
+  ];
+  static final photo = File('../samples/photo.jpg').readAsBytesSync();
+  static final drawing = File('../samples/site-signature.png')
+      .readAsBytesSync();
 
   /// What the panel lists, newest first.
   final received = <Json>[];
@@ -233,7 +262,31 @@ class FakeCatalog {
     'id': id,
     'status': submitted.contains(id) ? 'submitted' : 'receiving',
     'flags': const <String>[],
+    'missingFiles': _missing(id),
+    'receipt': submitted.contains(id) ? receipt(id, documents[id]!) : null,
   };
+
+  List<String> _missing(String id) => [
+    for (final file in (document(id)['files']! as List<Object?>).cast<Json>())
+      if (!files.containsKey(file['id'])) file['id']! as String,
+  ];
+
+  static Json receipt(String id, List<int> document) => {
+    'sequence': 7,
+    'content': base64Encode(
+      utf8.encode(
+        jsonEncode({
+          'inspectionId': id,
+          'documentSha256': sha256.convert(document).toString(),
+        }),
+      ),
+    ),
+    'signature': base64Encode([1, 2, 3]),
+    'keyId': 'server',
+  };
+
+  static http.Response _refused(int status, String code) =>
+      _json({'code': code, 'detail': 'Refused: $code.'}, status);
 
   static Json _find(List<Json> records, Object? id) =>
       records.singleWhere((record) => record['id'] == id);
@@ -254,6 +307,13 @@ class FakeCatalog {
         nextChange = null;
         return refused;
       }
+    }
+    if ((request.method, path) case (
+      'PUT',
+      ['inspections', _, 'files', final file],
+    )) {
+      files[file] = request.bodyBytes;
+      return _json(_inspection(path[1]));
     }
     final body = request.body.isEmpty
         ? const <String, Object?>{}
@@ -322,8 +382,25 @@ class FakeCatalog {
       case ('GET', ['inspections', final id]):
         return _json({
           'summary': _find(received, id),
+          'seal': {
+            'receipt': 12,
+            'documentSha256': 'ab' * 32,
+            'problem': sealProblem,
+          },
           'document': {
             'checklist': {'versionId': 'c1-v1', 'number': 1},
+            'files': [
+              for (final (file, item) in const [
+                ('photo-1', 'q1'),
+                ('photo-2', 'q1'),
+                ('signature', null),
+              ])
+                {'id': file, 'itemId': item},
+            ],
+            'siteSignature': signedBy == null
+                ? null
+                : {'name': signedBy, 'fileId': 'signature'},
+            'siteSignatureAbsence': signedBy == null ? 'Site is closed' : null,
             'answers': [
               {
                 'itemId': 'q1',
@@ -375,7 +452,32 @@ class FakeCatalog {
             },
           ],
         });
+      case ('GET', ['inspections', _, 'files', final file]):
+        return switch (lostFiles.contains(file)) {
+          true => _refused(409, 'evidence_changed'),
+          false => http.Response.bytes(
+            file == 'signature' ? drawing : photo,
+            200,
+          ),
+        };
+      case ('GET', ['inspections', _, 'package']):
+        return http.Response.bytes([80, 75, 3, 4], 200);
+      case ('GET', ['devices']):
+        return _json(phones);
+      case ('POST', ['devices', final id, final change]):
+        final phone = _find(phones, id);
+        phone['revokedAt'] = change == 'revoke'
+            ? '2026-12-22T12:00:00+00:00'
+            : null;
+        return _json(phone);
+      case ('POST', ['devices']):
+        final key = base64Decode(body['publicKey']! as String);
+        devices.add(sha256.convert(key).toString());
+        return _json({'id': 'd${devices.length}'});
       case ('PUT', ['inspections', final id]):
+        if (!devices.contains(body['deviceKeySha256'])) {
+          return _refused(409, 'device_unknown');
+        }
         final stored = documents.putIfAbsent(id, () => request.bodyBytes);
         return utf8.decode(stored) == utf8.decode(request.bodyBytes)
             ? _json(_inspection(id))
@@ -384,6 +486,7 @@ class FakeCatalog {
                 'detail': 'The server already has this inspection.',
               }, 409);
       case ('POST', ['inspections', final id, 'complete']):
+        if (_missing(id).isNotEmpty) return _refused(409, 'files_missing');
         if (!submitted.contains(id)) submitted.add(id);
         assignments.removeWhere(
           (item) => item['id'] == document(id)['assignmentId'],

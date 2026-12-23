@@ -94,7 +94,7 @@ public sealed class AccessTests(ApiFixture fixture)
     [Fact]
     public async Task Unsigned_token_is_refused_by_the_real_verifier()
     {
-        await using var api = ApiFixture.CreateApi(fixture.AppConnection);
+        await using var api = fixture.CreateApi();
         using var client = api.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", UnsignedToken());
 

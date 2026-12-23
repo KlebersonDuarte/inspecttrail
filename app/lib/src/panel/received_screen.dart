@@ -12,6 +12,7 @@ import '../design/theme.dart';
 import '../today.dart';
 import 'attempt.dart';
 import 'panel_shell.dart';
+import 'phones_dialog.dart';
 import 'received.dart';
 import 'received_details.dart';
 
@@ -89,7 +90,20 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
         PageHeading(
           title: 'Received',
           summary: 'Inspections the technicians sent from the field',
-          actions: [_UpdateLamp(current: received.current)],
+          actions: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: _UpdateLamp(current: received.current),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => showHangingDialog<void>(
+                context: context,
+                builder: (_) => const PhonesDialog(),
+              ),
+              icon: const Icon(Icons.phone_android_sharp),
+              label: const Text('Phones'),
+            ),
+          ],
         ),
         if (received.items.isEmpty)
           Padding(
