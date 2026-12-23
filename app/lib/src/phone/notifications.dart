@@ -133,6 +133,7 @@ class NotificationsController extends Notifier<PushPermission> {
   Future<void> _leave() async {
     if (!await ref.read(downloadStoreProvider).wasUsed()) return;
     _address = null;
+    await _push.clear();
     await _push.unregister();
   }
 

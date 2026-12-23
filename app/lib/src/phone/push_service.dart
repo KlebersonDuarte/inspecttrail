@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum PushPermission { unavailable, notAsked, refused, granted }
@@ -15,6 +16,9 @@ abstract interface class PushService {
   Future<void> register();
 
   Future<void> unregister();
+
+  /// Takes away what is still shown, so the next person does not see it.
+  Future<void> clear();
 
   /// Where the server finds this phone, after each registration.
   Stream<String> get addresses;
@@ -50,6 +54,9 @@ class NoPushService implements PushService {
   Future<void> unregister() async {}
 
   @override
+  Future<void> clear() async {}
+
+  @override
   Stream<String> get addresses => const Stream.empty();
 
   @override
@@ -61,6 +68,10 @@ class NoPushService implements PushService {
 
 class FirebasePushService implements PushService {
   const FirebasePushService(this._messaging);
+
+  static const _channel = MethodChannel(
+    'dev.klebersonduarte.inspecttrail/notifications',
+  );
 
   final FirebaseMessaging _messaging;
 
@@ -77,6 +88,9 @@ class FirebasePushService implements PushService {
 
   @override
   Future<void> unregister() => _messaging.unregister();
+
+  @override
+  Future<void> clear() => _channel.invokeMethod('clear');
 
   @override
   Stream<String> get addresses => _messaging.onRegistered;

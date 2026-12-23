@@ -18,6 +18,7 @@ class FakePush implements PushService {
   PushPermission onAsk = PushPermission.granted;
   int registrations = 0;
   int departures = 0;
+  int clearings = 0;
 
   final address = StreamController<String>.broadcast();
   final arriving = StreamController<AssignmentNotice>.broadcast();
@@ -37,6 +38,9 @@ class FakePush implements PushService {
 
   @override
   Future<void> unregister() async => departures++;
+
+  @override
+  Future<void> clear() async => clearings++;
 
   @override
   Stream<String> get addresses => address.stream;
@@ -178,6 +182,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Email'), findsOneWidget);
     expect(push.departures, 1);
+    expect(push.clearings, 1);
   });
 
   testWidgets('a phone that opens signed out leaves again', (tester) async {

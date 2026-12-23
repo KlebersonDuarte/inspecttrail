@@ -7,6 +7,7 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,6 +21,14 @@ class MainActivity : FlutterActivity() {
         DeviceKey.register(messenger)
         BackgroundSending.attach(applicationContext, messenger)
         EventChannel(messenger, PhotoTurns.CHANNEL).setStreamHandler(PhotoTurns(this))
+        MethodChannel(messenger, NOTIFICATIONS).setMethodCallHandler { call, result ->
+            if (call.method == "clear") {
+                getSystemService(NotificationManager::class.java).cancelAll()
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -36,5 +45,9 @@ class MainActivity : FlutterActivity() {
         )
         channel.description = getString(R.string.assignments_channel_description)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    private companion object {
+        const val NOTIFICATIONS = "dev.klebersonduarte.inspecttrail/notifications"
     }
 }
