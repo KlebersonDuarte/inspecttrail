@@ -40,10 +40,13 @@ public static class EvidenceEndpoints
             join device in db.Devices on inspection.DeviceId equals device.Id
             from file in inspection.Files
             where inspection.Id == id && inspection.TechnicianId == current.User.Id && file.Id == fileId
-            select new { File = file, device.RevokedAt }).SingleOrDefaultAsync(cancellation);
+            select new { File = file, inspection.Status, device.RevokedAt }).SingleOrDefaultAsync(cancellation);
         if (expected is null) return Problems.NotFound();
 
-        if (expected.File.StoredAt is null)
+        var isStored = expected.File.StoredAt is not null &&
+                       (expected.Status == InspectionStatus.Submitted ||
+                        await storage.HasAsync(expected.File, cancellation));
+        if (!isStored)
         {
             if (expected.RevokedAt is not null) return InspectionEndpoints.Revoked();
             if (await request.ReadLimitedAsync(DocumentCheck.MaximumFileBytes, cancellation) is not { } content)
@@ -68,10 +71,13 @@ public static class EvidenceEndpoints
         Guid id, Guid fileId, HttpContext context, InspectTrailDb db, EvidenceStorage storage,
         CancellationToken cancellation)
     {
-        var file = await db.Set<EvidenceFile>().AsNoTracking()
-            .SingleOrDefaultAsync(f => f.InspectionId == id && f.Id == fileId && f.StoredAt != null, cancellation);
-        if (file is null) return Problems.NotFound();
-        if (await storage.ReadAsync(id, fileId, cancellation) is not { } content || !Matches(file, content))
+        var inspection = await db.Inspections.AsNoTracking().Include(i => i.Files)
+            .SingleOrDefaultAsync(i => i.Id == id, cancellation);
+        if (inspection?.Files.Find(f => f.Id == fileId && f.StoredAt is not null) is not { } file)
+            return Problems.NotFound();
+        if (SealedDocument.Read(inspection.Document) is not { } document ||
+            !CopyCheck.FilesMatch(inspection, document) ||
+            await storage.ReadAsync(id, fileId, cancellation) is not { } content || !Matches(file, content))
             return Changed();
         context.Response.Headers.CacheControl = "private, no-store";
         return Results.Bytes(content, file.Type);
@@ -86,7 +92,9 @@ public static class EvidenceEndpoints
             .SingleOrDefaultAsync(i => i.Id == id && i.Status == InspectionStatus.Submitted, cancellation);
         if (inspection is null) return Problems.NotFound();
         var seal = await seals.ReadAsync(id, cancellation);
-        if (seal.FindProblem() is not null) return Changed();
+        if (seal.FindProblem() is not null || SealedDocument.Read(seal.Document) is not { } document ||
+            !CopyCheck.FilesMatch(inspection, document))
+            return Changed();
 
         var code = await db.Equipment.Where(e => e.Id == inspection.EquipmentId).Select(e => e.Code)
             .SingleAsync(cancellation);

@@ -75,6 +75,7 @@ Future<bool> cancelAssignment(
   Assignment assignment,
 ) {
   final controller = ref.read(catalogProvider.notifier);
+  final messenger = ScaffoldMessenger.of(context);
   final equipment = ref
       .read(catalogProvider)
       .requireValue
@@ -83,13 +84,17 @@ Future<bool> cancelAssignment(
     context,
     () => controller.cancel(assignment),
     done: 'Inspection of ${equipment.code} cancelled.',
-    undo: assignment.dueOn.isBefore(ref.read(todayProvider))
-        ? null
-        : () => controller.assign(
-            equipment,
-            assignment.technicianId,
-            assignment.dueOn,
+    undo: () async {
+      if (await controller.reopen(assignment)) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'The inspection of ${equipment.code} had already arrived.',
+            ),
           ),
+        );
+      }
+    },
   );
 }
 
@@ -113,7 +118,7 @@ class _AssignmentDialog extends ConsumerStatefulWidget {
 }
 
 class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
-  late DateTime _dueOn = widget.assignment?.dueOn ?? ref.read(todayProvider);
+  DateTime? _picked;
   late String? _technicianId = _technicians
       .where((item) => item.id == widget.assignment?.technicianId)
       .firstOrNull
@@ -153,6 +158,8 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
       );
     }
     final site = catalog.siteOf(equipment);
+    final today = ref.watch(todayProvider);
+    final dueOn = _picked ?? assignment?.dueOn ?? today;
     final technicians = _technicians;
     final technician = technicians
         .where((item) => item.id == _technicianId)
@@ -192,16 +199,16 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
             const SizedBox(height: 14),
             OutlinedButton.icon(
               icon: const Icon(Icons.event_sharp),
-              label: Text(dueText(ref.watch(todayProvider), _dueOn)),
+              label: Text(dueText(today, dueOn)),
               onPressed: _busy
                   ? null
                   : () async {
                       final date = await pickDueDate(
                         context,
                         ref.read(todayProvider),
-                        initial: _dueOn,
+                        initial: dueOn,
                       );
-                      if (date != null) setState(() => _dueOn = date);
+                      if (date != null) setState(() => _picked = date);
                     },
             ),
           ],
@@ -229,14 +236,14 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
                           ref,
                           equipment,
                           technician,
-                          _dueOn,
+                          dueOn,
                         )
                       : moveAssignment(
                           context,
                           ref,
                           assignment,
                           technician,
-                          _dueOn,
+                          dueOn,
                         ),
                 ),
           child: Text(assignment == null ? 'Assign' : 'Save changes'),

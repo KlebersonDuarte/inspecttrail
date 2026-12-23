@@ -304,6 +304,58 @@ void main() {
       expect(find.text('1 of 5 photos'), findsOneWidget);
     });
 
+    testWidgets('leaving waits for the photo that is being taken', (
+      tester,
+    ) async {
+      final picture = Completer<Uint8List>();
+      final database = await openQuestion(
+        tester,
+        camera: (onReady, overlay) => ReadyCamera(
+          onReady: onReady,
+          shutter: () => picture.future,
+          child: overlay,
+        ),
+      );
+      await tap(tester, find.text('Take a photo'));
+      await tester.tap(shutter());
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      expect(shutter(), findsOneWidget);
+
+      picture.complete(photo);
+      await tester.pumpAndSettle();
+      expect(await database.select(database.evidenceFiles).get(), hasLength(1));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Take another photo'), findsOneWidget);
+    });
+
+    testWidgets('a camera that never answers gives the screen back', (
+      tester,
+    ) async {
+      final picture = Completer<Uint8List>();
+      final database = await openQuestion(
+        tester,
+        camera: (onReady, overlay) => ReadyCamera(
+          onReady: onReady,
+          shutter: () => picture.future,
+          child: overlay,
+        ),
+      );
+      await tap(tester, find.text('Take a photo'));
+      await tester.tap(shutter());
+      await tester.pump(const Duration(seconds: 16));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The photo was not saved'), findsOneWidget);
+
+      picture.complete(photo);
+      await tester.pumpAndSettle();
+      expect(await database.select(database.evidenceFiles).get(), isEmpty);
+      await tap(tester, find.text('Done'));
+      expect(find.text('Take a photo'), findsOneWidget);
+    });
+
     testWidgets('a closed camera takes no photo', (tester) async {
       await openQuestion(tester, camera: (_, overlay) => overlay);
       await tap(tester, find.text('Take a photo'));
@@ -497,6 +549,135 @@ void main() {
     expect(find.text('Hello, Ana Demo'), findsOneWidget);
     expect(find.text('2 days overdue'), findsOneWidget);
     expect(await database.select(database.inspections).get(), isEmpty);
+  });
+
+  group('answers of an earlier assignment', () {
+    Future<(PhoneDatabase, String)> openOldDraft(
+      WidgetTester tester, {
+      Size size = const Size(390, 844),
+    }) async {
+      final database = await openPhone(tester, size: size);
+      await tester.pumpWidget(const SizedBox());
+      final store = InspectionStore(database, FakeDeviceKey());
+      final id = await store.start(
+        'e1',
+        't1',
+        now.subtract(const Duration(days: 400)),
+      );
+      await store.saveAnswer(answer(id, 'c1-v1-0', value: failValue));
+      await database.customStatement(
+        "UPDATE inspections SET assignment_id = 'long-ago' WHERE id = ?",
+        [id],
+      );
+      await openPhone(tester, database: database, size: size);
+      expect(
+        find.textContaining('2025 for an earlier assignment'),
+        findsOneWidget,
+      );
+      await tap(tester, find.text('EQ-000001'));
+      if (find.text('Continue inspection').evaluate().isNotEmpty) {
+        await tap(tester, shelf('Continue inspection'));
+      }
+      final heading = find.text('These answers are from an earlier assignment');
+      await tester.scrollUntilVisible(
+        heading,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      return (database, id);
+    }
+
+    testWidgets('are used only when the technician says so', (tester) async {
+      final (database, id) = await openOldDraft(tester);
+      await tap(tester, find.text('Continue with these answers'));
+
+      expect(find.textContaining('Question'), findsWidgets);
+      final kept = await database.select(database.inspections).getSingle();
+      expect(kept.id, id);
+      expect(kept.assignmentId, isNot('long-ago'));
+      expect((await saved(database))['c1-v1-0']?.value, failValue);
+    });
+
+    testWidgets('leave after a confirmation', (tester) async {
+      final (database, id) = await openOldDraft(tester);
+      await tap(tester, shelf('Start again'));
+      await tap(tester, find.text('Keep inspecting'));
+      expect(await saved(database), isNotEmpty);
+
+      await tap(tester, shelf('Start again'));
+      await tap(tester, find.text('Discard answers'));
+      expect(find.text('Question 1 of 4'), findsOneWidget);
+      expect(await saved(database), isEmpty);
+      final fresh = await database.select(database.inspections).getSingle();
+      expect(fresh.id, isNot(id));
+    });
+
+    testWidgets('are explained with readable text', (tester) async {
+      await openOldDraft(tester, size: const Size(390, 700));
+      await expectReadableWhileScrolling(tester, 'old draft');
+    });
+
+    testWidgets('are explained on a small phone with large text', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openOldDraft(tester, size: const Size(320, 568));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('equipment finished today says so and can be inspected again', (
+    tester,
+  ) async {
+    final database = await openPhone(tester);
+    await tester.pumpWidget(const SizedBox());
+    final store = InspectionStore(database, FakeDeviceKey());
+    final id = await store.start('e4', 't1', now);
+    await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await store.explainAbsence(id, 'Closed');
+    await store.finish(id, now);
+    await openPhone(
+      tester,
+      database: database,
+      server: (_) => throw http.ClientException('offline'),
+    );
+    await tester.scrollUntilVisible(find.text('Scan equipment'), 100);
+    await tap(tester, shelf('Scan equipment'));
+    await tap(tester, shelf('Type the code'));
+    await tester.enterText(field('Number on the tag'), '4');
+    await tap(tester, shelf('Find equipment'));
+
+    expect(find.textContaining('It is waiting to be sent'), findsOneWidget);
+    expect(find.text('Start inspection'), findsNothing);
+    await tap(tester, shelf('See the finished inspection'));
+    expect(find.text('What to check'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Inspect again'));
+    expect(find.text('Question 1 of 1'), findsOneWidget);
+  });
+
+  testWidgets('a note left on an optional question is explained', (
+    tester,
+  ) async {
+    final database = await openPhone(tester);
+    await database.customStatement(
+      "UPDATE checklist_items SET required = 0 WHERE id = 'c1-v1-3'",
+    );
+    await tap(tester, find.text('EQ-000001'));
+    await tap(tester, shelf('Start inspection'));
+    for (var i = 0; i < 3; i++) {
+      await tap(tester, shelf('Next question'));
+    }
+    await tap(tester, find.text('Not applicable to this equipment'));
+    await tester.enterText(field('Why does it not apply?'), 'Painted plate');
+    await tap(tester, find.text('Not applicable to this equipment'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Answer the question or remove this note.'),
+      findsOneWidget,
+    );
   });
 
   group('scanner', () {

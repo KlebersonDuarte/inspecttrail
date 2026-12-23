@@ -113,10 +113,8 @@ class DownloadStore {
           updates: {_db.sites},
           updateKind: UpdateKind.delete,
         );
-        // The lists of other people left the phone, so their versions do too.
-        await _db
-            .update(_db.downloads)
-            .write(const DownloadsCompanion(version: Value(null)));
+        // The lists of other people left the phone with their assignments.
+        await _db.delete(_db.downloads).go();
         await _db
             .into(_db.downloads)
             .insertOnConflictUpdate(

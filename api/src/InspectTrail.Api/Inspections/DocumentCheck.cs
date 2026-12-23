@@ -14,7 +14,8 @@ public static partial class DocumentCheck
     public const int MaximumFileBytes = 5 * 1024 * 1024;
     private const int MaximumText = 500;
     private const int MaximumName = 100;
-    private const int MaximumFiles = 41;
+    public const int MaximumPhotos = 40;
+    private const int MaximumFiles = MaximumPhotos + 1;
     private const int MaximumPhotosOfItem = 5;
     private const int MaximumTotalBytes = 40 * 1024 * 1024;
 
@@ -25,7 +26,12 @@ public static partial class DocumentCheck
             return new("equipment_unknown", "This equipment is not registered on the server.");
         if (version?.PublishedAt is null || version.Number != document.Checklist.Number)
             return new("checklist_mismatch", "This checklist is not published on the server.");
-        if (document.AssignmentId is not null && assignment?.EquipmentId != equipment.Id)
+        if (!IsFilled(document.Equipment.Name, MaximumName) ||
+            document.Equipment.Site is { } site && !IsFilled(site.Name, MaximumName))
+            return new("validation_failed", "The name of the equipment or of the site is not valid.");
+        if (document.AssignmentId is not null && assignment is null)
+            return new("assignment_unknown", "This assignment is not registered on the server.");
+        if (assignment is not null && assignment.EquipmentId != equipment.Id)
             return new("assignment_mismatch", "The assignment does not belong to this equipment.");
         if (document.CorrectionOf is not null)
             return new("validation_failed", "This server does not receive corrections yet.");
@@ -81,7 +87,7 @@ public static partial class DocumentCheck
     }
 
     private static bool IsAcceptable(DocumentFile file, HashSet<Guid> answered) =>
-        file.Size is > 0 and <= MaximumFileBytes && Hash().IsMatch(file.Sha256) && file.Kind switch
+        file.Size is > 0 and <= MaximumFileBytes && P256.IsFingerprint(file.Sha256) && file.Kind switch
         {
             FileKind.Photo => file.Type == ImageCheck.Jpeg && file.ItemId is { } item && answered.Contains(item),
             _ => file.Type == ImageCheck.Png && file.ItemId is null
@@ -117,7 +123,4 @@ public static partial class DocumentCheck
 
     [GeneratedRegex(@"\A-?[0-9]{1,9}(\.[0-9]{1,3})?\z")]
     private static partial Regex Reading();
-
-    [GeneratedRegex(@"\A[0-9a-f]{64}\z")]
-    private static partial Regex Hash();
 }

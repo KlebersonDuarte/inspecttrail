@@ -3,11 +3,24 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/session/profile.dart';
+import 'package:inspecttrail/src/session/profile_store.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 import 'phone/open_phone.dart';
+
+class _FullStore implements ProfileStore {
+  @override
+  Future<Profile?> read() async => throw Exception('disk is full');
+
+  @override
+  Future<void> save(Profile profile) async => throw Exception('disk is full');
+
+  @override
+  Future<void> clear() async => throw Exception('disk is full');
+}
 
 void main() {
   final email = find.widgetWithText(TextFormField, 'Email');
@@ -169,6 +182,37 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Hello, Ana Demo'), findsOneWidget);
+  });
+
+  testWidgets('a phone that cannot keep the profile says why', (tester) async {
+    final signIn = FakeSignInService();
+    await openApp(
+      tester,
+      signIn: signIn,
+      api: () => profileOf('technician'),
+      overrides: [profileStoreProvider.overrideWithValue(_FullStore())],
+    );
+    await submit(tester);
+    expect(
+      find.text(SessionProblem.storage.message(AppKind.technician)),
+      findsOneWidget,
+    );
+    expect(tester.widget<FilledButton>(signInButton).onPressed, isNotNull);
+    expect(signIn.signedIn, isFalse);
+  });
+
+  testWidgets('a kept session that cannot be read can be tried again', (
+    tester,
+  ) async {
+    final signIn = FakeSignInService(signedIn: true);
+    await openApp(
+      tester,
+      signIn: signIn,
+      api: () => profileOf('technician'),
+      overrides: [profileStoreProvider.overrideWithValue(_FullStore())],
+    );
+    expect(find.text('Try again'), findsOneWidget);
+    expect(signIn.signedIn, isTrue);
   });
 
   testWidgets('a deactivated account loses the kept session', (tester) async {

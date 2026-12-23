@@ -34,6 +34,8 @@ public sealed class Inspection
     public required Guid Id { get; init; }
     public required Guid? AssignmentId { get; init; }
     public required Guid EquipmentId { get; init; }
+    public required string EquipmentName { get; init; }
+    public required string SiteName { get; init; }
     public required Guid ChecklistVersionId { get; init; }
     public required Guid TechnicianId { get; init; }
     public required byte[] Document { get; init; }

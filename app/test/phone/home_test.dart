@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/app_kind.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
+import 'package:inspecttrail/src/phone/store/delivery_store.dart';
 import 'package:inspecttrail/src/phone/store/inspection_store.dart';
+import 'package:inspecttrail/src/phone/store/phone_data.dart';
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -120,6 +122,55 @@ void main() {
     expect(find.text('Hello, Ana Demo'), findsOneWidget);
     expect(find.text('EQ-000001'), findsOneWidget);
     expect(find.textContaining('No connection. Updated'), findsOneWidget);
+  });
+
+  for (final (name, finished) in [('nothing', false), ('sent work', true)]) {
+    testWidgets('after another person, a phone with $name asks for the list', (
+      tester,
+    ) async {
+      final database = await openPhone(tester);
+      await tester.pumpWidget(const SizedBox());
+      if (finished) {
+        final store = InspectionStore(database, FakeDeviceKey());
+        final id = await store.start('e4', 't1', now);
+        await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+        await store.explainAbsence(id, 'Closed');
+        await store.finish(id, now);
+        await DeliveryStore(database)
+            .markSent(id, now, receiptFor(id, const []));
+      }
+      await DownloadStore(database).apply(phoneData(technician: 't2'), now);
+
+      var online = false;
+      final server = technicianServer();
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) =>
+            online ? server.answer(request) : noNetwork(request),
+      );
+      expect(find.text('Nothing to inspect'), findsNothing);
+      expect(find.text('Everything is done'), findsNothing);
+      expect(offline, findsOneWidget);
+
+      online = true;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('EQ-000001'), findsOneWidget);
+      expect(offline, findsNothing);
+    });
+  }
+
+  testWidgets('the list follows the day of the clock', (tester) async {
+    var clock = DateTime(2026, 12, 22, 23, 59, 40);
+    await openPhone(tester, clock: () => clock);
+    expect(find.text('Due today'), findsWidgets);
+    final before = find.text('Due today').evaluate().length;
+
+    clock = DateTime(2026, 12, 23, 0, 0, 40);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Due today').evaluate().length, isNot(before));
   });
 
   testWidgets('a deactivated technician leaves at the next download', (

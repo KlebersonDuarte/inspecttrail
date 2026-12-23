@@ -7,6 +7,7 @@ enum SessionProblem {
   unavailable,
   storage,
   phoneBlocked,
+  cannotSeal,
   expired,
   notRegistered,
   inactive,
@@ -16,7 +17,8 @@ enum SessionProblem {
       this == noConnection ||
       this == unavailable ||
       this == storage ||
-      this == phoneBlocked;
+      this == phoneBlocked ||
+      this == cannotSeal;
 
   String message(AppKind kind) => switch (this) {
     wrongCredentials => 'The email or the password is incorrect.',
@@ -26,8 +28,11 @@ enum SessionProblem {
     storage =>
       'The phone could not save the changes. Free some space and try again.',
     phoneBlocked =>
-      'A supervisor blocked this phone. Your inspections stay here until it '
-          'is allowed again.',
+      'This phone is not accepted. Ask your supervisor to accept it under '
+          'Phones. Your inspections stay here.',
+    cannotSeal =>
+      'The phone could not seal an inspection. It stays here, and the phone '
+          'will try again.',
     expired => 'Your session ended. Sign in again.',
     notRegistered => 'This account is not registered in InspectTrail.',
     inactive => 'This account was deactivated. Talk to your supervisor.',

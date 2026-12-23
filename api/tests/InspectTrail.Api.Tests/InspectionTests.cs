@@ -153,6 +153,66 @@ public sealed class InspectionTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Site_and_names_stay_as_they_were_when_the_equipment_was_inspected()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var harbor = await supervisor.SiteAsync("Harbor");
+        var equipment = await supervisor.EquipmentAsync("Old name", site: harbor);
+        var current = await ana.InspectAsync(equipment);
+        var earlier = await ana.InspectAsync(equipment);
+        PhoneDriver.RemoveSite(earlier);
+        await ana.SendAsync(earlier);
+        await CatalogDriver.OkAsync(supervisor.PatchAsync($"/sites/{harbor}", new { name = "Renamed" }));
+        await CatalogDriver.OkAsync(supervisor.PatchAsync($"/equipment/{equipment}",
+            new { name = "New name", siteId = await supervisor.SiteAsync("North Plant") }));
+        await ana.SendAsync(current);
+
+        foreach (var document in new[] { current, earlier })
+        {
+            var details = await supervisor.ReadAsync($"/inspections/{document["inspectionId"]!.GetValue<Guid>()}");
+            Assert.Equal("Harbor", details.GetProperty("summary").GetProperty("siteName").GetString());
+            Assert.Equal("Old name", details.GetProperty("summary").GetProperty("equipmentName").GetString());
+            Assert.Equal(JsonValueKind.Null, details.GetProperty("seal").GetProperty("problem").ValueKind);
+        }
+    }
+
+    [Fact]
+    public async Task Undone_cancellation_lets_sealed_work_close_the_assignment()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var equipment = await supervisor.EquipmentAsync();
+        var assignment = await CatalogDriver.CreatedIdAsync(supervisor.AssignAsync(equipment, ana.Technician.Id));
+        var document = await ana.InspectAsync(equipment);
+        await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{assignment}/cancel"));
+
+        var reopened = await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{assignment}/reopen"));
+
+        Assert.Equal("open", reopened.GetProperty("status").GetString());
+        await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{assignment}/reopen"));
+        Assert.Empty(await ana.SendAsync(document));
+        using var closed = await supervisor.PostAsync($"/assignments/{assignment}/reopen");
+        await ProblemAssert.IsAsync(closed, HttpStatusCode.Conflict, "assignment_closed");
+    }
+
+    [Fact]
+    public async Task Cancellation_undone_after_the_work_arrived_does_not_ask_for_it_again()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var equipment = await supervisor.EquipmentAsync();
+        var assignment = await CatalogDriver.CreatedIdAsync(supervisor.AssignAsync(equipment, ana.Technician.Id));
+        var document = await ana.InspectAsync(equipment);
+        await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{assignment}/cancel"));
+        Assert.Equal(["cancelled_assignment"], await ana.SendAsync(document));
+
+        var reopened = await CatalogDriver.OkAsync(supervisor.PostAsync($"/assignments/{assignment}/reopen"));
+
+        Assert.Equal("completed", reopened.GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task Renaming_equipment_and_site_does_not_invalidate_finished_work()
     {
         using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
@@ -199,8 +259,19 @@ public sealed class InspectionTests(ApiFixture fixture)
         { "checklist.versionId", $"\"{Guid.NewGuid()}\"", "checklist_mismatch" },
         { "equipment.id", $"\"{Guid.NewGuid()}\"", "equipment_unknown" },
         { "equipment.code", "\"EQ-999999\"", "equipment_unknown" },
-        { "assignmentId", $"\"{Guid.NewGuid()}\"", "assignment_mismatch" },
-        { "formatVersion", "3", "unsupported_format" },
+        { "assignmentId", $"\"{Guid.NewGuid()}\"", "assignment_unknown" },
+        { "inspectionId", "upper", "document_unreadable" },
+        { "technicianId", "upper", "document_unreadable" },
+        { "deviceKeySha256", "upper", "document_unreadable" },
+        { "equipment.site.id", "upper", "document_unreadable" },
+        { "equipment.site.name", "\" \"", "validation_failed" },
+        { "equipment.site", "null", "document_unreadable" },
+        { "equipment.name", "\"\"", "validation_failed" },
+        { "result", "\"Failed\"", "document_unreadable" },
+        { "result", "\" failed\"", "document_unreadable" },
+        { "formatVersion", "0", "document_unreadable" },
+        { "formatVersion", "2", "document_unreadable" },
+        { "formatVersion", "4", "unsupported_format" },
         { "unknown", "1", "document_unreadable" },
         { "startedAt", "\"yesterday\"", "document_unreadable" },
         { "result", "1", "document_unreadable" },
@@ -220,9 +291,15 @@ public sealed class InspectionTests(ApiFixture fixture)
         using var ana = await PhoneDriver.CreateAsync(fixture);
         var equipment = await supervisor.EquipmentAsync();
         var document = await ana.InspectAsync(equipment, failed: true);
-        Replace(document, path.Split('.'), JsonNode.Parse(value));
+        var id = document["inspectionId"]!.GetValue<Guid>();
+        var steps = path.Split('.');
+        var original = steps.Aggregate((JsonNode?)document, (node, step) =>
+            node is JsonArray list ? list[int.Parse(step)] : node![step]);
+        Replace(document, steps, value == "upper"
+            ? JsonValue.Create(original!.ToString().ToUpperInvariant())
+            : JsonNode.Parse(value));
 
-        using var response = await ana.StoreAsync(document);
+        using var response = await ana.StoreAsync(id, JsonSerializer.SerializeToUtf8Bytes(document));
 
         await ProblemAssert.IsAsync(response, HttpStatusCode.UnprocessableEntity, code);
         Assert.Equal(0, await CountAsync(equipment));

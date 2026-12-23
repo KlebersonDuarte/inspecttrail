@@ -94,6 +94,7 @@ public static class ChecklistEndpoints
         if (input.Version != checklist.NextNumber) return VersionAlreadyPublished();
         if (checklist.Draft is not { Items.Count: > 0 } draft)
             return Problems.Create(StatusCodes.Status409Conflict, "draft_empty", "Add at least one item before publishing.");
+        if (DraftItemInput.LimitPhotos(draft.Items.Count(item => item.PhotoOnFailure)).Problem is { } problem) return problem;
 
         var now = time.GetUtcNow();
         draft.PublishedAt = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMicrosecond));

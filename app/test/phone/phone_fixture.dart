@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:inspecttrail/src/json.dart';
 import 'package:inspecttrail/src/phone/evidence/device_key.dart';
@@ -37,8 +38,10 @@ class FakeDeviceKey implements DeviceKey {
     required Uint8List publicKey,
     required Uint8List content,
   }) async {
-    if (broken) throw PlatformException(code: 'key_unavailable');
-    return seal(_key(technicianId), content);
+    if (broken || !listEquals(publicKey, _key(technicianId))) {
+      throw PlatformException(code: 'key_unavailable');
+    }
+    return seal(publicKey, content);
   }
 
   @override
@@ -61,6 +64,63 @@ ServerReceipt receiptFor(String inspectionId, List<int> document) =>
 PhoneDatabase memoryDatabase() => PhoneDatabase(
   DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
 );
+
+/// A database that refuses some commands, like a phone that stops in the middle.
+class FailingStatements extends QueryInterceptor {
+  FailingStatements(this.fails);
+
+  bool Function(String sql) fails;
+
+  Future<T> _run<T>(String sql, Future<T> Function() next) =>
+      fails(sql) ? Future.error(Exception('disk I/O error')) : next();
+
+  @override
+  Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) =>
+      super.ensureOpen(executor, _InterceptedUser(user, this));
+
+  @override
+  Future<void> runCustom(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _run(statement, () => super.runCustom(executor, statement, args));
+
+  @override
+  Future<int> runInsert(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _run(statement, () => super.runInsert(executor, statement, args));
+
+  @override
+  Future<int> runDelete(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _run(statement, () => super.runDelete(executor, statement, args));
+
+  @override
+  Future<List<Map<String, Object?>>> runSelect(
+    QueryExecutor executor,
+    String statement,
+    List<Object?> args,
+  ) => _run(statement, () => super.runSelect(executor, statement, args));
+}
+
+/// The changes of the structure run before the database opens.
+class _InterceptedUser implements QueryExecutorUser {
+  _InterceptedUser(this._user, this._interceptor);
+
+  final QueryExecutorUser _user;
+  final QueryInterceptor _interceptor;
+
+  @override
+  int get schemaVersion => _user.schemaVersion;
+
+  @override
+  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) =>
+      _user.beforeOpen(executor.interceptWith(_interceptor), details);
+}
 
 Json site({String id = 's1', String name = 'Harbor Warehouse'}) => {
   'id': id,
@@ -110,8 +170,12 @@ Json checklist({String version = 'v1', int number = 1, List<Json>? items}) => {
       ],
 };
 
-Json assignment(String equipmentId, {String dueOn = '2026-12-22'}) => {
-  'id': 'a-$equipmentId',
+Json assignment(
+  String equipmentId, {
+  String? id,
+  String dueOn = '2026-12-22',
+}) => {
+  'id': id ?? 'a-$equipmentId',
   'equipmentId': equipmentId,
   'dueOn': dueOn,
 };

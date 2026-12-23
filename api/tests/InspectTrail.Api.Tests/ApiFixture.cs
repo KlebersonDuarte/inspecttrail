@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using Azure.Storage.Blobs;
 using DotNet.Testcontainers.Builders;
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Data;
@@ -87,6 +88,22 @@ public sealed class ApiFixture : IAsyncLifetime
     {
         await using var scope = Api.Services.CreateAsyncScope();
         await work(scope.ServiceProvider.GetRequiredService<InspectTrailDb>());
+    }
+
+    public async Task DeleteStoredFileAsync(Guid inspectionId, Guid fileId) =>
+        await new BlobContainerClient(storage.GetConnectionString(), "evidence")
+            .DeleteBlobAsync($"{inspectionId}/{fileId}");
+
+    /// <summary>A database of its own, still without any table.</summary>
+    public async Task<string> CreateDatabaseAsync()
+    {
+        var name = $"other_{Guid.NewGuid():N}";
+        await using var server = new NpgsqlConnection(Connection("postgres", PostgreSqlBuilder.DefaultPassword));
+        await server.OpenAsync();
+        await using var command = new NpgsqlCommand($"CREATE DATABASE {name} OWNER inspecttrail_owner", server);
+        await command.ExecuteNonQueryAsync();
+        return new NpgsqlConnectionStringBuilder(Connection("inspecttrail_owner", "owner-test")) { Database = name }
+            .ConnectionString;
     }
 
     /// <summary>What an administrator of the database server can do, without any trigger in the way.</summary>

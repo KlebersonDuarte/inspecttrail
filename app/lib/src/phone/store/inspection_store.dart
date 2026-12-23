@@ -20,6 +20,7 @@ class WorkItem {
     this.answers = const {},
     this.files = const [],
     this.receipt,
+    this.previous,
   });
 
   final Equipment equipment;
@@ -35,6 +36,9 @@ class WorkItem {
 
   /// The number that the server gave when it received the inspection.
   final int? receipt;
+
+  /// The last one that this person finished on the same equipment.
+  final Inspection? previous;
 
   WorkItem withInspection(Inspection inspection) => WorkItem(
     equipment: equipment,
@@ -65,6 +69,13 @@ class WorkItem {
 
   bool get isSigned =>
       signature != null || inspection?.signatureAbsence != null;
+
+  /// A draft that was left behind, and would answer for the current assignment.
+  bool get startedForAnother => switch ((inspection, assignment)) {
+    (Inspection(finishedAt: null, assignmentId: final own?), final current?) =>
+      own != current.id,
+    _ => false,
+  };
 
   bool get canStart => equipment.available && items.isNotEmpty;
 
@@ -187,6 +198,27 @@ class InspectionStore {
         );
         await _db.into(_db.inspections).insert(inspection);
         return inspection.id;
+      });
+
+  /// The site signed the old answers for the old assignment.
+  Future<void> continueForAssignment(String id) => _db.transaction(() async {
+    final inspection = await _requireDraft(id);
+    final assignment = await _assignmentOf(inspection);
+    await _dropSignature(inspection);
+    await _change(
+      id,
+      InspectionsCompanion(
+        assignmentId: Value(assignment?.id ?? inspection.assignmentId),
+        signatureAbsence: const Value(null),
+      ),
+    );
+  });
+
+  Future<String> startAgain(String id, DateTime now) =>
+      _db.transaction(() async {
+        final inspection = await _requireDraft(id);
+        await discard(id);
+        return start(inspection.equipmentId, inspection.technicianId, now);
       });
 
   /// Tells if the signature of the site was dropped, because it was given to
@@ -327,16 +359,34 @@ class InspectionStore {
           finishedAt: Value(now),
           result: Value(assessment.result),
           assignmentId: Value(
-            (await _assignmentOf(inspection))?.id ?? inspection.assignmentId,
+            inspection.assignmentId ?? (await _assignmentOf(inspection))?.id,
           ),
         );
         await _seal(item.withInspection(finished));
         return assessment.result;
       });
 
+  static const _beforeSignatures =
+      'Finished before this app collected signatures.';
+
   /// An older version of the application finished inspections without a seal.
-  Future<SealedInspection> sealed(String id) => _db.transaction(() async {
+  ///
+  /// It also accepted failures without the photo that the server asks for. Such
+  /// an inspection goes back to the technician, and there is nothing to send.
+  Future<SealedInspection?> sealed(String id) => _db.transaction(() async {
     final inspection = await _inspection(id);
+    if (inspection.seal == null ||
+        inspection.signatureAbsence == _beforeSignatures) {
+      final item = await _describe(
+        inspection.equipmentId,
+        inspection: inspection,
+      );
+      if (item!.assessment.withoutPhoto.isNotEmpty &&
+          !await _hasDraft(inspection)) {
+        await _returnToDraft(inspection);
+        return null;
+      }
+    }
     if (inspection case Inspection(
       :final document?,
       :final seal?,
@@ -349,13 +399,35 @@ class InspectionStore {
       );
     }
     final unsealed = inspection.copyWith(
-      signatureAbsence: const Value(
-        'Finished before this app collected signatures.',
-      ),
+      signatureAbsence: const Value(_beforeSignatures),
     );
     final item = await _describe(unsealed.equipmentId, inspection: unsealed);
     return _seal(item!);
   });
+
+  Future<bool> _hasDraft(Inspection inspection) async =>
+      await (_db.select(_db.inspections)..where(
+            (row) =>
+                row.technicianId.equals(inspection.technicianId) &
+                row.equipmentId.equals(inspection.equipmentId) &
+                row.finishedAt.isNull(),
+          ))
+          .getSingleOrNull() !=
+      null;
+
+  Future<void> _returnToDraft(Inspection inspection) => _change(
+    inspection.id,
+    const InspectionsCompanion(
+      finishedAt: Value(null),
+      result: Value(null),
+      document: Value(null),
+      seal: Value(null),
+      deviceKey: Value(null),
+      refusal: Value(null),
+      signatureAbsence: Value(null),
+      delivery: Value(Delivery.waiting),
+    ),
+  );
 
   Future<SealedInspection> _seal(WorkItem work) async {
     final inspection = work.inspection!;
@@ -403,7 +475,8 @@ class InspectionStore {
     return inspection;
   }
 
-  /// A sent inspection does not hide its assignment, which can come back.
+  /// Only an inspection on its way hides its assignment. After a refusal the
+  /// equipment still has to be inspected.
   Future<Work> _loadWork(String technicianId) async {
     final inspections =
         await (_db.select(_db.inspections)..where(
@@ -434,7 +507,9 @@ class InspectionStore {
     final started = {
       for (final item in items) ?item.assignment?.id,
       for (final inspection in inspections)
-        if (inspection.finishedAt != null) ?inspection.assignmentId,
+        if (inspection.finishedAt != null &&
+            inspection.delivery == Delivery.waiting)
+          ?inspection.assignmentId,
     };
     for (final assignment in assignments) {
       if (started.contains(assignment.id)) continue;
@@ -450,10 +525,26 @@ class InspectionStore {
     String technicianId,
   ) async {
     final work = await _loadWork(technicianId);
-    return work.open
-            .where((item) => item.equipment.id == equipmentId)
-            .firstOrNull ??
-        await _describe(equipmentId);
+    final open = work.open
+        .where((item) => item.equipment.id == equipmentId)
+        .firstOrNull;
+    if (open?.inspection != null) return open;
+    final previous =
+        await (_db.select(_db.inspections)
+              ..where(
+                (row) =>
+                    row.technicianId.equals(technicianId) &
+                    row.equipmentId.equals(equipmentId) &
+                    row.finishedAt.isNotNull(),
+              )
+              ..orderBy([(row) => OrderingTerm.desc(row.finishedAt)])
+              ..limit(1))
+            .getSingleOrNull();
+    return _describe(
+      equipmentId,
+      assignment: open?.assignment,
+      previous: previous,
+    );
   }
 
   Future<Assignment?> _assignmentOf(Inspection inspection) =>
@@ -468,6 +559,7 @@ class InspectionStore {
     String equipmentId, {
     Inspection? inspection,
     Assignment? assignment,
+    Inspection? previous,
   }) async {
     final equipment = await (_db.select(
       _db.equipmentTable,
@@ -516,6 +608,7 @@ class InspectionStore {
       answers: {for (final answer in answers) answer.itemId: answer},
       files: files,
       receipt: receipt?.sequence,
+      previous: previous,
     );
   }
 

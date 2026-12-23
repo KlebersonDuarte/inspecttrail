@@ -157,37 +157,43 @@ class _SealReportState extends ConsumerState<SealReport> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final problem = widget.details.seal.problem;
+    final seal = widget.details.seal;
+    final broken = seal.state == SealState.broken;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
           header: true,
           child: Text(
-            problem == null ? 'The seal is whole' : 'The seal is broken',
+            broken ? 'The seal is broken' : 'The seal is whole',
             style: archivo(
               18,
               weight: 740,
-              color: problem == null ? palette.ink : palette.stamp,
+              color: broken ? palette.stamp : palette.ink,
             ),
           ),
         ),
         const SizedBox(height: 4),
-        Text(
-          problem == null
-              ? 'Nothing changed since the phone sealed it. The proof has the '
-                    'answers, the photos and both signatures, and anyone can '
-                    'check it without this panel.'
-              : '$problem Do not rely on it, and tell who takes care of the '
-                    'server.',
-          style: archivo(15, height: 1.4, color: palette.ink),
-        ),
+        Text(switch (seal.state) {
+          SealState.whole =>
+            'The answers did not change since the phone sealed them, and '
+                'each photo is checked when it opens. The proof has '
+                'everything, and anyone can check it without this panel.',
+          SealState.copyDiffers =>
+            'The answers and the proof are the ones that the phone sealed. '
+                'Only the copy that the server uses for its lists is '
+                'different, so the result or the times above can be wrong. '
+                'Tell who takes care of the server.',
+          SealState.broken =>
+            '${seal.problem} Do not rely on it, and tell who takes care of '
+                'the server.',
+        }, style: archivo(15, height: 1.4, color: palette.ink)),
         const SizedBox(height: 12),
         Wrap(
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (problem == null)
+            if (!broken)
               OutlinedButton.icon(
                 onPressed: _downloading ? null : _download,
                 icon: const Icon(Icons.download_sharp),

@@ -196,15 +196,15 @@ class PhoneDatabase extends _$PhoneDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (migrator) async {
+    onCreate: (migrator) => _wholly(schemaVersion, () async {
       await migrator.createAll();
       await customStatement(
         'CREATE UNIQUE INDEX one_draft_per_equipment '
         'ON inspections (technician_id, equipment_id) '
         'WHERE finished_at IS NULL',
       );
-    },
-    onUpgrade: (migrator, from, to) async {
+    }),
+    onUpgrade: (migrator, from, to) => _wholly(to, () async {
       if (from < 2) {
         await migrator.addColumn(inspections, inspections.delivery);
         await migrator.addColumn(inspections, inspections.document);
@@ -222,7 +222,15 @@ class PhoneDatabase extends _$PhoneDatabase {
         await migrator.createTable(evidenceContents);
         await migrator.createTable(receipts);
       }
-    },
+    }),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  /// The version is saved with the change, so that an interrupted one starts
+  /// again from the beginning instead of leaving the inspections locked.
+  Future<void> _wholly(int version, Future<void> Function() change) =>
+      transaction(() async {
+        await change();
+        await customStatement('PRAGMA user_version = $version');
+      });
 }

@@ -183,10 +183,10 @@ class _SlotTitle extends StatelessWidget {
       _Overdue() => ('Overdue', 'before today', palette.stamp),
       _Day(:final date) when date == today => (
         'Today',
-        shortDate(date),
+        shortDate(today, date),
         palette.ink,
       ),
-      _Day(:final date) => (weekday(date), shortDate(date), palette.ink),
+      _Day(:final date) => (weekday(date), shortDate(today, date), palette.ink),
       _Later() => ('Later', 'pick a date', palette.ink),
     };
     return Padding(

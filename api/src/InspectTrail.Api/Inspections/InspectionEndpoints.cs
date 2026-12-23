@@ -20,12 +20,19 @@ public sealed record ReceivedInspection(
     IEnumerable<FlagReason> Flags);
 
 public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore);
-public sealed record InspectedItem(Guid Id, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
+
+/// <summary>The answers are on the server, but some photos did not arrive yet.</summary>
+public sealed record ArrivingInspection(
+    Guid Id, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
+    InspectionResult Result, DateTimeOffset ReceivedAt, int MissingFiles, bool PhoneBlocked);
+
+public sealed record InspectedItem(
+    Guid Id, int Position, string Prompt, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
 
 public sealed record InspectionSeal(long Receipt, string DocumentSha256, string? Problem);
 
 public sealed record InspectionDetails(
-    ReceivedInspection Summary, JsonElement Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal);
+    ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal);
 
 public static class InspectionEndpoints
 {
@@ -40,19 +47,20 @@ public static class InspectionEndpoints
         inspections.MapPut("/{id:guid}", StoreAsync).RequireAuthorization(AccessSetup.Technician);
         inspections.MapPost("/{id:guid}/complete", CompleteAsync).RequireAuthorization(AccessSetup.Technician);
         inspections.MapGet("/", ListAsync).RequireAuthorization(AccessSetup.Supervisor);
+        inspections.MapGet("/arriving", ListArrivingAsync).RequireAuthorization(AccessSetup.Supervisor);
         inspections.MapGet("/{id:guid}", ReadAsync).RequireAuthorization(AccessSetup.Supervisor);
     }
 
     private static async Task<IResult> StoreAsync(
-        Guid id, HttpRequest request, CurrentUser current, InspectTrailDb db, TimeProvider time,
-        CancellationToken cancellation)
+        Guid id, HttpRequest request, CurrentUser current, InspectTrailDb db, EvidenceStorage storage,
+        TimeProvider time, CancellationToken cancellation)
     {
         if (await request.ReadLimitedAsync(SealedDocument.MaximumBytes, cancellation) is not { } bytes)
             return Problems.Create(StatusCodes.Status413PayloadTooLarge, "document_too_large",
                 "This inspection is larger than the server accepts.");
 
         var sha256 = SHA256.HashData(bytes);
-        if (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation) is { } stored) return stored;
+        if (await FindStoredAsync(id, sha256, current.User.Id, db, storage, cancellation) is { } stored) return stored;
 
         if (SealedDocument.IsOtherVersion(bytes))
             return Refuse(new("unsupported_format", "This version of the app is not accepted by the server."));
@@ -78,7 +86,9 @@ public static class InspectionEndpoints
             .SingleOrDefaultAsync(a => a.Id == document.AssignmentId, cancellation);
         if (DocumentCheck.Find(document, equipment, version, assignment) is { } refusal) return Refuse(refusal);
 
-        db.Inspections.Add(Register(document, bytes, sha256, device.Id, signature, time.GetUtcNow()));
+        var siteName = document.Equipment.Site?.Name ?? await db.Sites
+            .Where(s => s.Id == equipment!.SiteId).Select(s => s.Name).SingleAsync(cancellation);
+        db.Inspections.Add(Register(document, siteName, bytes, sha256, device.Id, signature, time.GetUtcNow()));
         try
         {
             await db.SaveChangesAsync(cancellation);
@@ -91,7 +101,7 @@ public static class InspectionEndpoints
             // The same inspection arrived at the same time.
         }
 
-        return (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation))!;
+        return (await FindStoredAsync(id, sha256, current.User.Id, db, storage, cancellation))!;
     }
 
     public static IResult Revoked() => Problems.Create(StatusCodes.Status403Forbidden, "device_revoked",
@@ -117,16 +127,32 @@ public static class InspectionEndpoints
     }
 
     private static async Task<IResult?> FindStoredAsync(
-        Guid id, byte[] sha256, Guid technicianId, InspectTrailDb db, CancellationToken cancellation)
+        Guid id, byte[] sha256, Guid technicianId, InspectTrailDb db, EvidenceStorage storage,
+        CancellationToken cancellation)
     {
         var stored = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
             .Select(i => new { i.TechnicianId, i.DocumentSha256 }).SingleOrDefaultAsync(cancellation);
         if (stored is null) return null;
         if (stored.TechnicianId != technicianId) return Problems.NotFound();
-        return stored.DocumentSha256.AsSpan().SequenceEqual(sha256)
-            ? Results.Ok(await ReadStateAsync(id, db, cancellation))
-            : Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
+        if (!stored.DocumentSha256.AsSpan().SequenceEqual(sha256))
+            return Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
                 "The server already has this inspection with other answers.");
+        var state = await ReadStateAsync(id, db, cancellation);
+        return Results.Ok(state with
+        {
+            MissingFiles = [.. state.MissingFiles, .. await FindLostFilesAsync(id, db, storage, cancellation)]
+        });
+    }
+
+    /// <summary>After the receipt the phone deletes its photos, so the storage is asked and not only the table.</summary>
+    private static async Task<List<Guid>> FindLostFilesAsync(
+        Guid id, InspectTrailDb db, EvidenceStorage storage, CancellationToken cancellation)
+    {
+        var files = await db.Inspections.AsNoTracking()
+            .Where(i => i.Id == id && i.Status == InspectionStatus.Receiving)
+            .SelectMany(i => i.Files).Where(f => f.StoredAt != null).ToListAsync(cancellation);
+        var kept = await Task.WhenAll(files.Select(file => storage.HasAsync(file, cancellation)));
+        return [.. files.Zip(kept).Where(pair => !pair.Second).Select(pair => pair.First.Id)];
     }
 
     public static async Task<InspectionState> ReadStateAsync(
@@ -144,9 +170,10 @@ public static class InspectionEndpoints
     }
 
     private static async Task<IResult> CompleteAsync(
-        Guid id, CurrentUser current, InspectTrailDb db, ReceiptChain receipts, TimeProvider time,
-        CancellationToken cancellation)
+        Guid id, CurrentUser current, InspectTrailDb db, EvidenceStorage storage, ReceiptChain receipts,
+        TimeProvider time, CancellationToken cancellation)
     {
+        var lost = await FindLostFilesAsync(id, db, storage, cancellation);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var inspection = await db.Inspections
             .FromSql($"SELECT * FROM inspections WHERE id = {id} FOR UPDATE")
@@ -158,7 +185,8 @@ public static class InspectionEndpoints
         {
             var device = await db.Devices.AsNoTracking().SingleAsync(d => d.Id == inspection.DeviceId, cancellation);
             if (device.RevokedAt is not null) return Revoked();
-            if (await db.Set<EvidenceFile>().AnyAsync(f => f.InspectionId == id && f.StoredAt == null, cancellation))
+            if (lost.Count > 0 || await db.Set<EvidenceFile>().AnyAsync(f => f.InspectionId == id && f.StoredAt == null,
+                    cancellation))
                 return Problems.Create(StatusCodes.Status409Conflict, "files_missing",
                     "Some photos of this inspection did not arrive.");
 
@@ -219,41 +247,61 @@ public static class InspectionEndpoints
         return Results.Ok(new InspectionPage([.. items.Take(PageSize)], items.Count > PageSize));
     }
 
+    private static Task<List<ArrivingInspection>> ListArrivingAsync(
+        InspectTrailDb db, CancellationToken cancellation) => (
+        from inspection in db.Inspections.AsNoTracking()
+        join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
+        join technician in db.Users on inspection.TechnicianId equals technician.Id
+        join device in db.Devices on inspection.DeviceId equals device.Id
+        where inspection.Status == InspectionStatus.Receiving
+        orderby inspection.ReceivedAt descending, inspection.Id
+        select new ArrivingInspection(
+            inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
+            inspection.Result, inspection.ReceivedAt, inspection.Files.Count(f => f.StoredAt == null),
+            device.RevokedAt != null)).Take(PageSize).ToListAsync(cancellation);
+
     private static async Task<IResult> ReadAsync(
         Guid id, InspectTrailDb db, SealCheck seals, CancellationToken cancellation)
     {
         var summary = await Describe(db, db.Inspections
             .Where(i => i.Id == id && i.Status == InspectionStatus.Submitted)).SingleOrDefaultAsync(cancellation);
         if (summary is null) return Problems.NotFound();
-        var stored = await db.Inspections.Where(i => i.Id == id)
-            .Select(i => new { i.Document, i.ChecklistVersionId }).SingleAsync(cancellation);
+        var stored = await db.Inspections.AsNoTracking().AsSplitQuery()
+            .Include(i => i.Answers).Include(i => i.Flags).Include(i => i.Files)
+            .SingleAsync(i => i.Id == id, cancellation);
         var seal = await seals.ReadAsync(id, cancellation);
+        var isReadable = SealedDocument.Read(stored.Document) is not null;
         var items = await db.Set<ChecklistItem>()
             .Where(item => item.VersionId == stored.ChecklistVersionId).OrderBy(item => item.Position)
-            .Select(item => new InspectedItem(item.Id, item.Kind, item.Minimum, item.Maximum, item.Unit))
+            .Select(item => new InspectedItem(
+                item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
             .ToListAsync(cancellation);
         return Results.Ok(new InspectionDetails(
-            summary, JsonSerializer.Deserialize<JsonElement>(stored.Document), items,
-            new InspectionSeal(seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document), seal.FindProblem())));
+            summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
+            new InspectionSeal(
+                seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
+                seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt))));
     }
 
     private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
         from inspection in inspections.AsNoTracking()
         join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
-        join site in db.Sites on equipment.SiteId equals site.Id
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         select new ReceivedInspection(
-            inspection.Id, equipment.Id, equipment.Code, equipment.Name, site.Name, technician.DisplayName,
+            inspection.Id, equipment.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName,
+            technician.DisplayName,
             inspection.Result, inspection.StartedAt, inspection.FinishedAt, inspection.SubmittedAt!.Value,
             inspection.Flags.Select(f => f.Reason).ToList());
 
     private static Inspection Register(
-        SealedDocument document, byte[] bytes, byte[] sha256, Guid deviceId, byte[] signature,
+        SealedDocument document, string siteName, byte[] bytes, byte[] sha256, Guid deviceId, byte[] signature,
         DateTimeOffset receivedAt) => new()
         {
             Id = document.InspectionId,
             AssignmentId = document.AssignmentId,
             EquipmentId = document.Equipment.Id,
+            EquipmentName = document.Equipment.Name,
+            SiteName = siteName,
             ChecklistVersionId = document.Checklist.VersionId,
             TechnicianId = document.TechnicianId,
             Document = bytes,

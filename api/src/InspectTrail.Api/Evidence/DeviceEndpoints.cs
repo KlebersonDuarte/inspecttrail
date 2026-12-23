@@ -10,10 +10,12 @@ public sealed record DeviceInput(byte[]? PublicKey, string? Model);
 public sealed record RegisteredDevice(Guid Id, string KeySha256);
 public sealed record DeviceSummary(
     Guid Id, Guid TechnicianId, string TechnicianName, string Model, DateTimeOffset RegisteredAt,
-    DateTimeOffset? LastUsedAt, DateTimeOffset? RevokedAt);
+    DateTimeOffset? LastUsedAt, DateTimeOffset? RevokedAt, bool WaitsForAcceptance);
 
 public static class DeviceEndpoints
 {
+    private const int NewKeysPerDay = 50;
+
     public static void MapDevices(this IEndpointRouteBuilder api)
     {
         var devices = api.MapGroup("/devices");
@@ -38,6 +40,14 @@ public static class DeviceEndpoints
         var sha256 = SHA256.HashData(input.PublicKey!);
         if (await FindAsync(sha256, current.User.Id, db, cancellation) is null)
         {
+            var now = time.GetUtcNow();
+            var known = db.Devices.Where(d => d.TechnicianId == current.User.Id);
+            if (await known.CountAsync(d => d.RegisteredAt > now.AddDays(-1), cancellation) >= NewKeysPerDay)
+                return Problems.Create(StatusCodes.Status429TooManyRequests, "too_many_devices",
+                    "Too many new phones today. Try again tomorrow.");
+
+            // Otherwise a blocked phone would come back just by clearing the data of the app.
+            var hasBlockedPhone = await known.AnyAsync(d => d.RevokedAt != null, cancellation);
             db.Devices.Add(new Device
             {
                 Id = Guid.CreateVersion7(),
@@ -45,7 +55,8 @@ public static class DeviceEndpoints
                 PublicKey = input.PublicKey!,
                 KeySha256 = sha256,
                 Model = input.Model!.Trim(),
-                RegisteredAt = time.GetUtcNow()
+                RegisteredAt = now,
+                RevokedAt = hasBlockedPhone ? now : null
             });
             try
             {
@@ -86,5 +97,5 @@ public static class DeviceEndpoints
         select new DeviceSummary(
             device.Id, technician.Id, technician.DisplayName, device.Model, device.RegisteredAt,
             db.Inspections.Where(i => i.DeviceId == device.Id).Max(i => (DateTimeOffset?)i.ReceivedAt),
-            device.RevokedAt);
+            device.RevokedAt, device.RevokedAt == device.RegisteredAt);
 }

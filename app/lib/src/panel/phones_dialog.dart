@@ -23,7 +23,8 @@ class Phone {
         final String moment => DateTime.parse(moment).toLocal(),
         _ => null,
       },
-      blocked = json['revokedAt'] != null;
+      blocked = json['revokedAt'] != null,
+      waits = json['waitsForAcceptance']! as bool;
 
   final String id;
   final String technician;
@@ -31,6 +32,9 @@ class Phone {
   final DateTime registeredAt;
   final DateTime? lastUsedAt;
   final bool blocked;
+
+  /// A new phone of someone who already had a blocked one.
+  final bool waits;
 }
 
 final phonesProvider =
@@ -207,7 +211,7 @@ class _PhoneRowState extends ConsumerState<_PhoneRow> {
                     last == null
                         ? 'Registered '
                               '${clockTime(widget.today, phone.registeredAt)}'
-                        : 'Last inspection ${clockTime(widget.today, last)}',
+                        : 'Last contact ${clockTime(widget.today, last)}',
                     style: archivo(14.5, height: 1.3, color: palette.softInk),
                   ),
                   const SizedBox(height: 4),
@@ -216,13 +220,21 @@ class _PhoneRowState extends ConsumerState<_PhoneRow> {
                     spacing: 8,
                     children: [
                       PilotLamp(
-                        color: phone.blocked
+                        color: phone.waits
+                            ? const Color(0xFFE3650B)
+                            : phone.blocked
                             ? const Color(0xFFD23C28)
                             : const Color(0xFF39B272),
                       ),
-                      Text(
-                        phone.blocked ? 'Blocked' : 'Accepted',
-                        style: archivo(14.5, weight: 640, color: palette.ink),
+                      Flexible(
+                        child: Text(
+                          phone.waits
+                              ? 'New phone, waiting for you to accept it'
+                              : phone.blocked
+                              ? 'Blocked'
+                              : 'Accepted',
+                          style: archivo(14.5, weight: 640, color: palette.ink),
+                        ),
                       ),
                     ],
                   ),
@@ -231,7 +243,7 @@ class _PhoneRowState extends ConsumerState<_PhoneRow> {
               if (phone.blocked)
                 OutlinedButton(
                   onPressed: _changing ? null : () => _change(blocked: false),
-                  child: const Text('Accept again'),
+                  child: Text(phone.waits ? 'Accept' : 'Accept again'),
                 )
               else if (!_asking)
                 OutlinedButton(
@@ -250,7 +262,9 @@ class _PhoneRowState extends ConsumerState<_PhoneRow> {
                       children: [
                         Text(
                           'What it already sent stays here. What is still on '
-                          'the phone waits there until you accept it again.',
+                          'the phone waits there until you accept it again. A '
+                          'new phone of ${phone.technician} will also wait for '
+                          'you to accept it.',
                           style: archivo(15, height: 1.4, color: palette.ink),
                         ),
                         const SizedBox(height: 10),

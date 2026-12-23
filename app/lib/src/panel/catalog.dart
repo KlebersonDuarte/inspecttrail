@@ -127,6 +127,16 @@ class CatalogController extends AsyncNotifier<Catalog> {
     () => _api.post('/assignments/${assignment.id}/cancel', const {}, _ignore),
   );
 
+  /// Tells if the inspection had already arrived, and so there is nothing left
+  /// to do.
+  Future<bool> reopen(Assignment assignment) => _change(
+    () => _api.post(
+      '/assignments/${assignment.id}/reopen',
+      const {},
+      (json) => (json! as Json)['status'] == 'completed',
+    ),
+  );
+
   Future<void> saveSite(
     String? id, {
     required String name,

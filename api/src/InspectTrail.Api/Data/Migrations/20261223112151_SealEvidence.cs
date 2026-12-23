@@ -11,6 +11,15 @@ namespace InspectTrail.Api.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                DO $$ BEGIN
+                  IF EXISTS (SELECT FROM inspections) THEN
+                    RAISE EXCEPTION 'The inspections of this database have no seal and cannot be carried over. '
+                      'Keep a copy of the database and start with a new one.';
+                  END IF;
+                END $$;
+                """);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "device_id",
                 table: "inspections",

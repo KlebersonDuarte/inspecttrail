@@ -75,6 +75,7 @@ Future<void> openApp(
   FutureOr<http.Response> Function(http.Request request)? server,
   AppKind kind = AppKind.technician,
   RouteBase? home,
+  DateTime Function()? clock,
   List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
@@ -82,7 +83,7 @@ Future<void> openApp(
       overrides: [
         appKindProvider.overrideWithValue(kind),
         homeRouteProvider.overrideWithValue(home ?? _emptyHome),
-        todayProvider.overrideWithValue(today),
+        clockProvider.overrideWithValue(clock ?? () => today),
         signInServiceProvider.overrideWithValue(signIn),
         apiClientProvider.overrideWithValue(
           ApiClient(

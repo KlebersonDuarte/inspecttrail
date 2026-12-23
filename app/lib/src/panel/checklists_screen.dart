@@ -462,9 +462,7 @@ class _PublishedVersion extends StatelessWidget {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             Stamp(
-              label:
-                  'Published ${shortDate(version.publishedAt!)} '
-                  '${version.publishedAt!.year}',
+              label: 'Published ${fullDate(version.publishedAt!)}',
               color: palette.pass,
               degrees: -5,
               slams: slams,

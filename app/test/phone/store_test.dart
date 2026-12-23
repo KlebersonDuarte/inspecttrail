@@ -118,6 +118,82 @@ void main() {
     },
   );
 
+  group('a draft of an earlier assignment', () {
+    late String draft;
+
+    setUp(() async {
+      await downloads.apply(phoneData(assignments: [assignment('e1')]), now);
+      draft = await inspections.start('e1', 'ana', now);
+      await complete(draft);
+      await inspections.sign(draft, 'Rosa', signature, now);
+      await downloads.apply(phoneData(), now);
+      expect((await work()).open.single.startedForAnother, isFalse);
+      await downloads.apply(
+        phoneData(assignments: [assignment('e1', id: 'a-new')]),
+        now,
+      );
+      expect((await work()).open.single.startedForAnother, isTrue);
+    });
+
+    test('continues for the new one after a new signature', () async {
+      await inspections.continueForAssignment(draft);
+
+      final open = (await work()).open.single;
+      expect(open.startedForAnother, isFalse);
+      expect(open.assessment.answered, 2);
+      expect(open.isSigned, isFalse);
+      expect(open.files, isEmpty);
+      await inspections.explainAbsence(draft, 'Closed');
+      await inspections.finish(draft, now);
+      expect((await work()).waiting.single.inspection?.assignmentId, 'a-new');
+    });
+
+    test('finishes for its own when the list changed in the middle', () async {
+      await inspections.finish(draft, now);
+
+      final seen = await work();
+      expect(seen.waiting.single.inspection?.assignmentId, 'a-e1');
+      expect(seen.open.single.assignment?.id, 'a-new');
+    });
+
+    test('starts again without the old answers', () async {
+      final again = await inspections.startAgain(draft, now);
+
+      final open = (await work()).open.single;
+      expect(open.inspection?.id, again);
+      expect(open.inspection?.assignmentId, 'a-new');
+      expect(open.answers, isEmpty);
+      expect(await database.select(database.answers).get(), isEmpty);
+    });
+  });
+
+  test('equipment tells what was already finished on it', () async {
+    await downloads.apply(phoneData(assignments: [assignment('e1')]), now);
+    final id = await inspections.start('e1', 'ana', now);
+    await complete(id);
+    expect(
+      (await inspections.watchEquipment('e1', 'ana').first)?.previous,
+      isNull,
+    );
+    await inspections.finish(id, now);
+
+    final seen = await inspections.watchEquipment('e1', 'ana').first;
+    expect(seen?.previous?.id, id);
+    expect(seen?.inspection, isNull);
+    expect(
+      (await inspections.watchEquipment('e1', 'bruno').first)?.previous,
+      isNull,
+    );
+  });
+
+  test('the list of another person takes the date of mine away', () async {
+    await downloads.apply(phoneData(assignments: [assignment('e1')]), now);
+    await downloads.apply(phoneData(technician: 'bruno'), now);
+
+    expect(await downloads.watchLast('ana').first, isNull);
+    expect(await downloads.watchLast('bruno').first, now.toLocal());
+  });
+
   test('an incomplete inspection does not finish', () async {
     await downloads.apply(phoneData(), now);
     final draft = await inspections.start('e1', 'ana', now);

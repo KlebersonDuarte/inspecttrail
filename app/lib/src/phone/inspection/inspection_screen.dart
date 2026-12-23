@@ -14,6 +14,7 @@ import '../store/inspection_store.dart';
 import '../store/phone_database.dart';
 import '../sync.dart';
 import '../work.dart';
+import 'old_draft_page.dart';
 import 'punch_strip.dart';
 import 'question_page.dart';
 import 'review_page.dart';
@@ -35,6 +36,10 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   Timer? _arrival;
   bool _finishing = false;
   bool _justFinished = false;
+
+  /// Decided when the screen opens, so that a change of the supervisor does not
+  /// interrupt who is answering.
+  bool? _startedForAnother;
 
   InspectionStore get _store => ref.read(inspectionStoreProvider);
 
@@ -143,29 +148,54 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     }
   }
 
-  Future<void> _discard(WorkItem work) async {
-    final discard = await showHangingDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: const Text('Discard this inspection?'),
-        content: Text(
-          'The answers of ${work.equipment.code} are deleted from this phone '
-          'and cannot be recovered.',
+  Future<bool> _confirmDiscard(WorkItem work) async =>
+      await showHangingDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: const Text('Discard this inspection?'),
+          content: Text(
+            'The answers of ${work.equipment.code} are deleted from this phone '
+            'and cannot be recovered.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Discard answers'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep inspecting'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard answers'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep inspecting'),
-          ),
-        ],
-      ),
-    );
-    if (discard != true || !mounted) return;
+      ) ??
+      false;
+
+  Future<void> _continueForAssignment() async {
+    try {
+      await _store.continueForAssignment(widget.id);
+      if (mounted) setState(() => _startedForAnother = false);
+    } on Exception {
+      if (mounted) _notify('Nothing changed. Check the phone storage.');
+    }
+  }
+
+  Future<void> _startAgain(WorkItem work) async {
+    if (!await _confirmDiscard(work) || !mounted) return;
+    final router = GoRouter.of(context);
+    try {
+      final id = await _store.startAgain(widget.id, ref.read(clockProvider)());
+      unawaited(router.pushReplacement('/inspection/$id'));
+    } on Object {
+      if (mounted) {
+        _notify('The inspection did not start again. Check the phone storage.');
+      }
+    }
+  }
+
+  Future<void> _discard(WorkItem work) async {
+    if (!await _confirmDiscard(work) || !mounted) return;
     final router = GoRouter.of(context);
     try {
       await _store.discard(widget.id);
@@ -212,6 +242,15 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
           today: ref.watch(todayProvider),
           slams: _justFinished,
         ),
+      );
+    }
+
+    if (_startedForAnother ??= work.startedForAnother) {
+      return OldDraftPage(
+        work: work,
+        today: ref.watch(todayProvider),
+        onStartAgain: () => _startAgain(work),
+        onContinue: _continueForAssignment,
       );
     }
 

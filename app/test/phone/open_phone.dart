@@ -33,6 +33,7 @@ Future<PhoneDatabase> openPhone(
   Future<Uint8List> Function(Uint8List original, int turns)? preparation,
   Stream<int> turns = const Stream.empty(),
   FakeDeviceKey? key,
+  DateTime Function()? clock,
   Size size = const Size(390, 844),
   bool animations = false,
 }) async {
@@ -56,10 +57,10 @@ Future<PhoneDatabase> openPhone(
     server: server ?? technicianServer().answer,
     api: profile,
     home: phoneRoute,
+    clock: clock ?? () => now,
     overrides: [
       ...phoneOverrides,
       phoneDatabaseProvider.overrideWithValue(kept),
-      clockProvider.overrideWithValue(() => now),
       cameraProvider.overrideWithValue(
         camera ??
             (_, overlay) => ColoredBox(color: Colors.grey, child: overlay),

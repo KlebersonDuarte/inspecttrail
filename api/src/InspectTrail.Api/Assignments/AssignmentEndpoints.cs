@@ -1,5 +1,6 @@
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Inspections;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -17,6 +18,7 @@ public static class AssignmentEndpoints
         assignments.MapPost("/", CreateAsync);
         assignments.MapPatch("/{id:guid}", UpdateAsync);
         assignments.MapPost("/{id:guid}/cancel", CancelAsync);
+        assignments.MapPost("/{id:guid}/reopen", ReopenAsync);
     }
 
     private static async Task<IResult> ListAsync(
@@ -66,12 +68,9 @@ public static class AssignmentEndpoints
         {
             await db.SaveChangesAsync(cancellation);
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        catch (DbUpdateException e) when (IsRepeated(e))
         {
-            SqlState: PostgresErrorCodes.UniqueViolation
-        })
-        {
-            return Conflict("already_assigned", "This equipment already has an open assignment.");
+            return AlreadyAssigned();
         }
 
         return Results.Created((string?)null, assignment);
@@ -94,16 +93,43 @@ public static class AssignmentEndpoints
     private static Task<IResult> CancelAsync(Guid id, InspectTrailDb db, CancellationToken cancellation) =>
         ChangeOpenAsync(id, db, assignment => assignment.Status = AssignmentStatus.Cancelled, cancellation);
 
+    /// <summary>Undoes a cancellation, so that work already sealed for this assignment still closes it.</summary>
+    private static async Task<IResult> ReopenAsync(Guid id, InspectTrailDb db, CancellationToken cancellation)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        var assignment = await LockAsync(id, db, cancellation);
+        if (assignment is null) return Problems.NotFound();
+        if (assignment.Status == AssignmentStatus.Open) return Results.Ok(assignment);
+        if (assignment.Status == AssignmentStatus.Completed) return Closed();
+        if (!await db.Equipment.AnyAsync(e => e.Id == assignment.EquipmentId && e.Active, cancellation))
+            return Conflict("equipment_inactive", "This equipment is inactive. Activate it before assigning.");
+        if (!await db.Users.AnyAsync(u => u.Id == assignment.TechnicianId && u.Active, cancellation))
+            return Conflict("technician_inactive", "This technician no longer has access. Choose another one.");
+
+        var alreadyArrived = await db.Inspections.AnyAsync(
+            i => i.AssignmentId == id && i.TechnicianId == assignment.TechnicianId &&
+                 i.Status == InspectionStatus.Submitted, cancellation);
+        assignment.Status = alreadyArrived ? AssignmentStatus.Completed : AssignmentStatus.Open;
+        try
+        {
+            await db.SaveChangesAsync(cancellation);
+        }
+        catch (DbUpdateException e) when (IsRepeated(e))
+        {
+            return AlreadyAssigned();
+        }
+
+        await transaction.CommitAsync(cancellation);
+        return Results.Ok(assignment);
+    }
+
     private static async Task<IResult> ChangeOpenAsync(
         Guid id, InspectTrailDb db, Action<Assignment> change, CancellationToken cancellation)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
-        var assignment = await db.Assignments
-            .FromSql($"SELECT * FROM assignments WHERE id = {id} FOR UPDATE")
-            .SingleOrDefaultAsync(cancellation);
+        var assignment = await LockAsync(id, db, cancellation);
         if (assignment is null) return Problems.NotFound();
-        if (assignment.Status != AssignmentStatus.Open)
-            return Conflict("assignment_closed", "This assignment was already completed or cancelled.");
+        if (assignment.Status != AssignmentStatus.Open) return Closed();
 
         change(assignment);
         await db.SaveChangesAsync(cancellation);
@@ -125,6 +151,19 @@ public static class AssignmentEndpoints
         var earliest = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime).AddDays(-1);
         validation.Require(dueOn is null || dueOn >= earliest, "dueOn", "Choose today or a later date.");
     }
+
+    private static Task<Assignment?> LockAsync(Guid id, InspectTrailDb db, CancellationToken cancellation) =>
+        db.Assignments.FromSql($"SELECT * FROM assignments WHERE id = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellation);
+
+    private static bool IsRepeated(DbUpdateException e) =>
+        e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
+
+    private static IResult AlreadyAssigned() =>
+        Conflict("already_assigned", "This equipment already has an open assignment.");
+
+    private static IResult Closed() =>
+        Conflict("assignment_closed", "This assignment was already completed or cancelled.");
 
     private static IResult Conflict(string code, string detail) =>
         Problems.Create(StatusCodes.Status409Conflict, code, detail);

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../dates.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/theme.dart';
@@ -53,6 +54,16 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
     }
   }
 
+  static String _finishedText(Inspection inspection, DateTime today) {
+    final when = clockTime(today, inspection.finishedAt!.toLocal());
+    return switch (inspection.delivery) {
+      Delivery.waiting => 'You finished it $when. It is waiting to be sent.',
+      Delivery.sent => 'You finished it $when, and it was sent.',
+      Delivery.refused =>
+        'You finished it $when, but the server did not accept it.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(equipmentProvider(widget.id));
@@ -72,12 +83,22 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
     }
 
     final started = work.inspection != null;
+    final previous = work.previous;
+    final done = previous != null && work.assignment == null;
+    final start = _starting || !(started || work.canStart) ? null : _start;
+    final today = ref.watch(todayProvider);
+    void openPrevious() => context.push('/inspection/${previous!.id}');
     return PhonePage(
       title: 'Equipment',
-      bottom: ShelfButton(
-        label: started ? 'Continue inspection' : 'Start inspection',
-        onPressed: _starting || !(started || work.canStart) ? null : _start,
-      ),
+      bottom: done
+          ? ShelfButton(
+              label: 'See the finished inspection',
+              onPressed: openPrevious,
+            )
+          : ShelfButton(
+              label: started ? 'Continue inspection' : 'Start inspection',
+              onPressed: start,
+            ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
         children: [
@@ -87,8 +108,13 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
               child: LargeTag(
                 work: work,
                 children: [
-                  WorkStatus(work: work, today: ref.watch(todayProvider)),
-                  if (work.dueOn == null && !started)
+                  WorkStatus(work: work, today: today),
+                  if (previous != null)
+                    Text(
+                      _finishedText(previous, today),
+                      style: archivo(15.5, weight: 600, height: 1.3),
+                    )
+                  else if (work.dueOn == null && !started)
                     Text(
                       'Not assigned to you. You can inspect it anyway.',
                       style: archivo(15.5, weight: 600, height: 1.3),
@@ -97,6 +123,21 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
               ),
             ),
           ),
+          if (previous != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 22),
+              child: Center(
+                child: done
+                    ? OutlinedButton(
+                        onPressed: start,
+                        child: const Text('Inspect again'),
+                      )
+                    : TextButton(
+                        onPressed: openPrevious,
+                        child: const Text('See the finished inspection'),
+                      ),
+              ),
+            ),
           const SizedBox(height: 28),
           Center(
             child: ConstrainedBox(

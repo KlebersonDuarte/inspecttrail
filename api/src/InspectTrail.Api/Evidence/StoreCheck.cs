@@ -29,9 +29,13 @@ public static class StoreCheck
         var storage = scope.ServiceProvider.GetRequiredService<EvidenceStorage>();
         var seals = scope.ServiceProvider.GetRequiredService<SealCheck>();
         var report = new StoreReport(0, 0, []);
+
+        // The chain starts at 1, so these would never be reached by following it.
+        var outside = await db.Receipts.AsNoTracking().Where(r => r.Sequence < 1).ToListAsync(cancellation);
+        foreach (var receipt in outside) await ExamineAsync(receipt, isLinked: false);
+
         var expectedSequence = 1L;
         var previous = ReceiptChain.Start;
-
         while (true)
         {
             var page = await db.Receipts.AsNoTracking().Where(r => r.Sequence >= expectedSequence)
@@ -39,30 +43,9 @@ public static class StoreCheck
             if (page.Count == 0) break;
             foreach (var receipt in page)
             {
-                var found = new List<string>();
-                if (!Continues(receipt, expectedSequence, previous)) found.Add("chain_broken");
+                await ExamineAsync(receipt, Continues(receipt, expectedSequence, previous));
                 expectedSequence = receipt.Sequence + 1;
                 previous = receipt.Sha256;
-
-                if ((await seals.ReadAsync(receipt.InspectionId, cancellation)).FindProblem() is { } broken)
-                    found.Add(broken);
-                var inspection = await db.Inspections.AsNoTracking().AsSplitQuery()
-                    .Include(i => i.Answers).Include(i => i.Flags).Include(i => i.Files)
-                    .SingleAsync(i => i.Id == receipt.InspectionId, cancellation);
-                if (!CopiesMatch(inspection, receipt)) found.Add("copy_changed");
-                foreach (var file in inspection.Files)
-                {
-                    var content = await storage.ReadAsync(inspection.Id, file.Id, cancellation);
-                    if (content is null || !EvidenceEndpoints.Matches(file, content)) found.Add("file_changed");
-                }
-
-                report.Problems.AddRange(found.Distinct()
-                    .Select(code => new StoreProblem(code, inspection.Id, receipt.Sequence)));
-                report = report with
-                {
-                    Inspections = report.Inspections + 1,
-                    Files = report.Files + inspection.Files.Count
-                };
             }
         }
 
@@ -71,6 +54,31 @@ public static class StoreCheck
             .Select(i => i.Id).ToListAsync(cancellation);
         report.Problems.AddRange(withoutReceipt.Select(id => new StoreProblem("receipt_missing", id, null)));
         return report;
+
+        async Task ExamineAsync(Receipt receipt, bool isLinked)
+        {
+            var found = new List<string>();
+            if (!isLinked) found.Add("chain_broken");
+            if ((await seals.ReadAsync(receipt.InspectionId, cancellation)).FindProblem() is { } broken)
+                found.Add(broken);
+            var inspection = await db.Inspections.AsNoTracking().AsSplitQuery()
+                .Include(i => i.Answers).Include(i => i.Flags).Include(i => i.Files)
+                .SingleAsync(i => i.Id == receipt.InspectionId, cancellation);
+            if (CopyCheck.FindProblem(inspection, receipt) is { } changed) found.Add(changed);
+            foreach (var file in inspection.Files)
+            {
+                var content = await storage.ReadAsync(inspection.Id, file.Id, cancellation);
+                if (content is null || !EvidenceEndpoints.Matches(file, content)) found.Add("file_changed");
+            }
+
+            report.Problems.AddRange(found.Distinct()
+                .Select(code => new StoreProblem(code, inspection.Id, receipt.Sequence)));
+            report = report with
+            {
+                Inspections = report.Inspections + 1,
+                Files = report.Files + inspection.Files.Count
+            };
+        }
     }
 
     private static bool Continues(Receipt receipt, long expectedSequence, byte[] previous) =>
@@ -78,30 +86,4 @@ public static class StoreCheck
         Convert.ToHexStringLower(receipt.Sha256) == P256.Fingerprint(receipt.Content) &&
         receipt.PreviousSha256.AsSpan().SequenceEqual(previous) &&
         ReceiptContent.Read(receipt.Content)?.PreviousSha256 == Convert.ToHexStringLower(previous);
-
-    /// <summary>The panel and the tickets read the tables, not the document.</summary>
-    private static bool CopiesMatch(Inspection inspection, Receipt receipt)
-    {
-        if (SealedDocument.Read(inspection.Document) is not { } document) return false;
-        var answers = document.Answers.Select(a => (a!.ItemId, a.Value, a.NotApplicable, a.Note, a.Failed));
-        var files = document.Files.Select(f => (f!.Id, f.ItemId, f.Kind, f.Type, f.Size, f.Sha256));
-        return inspection.Status == InspectionStatus.Submitted &&
-               inspection.Result == document.Result &&
-               inspection.TechnicianId == document.TechnicianId &&
-               inspection.EquipmentId == document.Equipment.Id &&
-               inspection.AssignmentId == document.AssignmentId &&
-               inspection.ChecklistVersionId == document.Checklist.VersionId &&
-               IsSame(inspection.StartedAt, document.StartedAt) &&
-               IsSame(inspection.FinishedAt, document.FinishedAt) &&
-               answers.ToHashSet().SetEquals(
-                   inspection.Answers.Select(a => (a.ItemId, a.Value, a.NotApplicable, a.Note, a.Failed))) &&
-               files.ToHashSet().SetEquals(inspection.Files.Select(f =>
-                   (f.Id, f.ItemId, f.Kind, f.Type, f.Size, Convert.ToHexStringLower(f.Sha256)))) &&
-               inspection.Flags.Select(f => f.Reason).Order().SequenceEqual(
-                   ReceiptContent.Read(receipt.Content)?.Flags.Order() ?? Enumerable.Empty<FlagReason>());
-    }
-
-    /// <summary>PostgreSQL keeps microseconds.</summary>
-    private static bool IsSame(DateTimeOffset stored, DateTimeOffset sealedAt) =>
-        (stored - sealedAt).Duration() < TimeSpan.FromMilliseconds(1);
 }

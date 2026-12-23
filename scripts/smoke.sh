@@ -102,13 +102,15 @@ openssl pkey -in "$work/phone.pem" -pubout -outform DER -out "$work/phone.der"
 answer=$(call /api/v1/devices -H "Authorization: Bearer $ana" -H 'Content-Type: application/json' \
   -d "{\"publicKey\":\"$(openssl base64 -A -in "$work/phone.der")\",\"model\":\"Smoke\"}")
 check "phone key is registered" "$(sha "$work/phone.der")" "$(field keySha256 <<<"$answer")"
+check "supervisor accepts the phone" 200 "$(status "$(send POST "/devices/$(field id <<<"$answer")/restore" '{}')")"
 
 published=$(call /api/v1/sync -H "Authorization: Bearer $ana" \
   | grep -o "{[^{}]*\"checklistId\":\"$checklist\"[^{}]*\"items\":\[{[^}]*}")
 inspection=$(uuid) photo=$(uuid)
 cat >"$work/inspection.json" <<JSON
-{"formatVersion":2,"inspectionId":"$inspection","assignmentId":null,"correctionOf":null,
-"equipment":{"id":"$equipment","code":"$code","name":"Smoke $run"},
+{"formatVersion":3,"inspectionId":"$inspection","assignmentId":null,"correctionOf":null,
+"equipment":{"id":"$equipment","code":"$code","name":"Smoke $run",
+"site":{"id":"$site","name":"Smoke $run"}},
 "checklist":{"versionId":"$(field versionId <<<"$published")","number":2},"technicianId":"$technician",
 "deviceKeySha256":"$(sha "$work/phone.der")","startedAt":"$(date -u +%FT%TZ)","finishedAt":"$(date -u +%FT%TZ)",
 "result":"failed","answers":[{"itemId":"$(field id <<<"${published#*items}")","prompt":"Second text","value":"fail",
@@ -121,6 +123,7 @@ seal=(-H "X-Signature: $(openssl base64 -A -in "$work/seal")")
 answer=$(put "/inspections/$inspection" "$work/inspection.json" "${seal[@]}")
 check "sealed inspection is stored" 200 "$(status "$answer")"
 contains "server asks for the photo" "$photo" "$(sed 's/.*missingFiles//' <<<"$answer")"
+contains "supervisor sees that it is still arriving" "$inspection" "$(call /api/v1/inspections/arriving "${as_carla[@]}")"
 complete() { call "/api/v1/inspections/$inspection/complete" -X POST -H "Authorization: Bearer $ana"; }
 check "inspection without its photo is not complete" files_missing "$(field code <<<"$(complete)")"
 check "photo is stored" 200 "$(status "$(put "/inspections/$inspection/files/$photo" samples/photo.jpg)")"
@@ -139,6 +142,8 @@ contains "every stored seal is whole" "0 problems" \
 
 check "supervisor does not download phone data" 403 "$(status "$(call /api/v1/sync "${as_carla[@]}")")"
 check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
+check "cancelling can be undone" open "$(field status <<<"$(send POST "/assignments/$assignment/reopen" '{}')")"
+check "and cancelled again" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
 
 for file in main.dart.js firebase/firebase-auth.js canvaskit/canvaskit.wasm assets/AssetManifest.bin assets/NOTICES \

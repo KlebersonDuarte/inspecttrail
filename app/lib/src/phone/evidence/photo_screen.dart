@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/motion.dart';
 import '../../design/palette.dart';
 import '../../design/theme.dart';
+import '../../today.dart';
 import '../phone_page.dart';
 import '../store/inspection_store.dart';
 import '../work.dart';
@@ -15,6 +16,8 @@ import 'evidence_photo.dart';
 import 'photo_camera.dart';
 import 'photo_preparation.dart';
 import 'photo_turns.dart';
+
+const _waitForShutter = Duration(seconds: 15);
 
 class PhotoScreen extends ConsumerStatefulWidget {
   const PhotoScreen({
@@ -80,7 +83,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     final now = ref.read(clockProvider);
     final turns = ref.read(photoTurnsProvider).value ?? 0;
     try {
-      final original = await shutter();
+      final original = await shutter().timeout(_waitForShutter);
       if (mounted) setState(() => _shots++);
       final signatureDropped = await store.addPhoto(
         widget.inspectionId,
@@ -148,7 +151,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
                 minimumSize: const Size(72, 48),
                 padding: const EdgeInsets.symmetric(horizontal: 4),
               ),
-              onPressed: () => Navigator.maybePop(context),
+              onPressed: _working ? null : () => Navigator.maybePop(context),
               child: const FittedBox(child: Text('Done')),
             ),
           ],
@@ -198,50 +201,54 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
       ],
     );
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: LayoutBuilder(
-        builder: (_, area) {
-          final lying = area.maxWidth > area.maxHeight && area.maxHeight < 560;
-          return Scaffold(
-            backgroundColor: Palette.tagInk,
-            body: SafeArea(
-              bottom: lying,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: heading,
-                        ),
-                        Expanded(child: ClipRect(child: camera)),
-                      ],
-                    ),
-                  ),
-                  if (lying)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+    return PopScope(
+      canPop: !_working,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: LayoutBuilder(
+          builder: (_, area) {
+            final lying =
+                area.maxWidth > area.maxHeight && area.maxHeight < 560;
+            return Scaffold(
+              backgroundColor: Palette.tagInk,
+              body: SafeArea(
+                bottom: lying,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: heading,
+                          ),
+                          Expanded(child: ClipRect(child: camera)),
+                        ],
+                      ),
+                    ),
+                    if (lying)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                          children: controls(),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              bottomNavigationBar: lying
+                  ? null
+                  : BottomShelf(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: controls(),
                       ),
                     ),
-                ],
-              ),
-            ),
-            bottomNavigationBar: lying
-                ? null
-                : BottomShelf(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: controls(),
-                    ),
-                  ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

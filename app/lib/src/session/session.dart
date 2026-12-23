@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api_client.dart';
@@ -61,6 +62,9 @@ class SessionController extends Notifier<Session> {
     } on SessionException catch (e) {
       await _forget();
       state = SignedOut(problem: e.problem);
+    } on Exception {
+      await _forget();
+      state = const SignedOut(problem: SessionProblem.storage);
     }
   }
 
@@ -90,6 +94,8 @@ class SessionController extends Notifier<Session> {
       }
       await _forget();
       state = SignedOut(problem: e.problem);
+    } on Exception {
+      state = const SessionUnreachable(SessionProblem.storage);
     }
   }
 
@@ -102,8 +108,13 @@ class SessionController extends Notifier<Session> {
     return profile;
   }
 
+  /// The profile is never read without the account, which leaves in any case.
   Future<void> _forget() async {
-    await _profileStore.clear();
+    try {
+      await _profileStore.clear();
+    } on Exception catch (error) {
+      debugPrint('The profile was not deleted: ${error.runtimeType}');
+    }
     await _signInService.signOut();
   }
 

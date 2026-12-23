@@ -23,7 +23,6 @@ class PhonePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: PaintedWall(
-      dado: 0.16,
       child: SafeArea(
         bottom: bottom == null,
         child: Column(

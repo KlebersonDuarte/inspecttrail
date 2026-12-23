@@ -42,8 +42,9 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Hangs inspections on a board by dragging a tag to a technician and a day. Every drag also has a button.
 - Registers sites and equipment, and prints a label with a QR code for each one.
 - Follows what arrives from the field, with a flag on anything unusual: done twice, moved to someone else, older checklist, wrong phone clock.
+- Sees what is still arriving, and why it stopped: a photo that is missing or a phone that is blocked.
 - Sees the photos, the signature and whether the seal is still whole, and downloads the proof.
-- Blocks a lost phone, so that nothing it seals is accepted.
+- Blocks a lost phone, so that nothing it seals is accepted. The next phone of that person waits for the supervisor.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
 ## What a technician does
@@ -67,7 +68,6 @@ The interface comes from the inspection tags that hang on real equipment: the ta
 | Only a refusal with a known code is final | Hotel networks and proxies also answer 200, 401 and 404 | The phone may repeat a request that will never work |
 | A finished inspection keeps the checklist version it started with | A new version cannot change the meaning of answers already given | Old versions stay on the phone while an inspection uses them |
 | The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API repeats them when it receives the inspection |
-
 | The phone signs the inspection with a P-256 key of the Android Keystore | The server, and whoever runs it, cannot write an inspection in the name of a technician | A lost phone loses what was not sent |
 | Every receipt of the server includes the hash of the one before | Deleting or replacing an old inspection breaks the chain | Receipts are written one at a time |
 | Photos wait in the phone database, not in files | An answer, its photo and the seal are saved together or not at all | A larger database, up to 40 photos for each inspection |

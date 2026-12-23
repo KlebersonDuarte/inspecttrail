@@ -1,3 +1,5 @@
+using InspectTrail.Api.Inspections;
+
 namespace InspectTrail.Api.Checklists;
 
 public sealed record DraftItemInput(
@@ -7,9 +9,13 @@ public sealed record DraftItemInput(
     private const int MaximumItems = 100;
     private const decimal MaximumLimit = 1_000_000_000;
 
+    public static Validation LimitPhotos(int amount) => new Validation()
+        .Require(amount <= DocumentCheck.MaximumPhotos, "items",
+            $"At most {DocumentCheck.MaximumPhotos} items can ask for a photo when they fail.");
+
     public static IResult? Validate(IReadOnlyList<DraftItemInput> items, IReadOnlySet<Guid> knownKeys)
     {
-        var validation = new Validation()
+        var validation = LimitPhotos(items.Count(item => item.PhotoOnFailure))
             .Require(items.Count <= MaximumItems, "items", $"Use at most {MaximumItems} items.");
         var usedKeys = new HashSet<Guid>();
 

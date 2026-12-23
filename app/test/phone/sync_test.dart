@@ -148,7 +148,7 @@ void main() {
       await tester.pump(const Duration(minutes: 5));
       await tester.pumpAndSettle();
     }
-    expect(server.submitted, ids);
+    expect(server.submitted, unorderedEquals(ids));
     expect(await deliveriesOf(database), {Delivery.sent});
   });
 
@@ -204,6 +204,37 @@ void main() {
     await tester.tap(find.text('Send again'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
+    expect(server.submitted.toSet(), ids.toSet());
+  });
+
+  testWidgets('an old inspection that cannot be sealed does not hold others', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(
+      server,
+      equipment: ['e4', 'e7'],
+    );
+    await database.customStatement(
+      'UPDATE inspections SET seal = NULL, document = NULL WHERE id = ?',
+      [ids.first],
+    );
+    final key = FakeDeviceKey()..broken = true;
+    await openPhone(
+      tester,
+      server: server.answer,
+      database: database,
+      key: key,
+    );
+    expect(server.submitted, [ids.last]);
+    expect(
+      find.textContaining('The phone could not seal an inspection'),
+      findsOneWidget,
+    );
+
+    key.broken = false;
+    await tester.pump(const Duration(seconds: 16));
+    await tester.pumpAndSettle();
     expect(server.submitted.toSet(), ids.toSet());
   });
 
@@ -334,6 +365,46 @@ void main() {
       expect(await contents(database), 3);
     });
 
+    testWidgets('asks once in each round when its phone is blocked', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(
+        server,
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      var asked = 0;
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) {
+          if (request.method != 'PUT') return server.answer(request);
+          asked++;
+          return refusal(403, 'device_revoked');
+        },
+      );
+      expect(ids, hasLength(3));
+      expect(asked, 1);
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+
+    testWidgets('waits when too many phones were registered today', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, _) = await photographed(server);
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) => switch (request.method) {
+          'PUT' => refusal(409, 'device_unknown'),
+          'POST' => refusal(429, 'too_many_devices'),
+          _ => server.answer(request),
+        },
+      );
+      expect(await deliveriesOf(database), {Delivery.waiting});
+    });
+
     testWidgets('of a blocked phone waits, and the list still updates', (
       tester,
     ) async {
@@ -349,7 +420,7 @@ void main() {
       );
       expect(find.text('Hello, Ana Demo'), findsOneWidget);
       expect(
-        find.textContaining('A supervisor blocked this phone. Updated'),
+        find.textContaining('This phone is not accepted. Updated'),
         findsOneWidget,
       );
       expect(await deliveriesOf(database), {Delivery.waiting});
@@ -358,6 +429,57 @@ void main() {
       await tester.pump(const Duration(seconds: 16));
       await tester.pumpAndSettle();
       expect(server.submitted, [id]);
+    });
+
+    testWidgets('that does not pass holds neither the others nor the list', (
+      tester,
+    ) async {
+      final server = technicianServer();
+      final (database, id) = await photographed(server);
+      final store = InspectionStore(database, FakeDeviceKey());
+      final light = await store.start('e7', 't1', now);
+      await store.saveAnswer(answer(light, 'c2-v1-0', value: passValue));
+      await store.explainAbsence(light, 'Closed');
+      await store.finish(light, now.add(const Duration(minutes: 5)));
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) => isFile(request)
+            ? throw http.ClientException('reset')
+            : server.answer(request),
+      );
+
+      expect(server.submitted, [light]);
+      expect(server.documents.keys, contains(id));
+      expect(server.requests.last.url.path, endsWith('/sync'));
+      expect(find.textContaining('The server did not answer'), findsOneWidget);
+    });
+
+    testWidgets('of an old key does not hold the current one', (tester) async {
+      final server = technicianServer();
+      final (database, ids) = await finishedOffline(
+        server,
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      await database.customStatement(
+        "UPDATE inspections SET device_key = X'01' WHERE id = ?",
+        [ids[0]],
+      );
+      await openPhone(
+        tester,
+        database: database,
+        server: (request) => switch (request.url.path) {
+          final path when path.contains(ids[0]) => refusal(
+            403,
+            'device_revoked',
+          ),
+          final path when path.contains(ids[1]) => http.Response('', 500),
+          _ => server.answer(request),
+        },
+      );
+
+      expect(server.submitted, [ids[2]]);
+      expect(find.textContaining('This phone is not accepted'), findsOneWidget);
     });
 
     testWidgets('is sent to a server that was created again', (tester) async {
@@ -545,6 +667,48 @@ void main() {
       await tester.tap(find.text('Start inspection'));
       await tester.pumpAndSettle();
       await expectReadable(tester, 'question');
+    });
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('text stays readable while it scrolls in the '
+        '${brightness.name} theme', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final (database, ids) = await finishedOffline(
+        technicianServer(),
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      final deliveries = DeliveryStore(database);
+      await deliveries.markSent(ids[0], now, receiptFor(ids[0], const []));
+      await deliveries.markRefused(ids[1], 'The checklist is another one.');
+      await openPhone(
+        tester,
+        database: database,
+        size: const Size(390, 700),
+        server: (_) => throw http.ClientException('offline'),
+      );
+      await expectReadableWhileScrolling(tester, 'home');
+
+      await tester.dragUntilVisible(
+        find.text('EQ-000007').hitTestable(),
+        find.byType(Scrollable).first,
+        const Offset(0, 100),
+      );
+      await tester.tap(find.text('EQ-000007'));
+      await tester.pumpAndSettle();
+      await expectReadableWhileScrolling(tester, 'review');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.dragUntilVisible(
+        find.text('EQ-000001').hitTestable(),
+        find.byType(Scrollable).first,
+        const Offset(0, 100),
+      );
+      await tester.tap(find.text('EQ-000001'));
+      await tester.pumpAndSettle();
+      await expectReadableWhileScrolling(tester, 'equipment');
     });
   }
 

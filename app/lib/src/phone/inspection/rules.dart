@@ -92,6 +92,8 @@ class Assessment {
     return item.required ||
         photographed ||
         (answer != null &&
-            (answer.notApplicable || answer.value.trim().isNotEmpty));
+            (answer.notApplicable ||
+                answer.value.trim().isNotEmpty ||
+                answer.note.trim().isNotEmpty));
   }
 }
