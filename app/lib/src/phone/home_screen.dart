@@ -91,86 +91,92 @@ class HomeScreen extends ConsumerWidget {
           bottom: false,
           child: RefreshIndicator(
             onRefresh: () => _update(context, ref),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 32),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 8, 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Hello, $name',
-                              style: Theme.of(context).textTheme.headlineSmall,
-                            ),
-                            Text(
-                              waiting
-                                  ? 'Your inspections'
-                                  : _summary(work, today),
-                              style: archivo(15, color: palette.softInk),
-                            ),
-                            const SizedBox(height: 10),
-                            _SyncLine(
-                              status: status,
-                              last: downloaded.value,
-                              today: today,
-                            ),
-                          ],
+            child: ClipRect(
+              clipper: const SideOverflow(),
+              child: ListView(
+                clipBehavior: Clip.none,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 32),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 8, 14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hello, $name',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineSmall,
+                              ),
+                              Text(
+                                waiting
+                                    ? 'Your inspections'
+                                    : _summary(work, today),
+                                style: archivo(15, color: palette.softInk),
+                              ),
+                              const SizedBox(height: 10),
+                              _SyncLine(
+                                status: status,
+                                last: downloaded.value,
+                                today: today,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Sign out',
-                        icon: const Icon(Icons.logout_sharp),
-                        onPressed: () => _signOut(context, ref),
-                      ),
-                    ],
+                        IconButton(
+                          tooltip: 'Sign out',
+                          icon: const Icon(Icons.logout_sharp),
+                          onPressed: () => _signOut(context, ref),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Rail(height: 12),
-                if (waiting)
-                  switch (status.problem) {
-                    final problem? when !status.running => _Failure(
-                      problem: problem,
-                      onRetry: ref.read(syncProvider.notifier).run,
-                    ),
-                    _ => const Padding(
-                      padding: EdgeInsets.all(48),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading',
+                  const Rail.edgeToEdge(height: 12),
+                  if (waiting)
+                    switch (status.problem) {
+                      final problem? when !status.running => _Failure(
+                        problem: problem,
+                        onRetry: ref.read(syncProvider.notifier).run,
+                      ),
+                      _ => const Padding(
+                        padding: EdgeInsets.all(48),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            semanticsLabel: 'Loading',
+                          ),
                         ),
                       ),
-                    ),
-                  }
-                else ...[
-                  if (work.open.isEmpty)
-                    _EmptyHook(
-                      finished: work.waiting.isNotEmpty || sent.isNotEmpty,
-                    )
-                  else
-                    ..._open(context, work.open, today),
-                  if (work.refused.isNotEmpty)
-                    ..._finished(
-                      context,
-                      'Not accepted by the server',
-                      work.refused,
-                      today,
-                    ),
-                  if (work.waiting.isNotEmpty)
-                    ..._finished(
-                      context,
-                      'Finished, waiting to be sent',
-                      work.waiting,
-                      today,
-                    ),
-                  if (sent.isNotEmpty) _SentList(sent: sent, today: today),
+                    }
+                  else ...[
+                    if (work.open.isEmpty)
+                      _EmptyHook(
+                        finished: work.waiting.isNotEmpty || sent.isNotEmpty,
+                      )
+                    else
+                      ..._open(context, work.open, today),
+                    if (work.refused.isNotEmpty)
+                      ..._finished(
+                        context,
+                        'Not accepted by the server',
+                        work.refused,
+                        today,
+                      ),
+                    if (work.waiting.isNotEmpty)
+                      ..._finished(
+                        context,
+                        'Finished, waiting to be sent',
+                        work.waiting,
+                        today,
+                      ),
+                    if (sent.isNotEmpty) _SentList(sent: sent, today: today),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -216,7 +222,7 @@ class HomeScreen extends ConsumerWidget {
     ),
     if (list.length > 1) ...[
       const SizedBox(height: 30),
-      const Rail(),
+      const Rail.edgeToEdge(),
       _TagWall([
         for (final item in list.skip(1))
           _SmallTag(
@@ -243,7 +249,7 @@ class HomeScreen extends ConsumerWidget {
         child: Text(title, style: Theme.of(context).textTheme.titleLarge),
       ),
     ),
-    const Rail(),
+    const Rail.edgeToEdge(),
     _TagWall([
       for (final item in list)
         _SmallTag(
@@ -491,7 +497,7 @@ class _SentList extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
                 header: true,

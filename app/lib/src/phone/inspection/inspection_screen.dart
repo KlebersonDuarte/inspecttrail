@@ -30,6 +30,7 @@ class InspectionScreen extends ConsumerStatefulWidget {
 class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   PageController? _pages;
   int _page = 0;
+  bool _turning = false;
   bool _finishing = false;
   bool _justFinished = false;
 
@@ -49,19 +50,18 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     return _pages = PageController(initialPage: _page);
   }
 
-  void _show(int page) {
+  /// A tap while the page turns is a hurried repetition of the last one.
+  Future<void> _show(int page) async {
+    if (_turning) return;
     FocusScope.of(context).unfocus();
-    if (reducesMotion(context)) {
-      _pages!.jumpToPage(page);
-    } else {
-      unawaited(
-        _pages!.animateToPage(
-          page,
-          duration: const Duration(milliseconds: 340),
-          curve: Curves.easeOutCubic,
-        ),
-      );
-    }
+    if (reducesMotion(context)) return _pages!.jumpToPage(page);
+    _turning = true;
+    await _pages!.animateToPage(
+      page,
+      duration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
+    );
+    _turning = false;
   }
 
   void _notify(String text) => ScaffoldMessenger.of(context)

@@ -103,6 +103,29 @@ void main() {
     expect(find.text('1 of 4 answered'), findsOneWidget);
   });
 
+  testWidgets('a hurried second tap never skips a question', (tester) async {
+    await openPhone(tester, animations: true);
+    await tap(tester, find.text('EQ-000001'));
+    await tap(tester, shelf('Start inspection'));
+
+    await tester.tap(find.text('Pass'));
+    await tester.pump(const Duration(milliseconds: 570));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(shelf('Next question'));
+    await tester.pumpAndSettle();
+    expect(find.text('Question 2 of 4'), findsOneWidget);
+
+    await tester.tap(shelf('Next question'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(shelf('Next question'));
+    await tester.pumpAndSettle();
+    expect(find.text('Question 3 of 4'), findsOneWidget);
+
+    await tap(tester, shelf('Next question'));
+    expect(find.text('Question 4 of 4'), findsOneWidget);
+  });
+
   testWidgets('a changed mind keeps the last answer and does not advance', (
     tester,
   ) async {

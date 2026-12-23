@@ -73,6 +73,7 @@ void main() {
     expect(find.text(waitingTitle), findsNothing);
     await tester.scrollUntilVisible(find.text(sentTitle), 200);
     expect(find.textContaining('Sent today at'), findsOneWidget);
+    expect(tester.getTopLeft(find.text(sentTitle)).dx, 20);
   });
 
   testWidgets('the sending continues by itself when the network returns', (
@@ -96,6 +97,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.submitted, ids);
     expect(await deliveriesOf(database), {Delivery.sent});
+  });
+
+  testWidgets('after a long time offline the sending takes a minute at most', (
+    tester,
+  ) async {
+    final server = technicianServer();
+    final (database, ids) = await finishedOffline(server);
+    var online = false;
+    await openPhone(
+      tester,
+      database: database,
+      server: (request) => online
+          ? server.answer(request)
+          : throw http.ClientException('offline'),
+    );
+    for (var second = 0; second < 1560; second += 5) {
+      await tester.pump(const Duration(seconds: 5));
+    }
+    expect(server.submitted, isEmpty);
+
+    online = true;
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(server.submitted, ids);
   });
 
   testWidgets('twenty inspections arrive once with a connection that drops', (

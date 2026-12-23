@@ -14,8 +14,12 @@ import 'store/phone_data.dart';
 import 'work.dart';
 
 const sentInspectionsStay = Duration(days: 7);
-const _shortestWait = Duration(seconds: 15);
-const _longestWait = Duration(minutes: 5);
+const _waitToUpdate = Duration(minutes: 5);
+const _waitToTryAgain = [
+  Duration(seconds: 15),
+  Duration(seconds: 30),
+  Duration(minutes: 1),
+];
 
 enum SyncStep { sending, updating }
 
@@ -112,11 +116,11 @@ class SyncController extends Notifier<SyncStatus> {
   }
 
   void _schedule(SessionProblem? problem) {
-    _failures = problem == null ? 0 : _failures + 1;
     final wait = problem == null
-        ? _longestWait
-        : _shortestWait * pow(2, min(_failures - 1, 5)).toInt();
-    _timer = Timer(wait > _longestWait ? _longestWait : wait, _wake);
+        ? _waitToUpdate
+        : _waitToTryAgain[min(_failures, _waitToTryAgain.length - 1)];
+    _failures = problem == null ? 0 : _failures + 1;
+    _timer = Timer(wait, _wake);
   }
 
   Future<SessionProblem?> _round(int session, String user) async {

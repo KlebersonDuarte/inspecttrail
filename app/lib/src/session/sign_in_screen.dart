@@ -59,7 +59,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     constraints: BoxConstraints(minHeight: area.maxHeight),
                     child: Column(
                       children: [
-                        const Rail(height: 14),
+                        const Rail.edgeToEdge(height: 14),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                           child: wide
