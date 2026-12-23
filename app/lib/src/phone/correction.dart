@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../design/motion.dart';
@@ -58,6 +56,22 @@ class CorrectionSlip extends StatelessWidget {
   );
 }
 
+Future<void> showReturnReason(BuildContext context, String reason) =>
+    showHangingDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('What to correct'),
+        content: Text(reason),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Keep inspecting'),
+          ),
+        ],
+      ),
+    );
+
 /// Keeps the reason one tap away while the questions are answered.
 class CorrectionBanner extends StatelessWidget {
   const CorrectionBanner(this.reason, {super.key});
@@ -70,22 +84,7 @@ class CorrectionBanner extends StatelessWidget {
     child: Material(
       color: ReturnSlip.paper,
       child: InkWell(
-        onTap: () => unawaited(
-          showHangingDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              scrollable: true,
-              title: const Text('What to correct'),
-              content: Text(reason),
-              actions: [
-                FilledButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Keep inspecting'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        onTap: () => showReturnReason(context, reason),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
           child: Row(

@@ -89,9 +89,11 @@ class ReviewPage extends StatelessWidget {
         ),
         if (reason != null)
           CorrectionSlip(
-            title: returned == null
+            title: returned != null
+                ? 'Returned for correction'
+                : result == null
                 ? 'What to correct'
-                : 'Returned for correction',
+                : 'This corrects',
             reason: reason,
           ),
         const SizedBox(height: 26),

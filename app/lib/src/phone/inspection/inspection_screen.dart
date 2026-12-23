@@ -260,6 +260,8 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     final assessment = work.assessment;
     final reviewing = _page == total;
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final lyingDown = MediaQuery.sizeOf(context).height < 480;
+    final reason = reviewing ? null : work.returnReason;
     return PhonePage(
       title: work.equipment.code,
       leading: IconButton(
@@ -268,6 +270,12 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
         onPressed: () => context.canPop() ? context.pop() : context.go('/'),
       ),
       actions: [
+        if (reason != null && lyingDown)
+          IconButton(
+            tooltip: 'What to correct',
+            icon: const Icon(Icons.published_with_changes_sharp),
+            onPressed: () => showReturnReason(context, reason),
+          ),
         IconButton(
           tooltip: 'Discard inspection',
           icon: const Icon(Icons.delete_outline_sharp),
@@ -317,12 +325,9 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
             ),
           ),
           Revealing(
-            child: switch (work.returnReason) {
-              final reason? when !reviewing && !typing => CorrectionBanner(
-                reason,
-              ),
-              _ => null,
-            },
+            child: reason == null || typing || lyingDown
+                ? null
+                : CorrectionBanner(reason),
           ),
           PunchStrip(
             outcomes: assessment.outcomes,

@@ -308,7 +308,12 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'equipment');
       await tap(tester, shelf('Start correction'));
       expect(tester.takeException(), isNull, reason: 'question');
-      await tap(tester, find.text(long));
+      final banner = find.text(long);
+      expect(banner, size.height < 480 ? findsNothing : findsOneWidget);
+      await tap(
+        tester,
+        size.height < 480 ? find.byTooltip('What to correct') : banner,
+      );
       expect(tester.takeException(), isNull, reason: 'reason');
       await tap(tester, find.text('Keep inspecting'));
       for (final button in [
