@@ -130,7 +130,7 @@ public static class ReviewEndpoints
     {
         var changed = await db.Inspections.Where(i => i.Id == id && i.Status == InspectionStatus.Receiving)
             .ExecuteUpdateAsync(set => set.SetProperty(i => i.AbandonedAt, abandonedAt), cancellation);
-        if (changed > 0) return Results.NoContent();
+        if (changed > 0) return Results.Ok(new { id, abandonedAt });
         return await db.Inspections.AnyAsync(i => i.Id == id, cancellation)
             ? Problems.Create(StatusCodes.Status409Conflict, "already_arrived", "This inspection has just arrived.")
             : Problems.NotFound();

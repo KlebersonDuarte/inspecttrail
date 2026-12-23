@@ -324,11 +324,8 @@ public sealed class ReviewTests(ApiFixture fixture)
         var first = ana.AddPhoto(document);
         ana.AddPhoto(document);
         await CatalogDriver.OkAsync(ana.StoreAsync(document));
-        async Task ChangeAsync(string action)
-        {
-            using var changed = await carla.PostAsync($"/inspections/{Id(document)}/{action}");
-            Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
-        }
+        Task ChangeAsync(string action) =>
+            CatalogDriver.OkAsync(carla.PostAsync($"/inspections/{Id(document)}/{action}"));
 
         await ChangeAsync("stop-waiting");
         Assert.False(await IsArrivingAsync(carla, document));

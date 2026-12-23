@@ -243,18 +243,22 @@ public static class InspectionEndpoints
         return flags;
     }
 
+    /// <summary>Continues after a known inspection, because the queue shrinks while it is being read.</summary>
     private static async Task<IResult> ListAsync(
-        int? page, string? review, InspectTrailDb db, CancellationToken cancellation)
+        Guid? after, string? review, InspectTrailDb db, CancellationToken cancellation)
     {
-        var number = page ?? 1;
         ReviewDecision? decision = review switch
         {
             "approved" => ReviewDecision.Approved,
             "returned" => ReviewDecision.Returned,
             _ => null
         };
+        var last = after is null
+            ? null
+            : await db.Inspections.Where(i => i.Id == after).Select(i => i.SubmittedAt)
+                .SingleOrDefaultAsync(cancellation);
         if (new Validation()
-                .Require(number is >= 1 and <= 1_000_000, "page", "Unknown page.")
+                .Require(after is null || last is not null, "after", "Unknown inspection.")
                 .Require(review is null or ToReview || decision is not null, "review", "Unknown review.")
                 .Problem is { } problem)
             return problem;
@@ -267,9 +271,11 @@ public static class InspectionEndpoints
             ToReview => waiting,
             _ => submitted.Where(i => db.Reviews.Any(r => r.InspectionId == i.Id && r.Decision == decision))
         };
+        if (after is { } known)
+            wanted = wanted.Where(i =>
+                i.SubmittedAt < last || i.SubmittedAt == last && i.Id.CompareTo(known) > 0);
         var items = await Describe(db, wanted
-                .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id)
-                .Skip((number - 1) * PageSize).Take(PageSize + 1))
+                .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id).Take(PageSize + 1))
             .ToListAsync(cancellation);
         return Results.Ok(new InspectionPage(
             [.. items.Take(PageSize)], items.Count > PageSize, await waiting.CountAsync(cancellation)));
