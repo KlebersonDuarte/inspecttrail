@@ -137,6 +137,38 @@ class FakeCatalog {
     });
   }
 
+  /// What the critical failures ask from SupportFlow.
+  final tickets = <Json>[];
+  bool supportFlow = true;
+
+  Json ticket(
+    int number, {
+    String item = 'q1',
+    String state = 'waiting',
+    String? problem,
+    String? protocol,
+    String? status,
+    DateTime? next,
+  }) {
+    final inspection = _find(received, 'i$number');
+    tickets.insert(0, {
+      'id': 'ticket-$number-$item',
+      'inspectionId': inspection['id'],
+      'itemId': item,
+      'prompt': 'Pressure',
+      'equipmentCode': inspection['equipmentCode'],
+      'equipmentName': inspection['equipmentName'],
+      'siteName': inspection['siteName'],
+      'createdAt': inspection['submittedAt'],
+      'state': state,
+      'problem': problem,
+      'nextAttemptAt': next?.toUtc().toIso8601String(),
+      'protocol': protocol,
+      'remoteStatus': status,
+    });
+    return tickets.first;
+  }
+
   Json review(String id, String decision, {String? reason, String? by}) {
     final inspection = _find(received, id);
     inspection['review'] = {
@@ -506,6 +538,10 @@ class FakeCatalog {
         return _json({
           'summary': _find(received, id),
           'correction': _correctionOf(id),
+          'tickets': [
+            for (final ticket in tickets)
+              if (ticket['inspectionId'] == id) ticket,
+          ],
           'seal': {
             'receipt': 12,
             'documentSha256': 'ab' * 32,
@@ -593,6 +629,13 @@ class FakeCatalog {
         };
       case ('GET', ['inspections', _, 'package']):
         return http.Response.bytes([80, 75, 3, 4], 200);
+      case ('GET', ['tickets']):
+        return _json({'connected': supportFlow, 'items': tickets});
+      case ('POST', ['tickets', final id, 'retry']):
+        final ticket = _find(tickets, id);
+        ticket['state'] = 'waiting';
+        ticket['nextAttemptAt'] = today.toUtc().toIso8601String();
+        return _json(ticket);
       case ('GET', ['devices']):
         return _json(phones);
       case ('POST', ['devices', final id, final change]):

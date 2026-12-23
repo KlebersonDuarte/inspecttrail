@@ -13,6 +13,7 @@ import 'panel_shell.dart';
 import 'received.dart';
 import 'received_evidence.dart';
 import 'received_review.dart';
+import 'ticket_slip.dart';
 
 class ReceivedDetails extends ConsumerWidget {
   const ReceivedDetails({
@@ -359,18 +360,24 @@ class _AnswerRow extends StatelessWidget {
         ),
       ),
     );
-    if (answer.photos.isEmpty) return row;
+    if (answer.photos.isEmpty && answer.ticket == null) return row;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row,
-        Padding(
-          padding: const EdgeInsets.only(left: 28, bottom: 14),
-          child: ReceivedPhotos(
-            inspectionId: inspectionId,
-            fileIds: answer.photos,
+        if (answer.photos.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 28, bottom: 14),
+            child: ReceivedPhotos(
+              inspectionId: inspectionId,
+              fileIds: answer.photos,
+            ),
           ),
-        ),
+        if (answer.ticket case final ticket?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: TicketSlip(ticket),
+          ),
       ],
     );
   }

@@ -872,6 +872,126 @@ void main() {
       expect(server.changes.single.url.path, '/api/v1/devices/d2/restore');
     });
 
+    testWidgets('a critical failure shows its ticket under the answer', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(1, failed: true);
+      server.ticket(
+        1,
+        state: 'opened',
+        protocol: 'SF-000042',
+        status: 'InProgress',
+      );
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('EQ-000001'));
+      expect(find.text('SF-000042'), findsOneWidget);
+      expect(find.text('Being handled in SupportFlow'), findsOneWidget);
+      expect(find.text('Try now'), findsNothing);
+    });
+
+    testWidgets('a ticket that waits is tried again and opens', (tester) async {
+      final server = FakeCatalog()..receive(1, failed: true);
+      final ticket = server.ticket(
+        1,
+        problem: 'unavailable',
+        next: today.add(const Duration(hours: 9, minutes: 5)),
+      );
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('Tickets, 1 not opened'));
+      expect(
+        find.text('SupportFlow did not answer. Next try today at 09:05.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Try now'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Trying now'), findsOneWidget);
+      await tester.tap(find.text('Try now'));
+      await tester.pump();
+      expect(server.changes.map((request) => request.url.path), [
+        '/api/v1/tickets/ticket-1-q1/retry',
+      ]);
+
+      ticket
+        ..['state'] = 'opened'
+        ..['protocol'] = 'SF-000042'
+        ..['problem'] = null
+        ..['nextAttemptAt'] = null
+        ..['remoteStatus'] = 'Open';
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('SF-000042'), findsOneWidget);
+      expect(find.textContaining('not started yet'), findsOneWidget);
+      expect(find.text('Try now'), findsNothing);
+
+      await tap(tester, find.text('See inspection'));
+      expect(find.text('9.2 bar'), findsOneWidget);
+      expect(find.text('Tickets'), findsOneWidget);
+    });
+
+    testWidgets('trying again stops when nothing changes', (tester) async {
+      final server = FakeCatalog()..receive(1, failed: true);
+      server.ticket(1, problem: 'sign_in_refused', next: today);
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('Tickets, 1 not opened'));
+      await tap(tester, find.text('Try now'));
+      for (var second = 0; second < 14; second++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Trying now'), findsNothing);
+      expect(
+        find.textContaining('refused the account of this server'),
+        findsOneWidget,
+      );
+
+      server.nextChange = refusal(500, 'broken');
+      await tap(tester, find.text('Try now'));
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Trying now'), findsNothing);
+    });
+
+    testWidgets('without SupportFlow the ticket explains that it waits', (
+      tester,
+    ) async {
+      final server = FakeCatalog()
+        ..receive(1, failed: true)
+        ..supportFlow = false;
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('Tickets'));
+      expect(find.textContaining('is not connected'), findsOneWidget);
+      await tap(tester, find.byTooltip('Close tickets'));
+
+      server.ticket(1);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Tickets, 1 not opened'));
+      expect(find.textContaining('opens by itself when it is'), findsOneWidget);
+      expect(find.text('Try now'), findsNothing);
+    });
+
+    for (final (status, text) in const [
+      ('Resolved', 'Resolved in SupportFlow'),
+      ('Closed', 'Closed in SupportFlow'),
+      ('Cancelled', 'Cancelled in SupportFlow'),
+      ('NotFound', 'SupportFlow no longer has this ticket'),
+      ('SomethingNew', 'Open in SupportFlow, not started yet'),
+    ]) {
+      testWidgets('a ticket that is $status says so', (tester) async {
+        final server = FakeCatalog()..receive(1, failed: true);
+        server.ticket(1, state: 'opened', protocol: 'SF-1', status: status);
+        await openPanel(tester, catalog: server);
+        await tap(tester, received);
+        await tap(tester, find.text('Tickets'));
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+
     testWidgets('a broken seal warns and offers no proof', (tester) async {
       await openDetails(
         tester,
@@ -1102,6 +1222,10 @@ void main() {
       final server = FakeCatalog()
         ..receive(1)
         ..receive(2, failed: true, flags: ['duplicate_assignment']);
+      server
+        ..ticket(1, state: 'attention', problem: 'refused')
+        ..ticket(1, item: 'q2', problem: 'unavailable', next: today)
+        ..ticket(2, state: 'opened', protocol: 'SF-000042', status: 'Open');
       await openPanel(tester, catalog: server);
       await expectReadable(tester, 'board');
 
@@ -1123,6 +1247,9 @@ void main() {
       await tap(tester, find.text('Phones'));
       await expectReadable(tester, 'phones');
       await tap(tester, find.byTooltip('Close phones'));
+      await tap(tester, find.text('Tickets, 2 not opened'));
+      await expectReadable(tester, 'tickets');
+      await tap(tester, find.byTooltip('Close tickets'));
       for (final section in ['Equipment', 'Checklists']) {
         await tap(tester, find.text(section).first);
         await expectReadable(tester, section);
@@ -1154,6 +1281,10 @@ void main() {
               : const [],
         );
       }
+      server
+        ..ticket(12, problem: 'category_missing', next: today)
+        ..ticket(10, state: 'attention', problem: 'refused')
+        ..ticket(8, state: 'opened', protocol: 'SF-000042', status: 'Open');
       await openPanel(tester, catalog: server, size: size);
       expect(tester.takeException(), isNull);
 
@@ -1163,6 +1294,9 @@ void main() {
       await tap(tester, find.text('Block').first);
       expect(tester.takeException(), isNull, reason: 'phones');
       await tap(tester, find.byTooltip('Close phones'));
+      await tap(tester, find.text('Tickets, 2 not opened'));
+      expect(tester.takeException(), isNull, reason: 'tickets');
+      await tap(tester, find.byTooltip('Close tickets'));
       await tap(tester, find.text('EQ-000012'));
       expect(find.text('9.2 bar'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'received details');
