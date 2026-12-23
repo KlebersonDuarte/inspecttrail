@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../counting.dart';
 import '../dates.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
@@ -13,6 +14,7 @@ import 'panel_shell.dart';
 import 'received.dart';
 import 'received_evidence.dart';
 import 'received_review.dart';
+import 'ticket_slip.dart';
 
 class ReceivedDetails extends ConsumerWidget {
   const ReceivedDetails({
@@ -202,10 +204,9 @@ class _Report extends StatelessWidget {
   }
 
   static String _length(int minutes) => switch (minutes) {
-    1 => '1 minute',
-    < 120 => '$minutes minutes',
-    < 2880 => '${minutes ~/ 60} hours',
-    _ => '${minutes ~/ 1440} days',
+    < 120 => counted(minutes, 'minute'),
+    < 2880 => counted(minutes ~/ 60, 'hour'),
+    _ => counted(minutes ~/ 1440, 'day'),
   };
 }
 
@@ -359,18 +360,24 @@ class _AnswerRow extends StatelessWidget {
         ),
       ),
     );
-    if (answer.photos.isEmpty) return row;
+    if (answer.photos.isEmpty && answer.ticket == null) return row;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         row,
-        Padding(
-          padding: const EdgeInsets.only(left: 28, bottom: 14),
-          child: ReceivedPhotos(
-            inspectionId: inspectionId,
-            fileIds: answer.photos,
+        if (answer.photos.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(left: 28, bottom: 14),
+            child: ReceivedPhotos(
+              inspectionId: inspectionId,
+              fileIds: answer.photos,
+            ),
           ),
-        ),
+        if (answer.ticket case final ticket?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: TicketSlip(ticket),
+          ),
       ],
     );
   }

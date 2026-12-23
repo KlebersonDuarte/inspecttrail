@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using InspectTrail.Api.Access;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace InspectTrail.Api.Tests;
 
@@ -11,8 +12,9 @@ public sealed class CatalogDriver(HttpClient client) : IDisposable
 
     public static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
 
-    public static async Task<CatalogDriver> ForSupervisorAsync(ApiFixture fixture) =>
-        new(fixture.ClientFor((await fixture.RegisterAsync(UserRole.Supervisor)).FirebaseUid));
+    public static async Task<CatalogDriver> ForSupervisorAsync(
+        ApiFixture fixture, WebApplicationFactory<Program>? api = null) =>
+        new(fixture.ClientFor((await fixture.RegisterAsync(UserRole.Supervisor, api: api)).FirebaseUid, api));
 
     public static object PassFail(string prompt, Guid? itemKey = null, bool critical = false, bool photo = false) =>
         new { itemKey, prompt, kind = "pass_fail", required = true, critical, photoOnFailure = photo };

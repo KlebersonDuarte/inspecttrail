@@ -3,12 +3,14 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/phone/background_sending.dart';
 import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
 import 'package:inspecttrail/src/phone/evidence/photo_preparation.dart';
 import 'package:inspecttrail/src/phone/evidence/photo_turns.dart';
 import 'package:inspecttrail/src/phone/evidence/signature_pad.dart';
 import 'package:inspecttrail/src/phone/phone_routes.dart';
+import 'package:inspecttrail/src/phone/push_service.dart';
 import 'package:inspecttrail/src/phone/scan/scanner_camera.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
 import 'package:inspecttrail/src/phone/work.dart';
@@ -33,6 +35,8 @@ Future<PhoneDatabase> openPhone(
   Future<Uint8List> Function(Uint8List original, int turns)? preparation,
   Stream<int> turns = const Stream.empty(),
   FakeDeviceKey? key,
+  PushService push = const NoPushService(),
+  FakeBackgroundSending? background,
   DateTime Function()? clock,
   Size size = const Size(390, 844),
   bool animations = false,
@@ -66,6 +70,10 @@ Future<PhoneDatabase> openPhone(
             (_, overlay) => ColoredBox(color: Colors.grey, child: overlay),
       ),
       deviceKeyProvider.overrideWithValue(key ?? FakeDeviceKey()),
+      pushServiceProvider.overrideWithValue(push),
+      backgroundSendingProvider.overrideWithValue(
+        background ?? FakeBackgroundSending(),
+      ),
       photoCameraProvider.overrideWithValue(
         photoCamera ??
             (onReady, overlay) => ReadyCamera(onReady: onReady, child: overlay),
@@ -78,6 +86,17 @@ Future<PhoneDatabase> openPhone(
     ],
   );
   return kept;
+}
+
+class FakeBackgroundSending implements BackgroundSending {
+  int scheduled = 0;
+  late Future<bool> Function() ask;
+
+  @override
+  Future<void> schedule() async => scheduled++;
+
+  @override
+  void onAsked(Future<bool> Function() send) => ask = send;
 }
 
 class ReadyCamera extends StatefulWidget {

@@ -58,6 +58,10 @@ jobs:
           dart format lib test/phone/schema
           git diff --exit-code -- lib drift_schemas test/phone/schema
       - run: flutter test
+      - name: Notifications, when their Firebase project is configured
+        env:
+          GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
+        run: if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > android/app/google-services.json; fi
       - run: flutter build apk --debug --target-platform android-arm64,android-x64 --dart-define-from-file config/local.json
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'pull_request'

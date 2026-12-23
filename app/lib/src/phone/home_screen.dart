@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_kind.dart';
+import '../counting.dart';
 import '../dates.dart';
 import '../design/controls.dart';
 import '../design/motion.dart';
@@ -15,7 +16,9 @@ import '../session/session.dart';
 import '../session/session_problem.dart';
 import '../today.dart';
 import 'equipment_label.dart';
+import 'notifications.dart';
 import 'phone_page.dart';
+import 'push_service.dart';
 import 'store/delivery_store.dart';
 import 'store/inspection_store.dart';
 import 'store/phone_database.dart';
@@ -65,6 +68,7 @@ class HomeScreen extends ConsumerWidget {
       );
       if (leave != true) return;
     }
+    await ref.read(notificationsProvider.notifier).forget();
     await ref.read(sessionProvider.notifier).signOut();
   }
 
@@ -124,6 +128,7 @@ class HomeScreen extends ConsumerWidget {
                                 last: downloaded.value,
                                 today: today,
                               ),
+                              const _NotificationLine(),
                             ],
                           ),
                         ),
@@ -265,12 +270,41 @@ class HomeScreen extends ConsumerWidget {
   ];
 }
 
-void _openWork(BuildContext context, WorkItem work) => context.push(
-  switch (work.inspection) {
-    final inspection? => '/inspection/${inspection.id}',
-    null => '/equipment/${work.equipment.id}?assignment=${work.assignment!.id}',
-  },
-);
+void _openWork(BuildContext context, WorkItem work) =>
+    context.push(locationOf(work));
+
+/// Asks once. Android keeps the answer, and its settings can change it.
+class _NotificationLine extends ConsumerWidget {
+  const _NotificationLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    final asks = ref.watch(notificationsProvider) == PushPermission.notAsked;
+    return Revealing(
+      child: !asks
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                children: [
+                  Text(
+                    'Notifications are off',
+                    style: archivo(14.5, color: palette.softInk),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: ref.read(notificationsProvider.notifier).ask,
+                    child: const Text('Turn on'),
+                  ),
+                ],
+              ),
+            ),
+    );
+  }
+}
 
 class _SyncLine extends StatelessWidget {
   const _SyncLine({
@@ -379,7 +413,7 @@ class _NextTag extends StatelessWidget {
       WorkStatus(work: work, today: today),
       if (work.version case final version? when work.inspection == null)
         Text(
-          '${version.name}, ${work.items.length} items to check',
+          '${version.name}, ${counted(work.items.length, 'item')} to check',
           style: archivo(15, height: 1.35),
         ),
       if (work.dueOn case final dueOn?) ...[

@@ -10,6 +10,7 @@ import '../session/session.dart';
 import 'catalog.dart';
 import 'models.dart';
 import 'review.dart';
+import 'tickets.dart';
 
 const _interval = Duration(seconds: 30);
 
@@ -111,7 +112,7 @@ class ReceivedInspection {
 }
 
 class ReceivedAnswer {
-  ReceivedAnswer(Json? json, Json? item, this.photos)
+  ReceivedAnswer(Json? json, Json? item, this.photos, this.ticket)
     : prompt = (json ?? item)!['prompt']! as String,
       empty = json == null,
       value = json?['value'] as String?,
@@ -136,6 +137,9 @@ class ReceivedAnswer {
   final bool notApplicable;
   final bool failed;
   final List<String> photos;
+
+  /// Only a critical failure has one.
+  final FailureTicket? ticket;
 }
 
 /// The answers are on the server, but some photos did not arrive yet.
@@ -248,15 +252,20 @@ class InspectionDetails {
     for (final file in listOf(document['files'], (file) => file)) {
       photos.putIfAbsent(file['itemId'], () => []).add(file['id']! as String);
     }
+    final tickets = {
+      for (final ticket in listOf(json['tickets'], FailureTicket.fromJson))
+        ticket.itemId: ticket,
+    };
     return [
       for (final item in items)
         ReceivedAnswer(
           answers.remove(item['id']),
           item,
           photos[item['id']] ?? const [],
+          tickets[item['id']],
         ),
       for (final MapEntry(:key, value: answer) in answers.entries)
-        ReceivedAnswer(answer, null, photos[key] ?? const []),
+        ReceivedAnswer(answer, null, photos[key] ?? const [], tickets[key]),
     ];
   }
 }

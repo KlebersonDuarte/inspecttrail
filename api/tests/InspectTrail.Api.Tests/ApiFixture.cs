@@ -44,7 +44,7 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public WebApplicationFactory<Program> CreateApi(
         string? connection = null, string? storageConnection = null, string? serverKeyFile = null,
-        ITokenVerifier? tokens = null) =>
+        ITokenVerifier? tokens = null, Action<IWebHostBuilder>? configure = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
             host.UseEnvironment("Production");
@@ -56,6 +56,7 @@ public sealed class ApiFixture : IAsyncLifetime
             {
                 if (tokens is not null) services.AddSingleton(tokens);
             });
+            configure?.Invoke(host);
         });
 
     public HttpClient ClientFor(string firebaseUid, WebApplicationFactory<Program>? api = null)
@@ -65,7 +66,8 @@ public sealed class ApiFixture : IAsyncLifetime
         return client;
     }
 
-    public async Task<User> RegisterAsync(UserRole role, bool active = true)
+    public async Task<User> RegisterAsync(
+        UserRole role, bool active = true, WebApplicationFactory<Program>? api = null)
     {
         var id = Guid.CreateVersion7();
         var user = new User
@@ -80,13 +82,13 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             db.Users.Add(user);
             await db.SaveChangesAsync();
-        });
+        }, api);
         return user;
     }
 
-    public async Task InDatabaseAsync(Func<InspectTrailDb, Task> work)
+    public async Task InDatabaseAsync(Func<InspectTrailDb, Task> work, WebApplicationFactory<Program>? api = null)
     {
-        await using var scope = Api.Services.CreateAsyncScope();
+        await using var scope = (api ?? Api).Services.CreateAsyncScope();
         await work(scope.ServiceProvider.GetRequiredService<InspectTrailDb>());
     }
 

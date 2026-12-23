@@ -8,8 +8,10 @@ using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
 using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
+using InspectTrail.Api.Notifications;
 using InspectTrail.Api.Reports;
 using InspectTrail.Api.Synchronization;
+using InspectTrail.Api.Tickets;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -37,6 +39,8 @@ builder.Services.AddAccess(firebase);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEvidence();
 builder.Services.AddReports();
+builder.Services.AddTickets(SupportFlowSettings.Read(builder.Configuration, builder.Environment.IsDevelopment()));
+builder.Services.AddNotifications(builder.Configuration["Notifications:CredentialFile"]);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<UnavailableServiceHandler>();
 builder.Services.ConfigureHttpJsonOptions(json =>
@@ -68,6 +72,8 @@ api.MapReviews();
 api.MapReports();
 api.MapDevices();
 api.MapEvidence();
+api.MapTickets();
+api.MapNotifications();
 app.MapServerKey();
 app.MapPanel();
 

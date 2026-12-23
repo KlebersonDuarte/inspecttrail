@@ -16,6 +16,8 @@ import 'phones_dialog.dart';
 import 'received.dart';
 import 'received_details.dart';
 import 'review.dart';
+import 'tickets.dart';
+import 'tickets_dialog.dart';
 
 class ReceivedScreen extends ConsumerStatefulWidget {
   const ReceivedScreen({super.key});
@@ -49,6 +51,19 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _showTickets({required bool beside}) async {
+    final inspection = await showHangingDialog<String>(
+      context: context,
+      builder: (_) => const TicketsDialog(),
+    );
+    if (inspection == null || !mounted) return;
+    if (beside) {
+      setState(() => _selectedId = inspection);
+    } else {
+      _select(inspection, beside: false);
+    }
   }
 
   Future<void> _stopWaiting(ArrivingInspection item) {
@@ -101,13 +116,31 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: _UpdateLamp(current: received?.current ?? error == null),
             ),
-            OutlinedButton.icon(
-              onPressed: () => showHangingDialog<void>(
-                context: context,
-                builder: (_) => const PhonesDialog(),
-              ),
-              icon: const Icon(Icons.phone_android_sharp),
-              label: const Text('Phones'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _showTickets(beside: beside),
+                  icon: const Icon(Icons.confirmation_number_sharp),
+                  label: Text(switch (ref.watch(
+                    ticketsProvider.select(
+                      (list) => list.value?.notOpened ?? 0,
+                    ),
+                  )) {
+                    0 => 'Tickets',
+                    final waiting => 'Tickets, $waiting not opened',
+                  }),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => showHangingDialog<void>(
+                    context: context,
+                    builder: (_) => const PhonesDialog(),
+                  ),
+                  icon: const Icon(Icons.phone_android_sharp),
+                  label: const Text('Phones'),
+                ),
+              ],
             ),
           ],
         ),

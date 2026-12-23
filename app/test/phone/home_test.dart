@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -216,5 +218,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hello, Ana Demo'), findsNothing);
     expect(await database.select(database.inspections).get(), hasLength(1));
+  });
+
+  testWidgets('a checklist with one item is not described in the plural', (
+    tester,
+  ) async {
+    await openPhone(
+      tester,
+      server: (request) => request.url.path.endsWith('/me')
+          ? profileOf('technician')
+          : http.Response(
+              jsonEncode({
+                'technicianId': 't1',
+                'sites': [site()],
+                'equipment': [equipment(1)],
+                'checklists': [
+                  checklist(items: [item('pin')]),
+                ],
+                'assignments': [assignment('e1')],
+              }),
+              200,
+            ),
+    );
+    expect(find.text('Fire extinguisher, 1 item to check'), findsOneWidget);
   });
 }

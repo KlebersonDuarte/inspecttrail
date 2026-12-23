@@ -89,6 +89,10 @@ class DownloadStore {
 
   final PhoneDatabase _db;
 
+  /// Whether somebody already worked on this phone.
+  Future<bool> wasUsed() async =>
+      await (_db.select(_db.downloads)..limit(1)).getSingleOrNull() != null;
+
   /// Replaces the catalog, but keeps whatever an inspection still uses.
   Future<void> apply(PhoneData data, DateTime now, {String? version}) =>
       _db.transaction(() async {

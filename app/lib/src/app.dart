@@ -13,6 +13,13 @@ final homeRouteProvider = Provider<RouteBase>(
   (ref) => throw UnimplementedError('Provided when the app starts.'),
 );
 
+/// What an application keeps running next to its screens.
+final alongsideProvider = Provider<void>((ref) {});
+
+final messengerKeyProvider = Provider(
+  (ref) => GlobalKey<ScaffoldMessengerState>(),
+);
+
 final routerProvider = Provider<GoRouter>((ref) {
   final session = ValueNotifier(ref.read(sessionProvider));
   ref.listen(sessionProvider, (_, current) => session.value = current);
@@ -59,23 +66,27 @@ class InspectTrailApp extends ConsumerWidget {
   const InspectTrailApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
-    title: 'InspectTrail',
-    debugShowCheckedModeBanner: false,
-    theme: inspectTrailTheme(Brightness.light),
-    darkTheme: inspectTrailTheme(Brightness.dark),
-    routerConfig: ref.watch(routerProvider),
-    builder: (context, child) => Theme(
-      data: withNoticeWidth(
-        Theme.of(context),
-        MediaQuery.sizeOf(context).width,
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(alongsideProvider);
+    return MaterialApp.router(
+      title: 'InspectTrail',
+      debugShowCheckedModeBanner: false,
+      theme: inspectTrailTheme(Brightness.light),
+      darkTheme: inspectTrailTheme(Brightness.dark),
+      scaffoldMessengerKey: ref.watch(messengerKeyProvider),
+      routerConfig: ref.watch(routerProvider),
+      builder: (context, child) => Theme(
+        data: withNoticeWidth(
+          Theme.of(context),
+          MediaQuery.sizeOf(context).width,
+        ),
+        child: AnnotatedRegion(
+          value: Theme.of(context).brightness == Brightness.dark
+              ? SystemUiOverlayStyle.light
+              : SystemUiOverlayStyle.dark,
+          child: child!,
+        ),
       ),
-      child: AnnotatedRegion(
-        value: Theme.of(context).brightness == Brightness.dark
-            ? SystemUiOverlayStyle.light
-            : SystemUiOverlayStyle.dark,
-        child: child!,
-      ),
-    ),
-  );
+    );
+  }
 }

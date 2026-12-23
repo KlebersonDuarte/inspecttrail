@@ -1,0 +1,80 @@
+services:
+  supportflow-sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SUPPORTFLOW_SQL_PASSWORD:-Local-Sql-Admin-1}
+      MSSQL_MEMORY_LIMIT_MB: "1024"
+    volumes:
+      - supportflow-database:/var/opt/mssql
+    healthcheck:
+      test: [CMD-SHELL, "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -Q 'SELECT 1' -b >/dev/null"]
+      interval: 4s
+      timeout: 8s
+      retries: 45
+
+  supportflow-prepare:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    entrypoint: [/opt/mssql-tools18/bin/sqlcmd, -S, supportflow-sql, -U, sa, -C, -b, -i, /prepare.sql]
+    environment:
+      SQLCMDPASSWORD: ${SUPPORTFLOW_SQL_PASSWORD:-Local-Sql-Admin-1}
+      APP_PASSWORD: ${SUPPORTFLOW_APP_PASSWORD:-Local-Sql-App-1}
+    volumes:
+      - ./supportflow/prepare.sql:/prepare.sql:ro
+    depends_on:
+      supportflow-sql: { condition: service_healthy }
+
+  supportflow-bootstrap:
+    image: inspecttrail-supportflow
+    build: ${SUPPORTFLOW_SOURCE:-../SupportFlow}
+    command: [--bootstrap-demo]
+    environment:
+      Bootstrap__ConnectionString: Server=supportflow-sql;Database=SupportFlow;User ID=sa;Password=${SUPPORTFLOW_SQL_PASSWORD:-Local-Sql-Admin-1};Encrypt=True;TrustServerCertificate=True
+      Bootstrap__AdminPassword: ${SUPPORTFLOW_ADMIN_PASSWORD:-local-supportflow-administrator}
+    depends_on:
+      supportflow-prepare: { condition: service_completed_successfully }
+
+  supportflow:
+    image: inspecttrail-supportflow
+    build: ${SUPPORTFLOW_SOURCE:-../SupportFlow}
+    environment:
+      ConnectionStrings__SupportFlow: Server=supportflow-sql;Database=SupportFlow;User ID=supportflow_app;Password=${SUPPORTFLOW_APP_PASSWORD:-Local-Sql-App-1};Encrypt=True;TrustServerCertificate=True
+      Jwt__Key: ${SUPPORTFLOW_JWT_KEY:-LocalDemonstrationKeyOnlyLocalDemonstrationKeyOnly00}
+      Hosting__HttpsAtIngress: "true"
+      Logging__LogLevel__Microsoft: Warning
+    ports: ["127.0.0.1:5090:8080"]
+    volumes:
+      - supportflow-files:/attachments
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      supportflow-bootstrap: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, bash, -c, "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  supportflow-accounts:
+    image: curlimages/curl:8.24.0
+    entrypoint: [sh, /accounts.sh]
+    environment:
+      SUPPORTFLOW_URL: http://supportflow:8080
+      ADMIN_PASSWORD: ${SUPPORTFLOW_ADMIN_PASSWORD:-local-supportflow-administrator}
+      ACCOUNT_EMAIL: inspecttrail@example.com
+      ACCOUNT_PASSWORD: ${SUPPORTFLOW_ACCOUNT_PASSWORD:-local-inspecttrail-account}
+    volumes:
+      - ./supportflow/accounts.sh:/accounts.sh:ro
+    depends_on:
+      supportflow: { condition: service_healthy }
+
+  api:
+    environment:
+      SupportFlow__Url: http://supportflow:8080
+      SupportFlow__Email: inspecttrail@example.com
+      SupportFlow__Password: ${SUPPORTFLOW_ACCOUNT_PASSWORD:-local-inspecttrail-account}
+
+volumes:
+  supportflow-database:
+  supportflow-files:

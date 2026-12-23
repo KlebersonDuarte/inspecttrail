@@ -5,6 +5,8 @@ using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
+using InspectTrail.Api.Notifications;
+using InspectTrail.Api.Tickets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -21,6 +23,8 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
+    public DbSet<FailureTicket> FailureTickets => Set<FailureTicket>();
+    public DbSet<NotifiedPhone> NotifiedPhones => Set<NotifiedPhone>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -177,6 +181,32 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
             receipt.HasOne<Inspection>().WithOne().HasForeignKey<Receipt>(r => r.InspectionId)
                 .OnDelete(DeleteBehavior.Restrict);
             receipt.HasIndex(r => r.PreviousSha256).IsUnique();
+        });
+
+        modelBuilder.Entity<FailureTicket>(ticket =>
+        {
+            ticket.Property(t => t.Id).ValueGeneratedNever();
+            ticket.HasOne<Inspection>().WithMany().HasForeignKey(t => t.InspectionId).OnDelete(DeleteBehavior.Restrict);
+            ticket.HasOne<ChecklistItem>().WithMany().HasForeignKey(t => t.ItemId).OnDelete(DeleteBehavior.Restrict);
+            ticket.HasOne<Equipment>().WithMany().HasForeignKey(t => t.EquipmentId).OnDelete(DeleteBehavior.Restrict);
+            ticket.HasIndex(t => new { t.InspectionId, t.ItemId }).IsUnique();
+            ticket.HasIndex(t => new { t.EquipmentId, t.ItemKey, t.CreatedAt });
+            ticket.HasIndex(t => t.NextAttemptAt).HasFilter("state = 'waiting'");
+            ticket.HasIndex(t => t.Protocol);
+            ticket.Property(t => t.Problem).HasMaxLength(40);
+            ticket.Property(t => t.Protocol).HasMaxLength(40);
+            ticket.Property(t => t.RemoteStatus).HasMaxLength(20);
+            ticket.OwnsOne(t => t.Content, content => content.ToJson());
+            HasNames(ticket, t => t.State, "failure_tickets", "state");
+            ticket.ToTable("failure_tickets", table => table.HasCheckConstraint(
+                "ck_failure_tickets_protocol", "(state = 'opened') = (protocol IS NOT NULL)"));
+        });
+
+        modelBuilder.Entity<NotifiedPhone>(phone =>
+        {
+            phone.HasKey(p => p.InstallationId);
+            phone.Property(p => p.InstallationId).HasMaxLength(NotificationEndpoints.MaximumId);
+            phone.HasOne<User>().WithMany().HasForeignKey(p => p.TechnicianId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 

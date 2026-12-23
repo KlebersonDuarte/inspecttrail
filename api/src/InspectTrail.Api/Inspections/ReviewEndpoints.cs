@@ -2,6 +2,7 @@ using InspectTrail.Api.Access;
 using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Data;
 using InspectTrail.Api.Evidence;
+using InspectTrail.Api.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -50,7 +51,7 @@ public static class ReviewEndpoints
 
     private static async Task<IResult> ReturnAsync(
         Guid id, ReturnInput input, CurrentUser current, InspectTrailDb db, TimeProvider time,
-        CancellationToken cancellation)
+        AssignmentNotifier notifier, CancellationToken cancellation)
     {
         var equipmentId = await db.Inspections.Where(i => i.Id == id && i.Status == InspectionStatus.Submitted)
             .Select(i => (Guid?)i.EquipmentId).SingleOrDefaultAsync(cancellation);
@@ -74,14 +75,18 @@ public static class ReviewEndpoints
             validation, input.TechnicianId, input.DueOn, db, time, cancellation);
         if (validation.Problem is { } problem) return problem;
 
-        return await DecideAsync(review, new Assignment
+        var correction = new Assignment
         {
             Id = Guid.CreateVersion7(),
             EquipmentId = equipmentId.Value,
             TechnicianId = input.TechnicianId!.Value,
             DueOn = input.DueOn!.Value,
             CorrectionOf = id
-        }, db, cancellation);
+        };
+        var answer = await DecideAsync(review, correction, db, cancellation);
+        // Without the row, somebody else decided first and nothing is sent.
+        notifier.Tell(correction.Id);
+        return answer;
     }
 
     private static async Task<IResult> DecideAsync(

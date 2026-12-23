@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../counting.dart';
 import '../dates.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
@@ -71,8 +72,8 @@ class _EquipmentScreenState extends State<EquipmentScreen> {
           PageHeading(
             title: 'Equipment',
             summary:
-                '${catalog.equipment.length} tags on '
-                '${catalog.sites.length} sites',
+                '${counted(catalog.equipment.length, 'tag')} on '
+                '${counted(catalog.sites.length, 'site')}',
             actions: [
               SizedBox(
                 width: 250,

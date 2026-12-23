@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using InspectTrail.Api.Access;
 using InspectTrail.Api.Evidence;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace InspectTrail.Api.Tests;
 
@@ -19,10 +20,11 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
 
     public User Technician => technician;
 
-    public static async Task<PhoneDriver> CreateAsync(ApiFixture fixture)
+    public static async Task<PhoneDriver> CreateAsync(
+        ApiFixture fixture, WebApplicationFactory<Program>? api = null)
     {
-        var technician = await fixture.RegisterAsync(UserRole.Technician);
-        var phone = new PhoneDriver(technician, fixture.ClientFor(technician.FirebaseUid));
+        var technician = await fixture.RegisterAsync(UserRole.Technician, api: api);
+        var phone = new PhoneDriver(technician, fixture.ClientFor(technician.FirebaseUid, api));
         await CatalogDriver.OkAsync(phone.RegisterAsync());
         return phone;
     }
@@ -152,6 +154,12 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         Assert.Equal("submitted", state.GetProperty("status").GetString());
         return [.. state.GetProperty("flags").EnumerateArray().Select(flag => flag.GetString()!)];
     }
+
+    public Task<HttpResponseMessage> KeepAddressAsync(string installationId) => client.PutAsJsonAsync(
+        "/api/v1/notifications/phone", new { installationId }, Cancellation);
+
+    public Task<HttpResponseMessage> ForgetAddressAsync(string installationId) => client.PostAsJsonAsync(
+        "/api/v1/notifications/phone/forget", new { installationId }, Cancellation);
 
     public Task<JsonElement> ReadDataAsync() =>
         client.GetFromJsonAsync<JsonElement>("/api/v1/sync", Cancellation);

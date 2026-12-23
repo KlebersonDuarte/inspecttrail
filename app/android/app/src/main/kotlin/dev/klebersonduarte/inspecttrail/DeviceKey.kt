@@ -3,8 +3,10 @@ package dev.klebersonduarte.inspecttrail
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.security.InvalidKeyException
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
@@ -78,8 +80,15 @@ class DeviceKey : MethodChannel.MethodCallHandler {
         }
 
     companion object {
-        const val CHANNEL = "dev.klebersonduarte.inspecttrail/device_key"
+        private const val CHANNEL = "dev.klebersonduarte.inspecttrail/device_key"
         private const val PROVIDER = "AndroidKeyStore"
         private const val ALGORITHM = "SHA256withECDSA"
+
+        fun register(messenger: BinaryMessenger) = MethodChannel(
+            messenger,
+            CHANNEL,
+            StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        ).setMethodCallHandler(DeviceKey())
     }
 }

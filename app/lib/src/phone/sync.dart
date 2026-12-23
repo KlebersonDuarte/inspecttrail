@@ -11,6 +11,7 @@ import '../json.dart';
 import '../session/session.dart';
 import '../session/session_problem.dart';
 import '../today.dart';
+import 'background_sending.dart';
 import 'evidence/device_key.dart';
 import 'evidence/server_receipt.dart';
 import 'store/inspection_store.dart';
@@ -58,6 +59,7 @@ class SyncController extends Notifier<SyncStatus> {
     _current = null;
     _failures = 0;
     ref.onDispose(() => _timer?.cancel());
+    ref.read(backgroundSendingProvider).onAsked(_answerSystem);
     if (ref.watch(signedInUserProvider) == null) return const SyncStatus();
     final lifecycle = AppLifecycleListener(
       onHide: () => _timer?.cancel(),
@@ -85,8 +87,27 @@ class SyncController extends Notifier<SyncStatus> {
   /// Something new is waiting, also when the sending already passed.
   Future<SessionProblem?> send() {
     _again = _current != null;
+    if (ref.read(signedInUserProvider) case final user?) {
+      unawaited(_leaveToSystem(user));
+    }
     return run();
   }
+
+  /// Returns whether there is nothing left to try while nobody is looking.
+  Future<bool> sendForSystem() async {
+    final problem = await run();
+    if (!ref.mounted) return false;
+    final user = ref.read(signedInUserProvider);
+    if (user == null || !(problem?.isTemporary ?? true)) return true;
+    return (await ref.read(deliveryStoreProvider).waiting(user)).isEmpty;
+  }
+
+  Future<bool> _answerSystem() async =>
+      switch (ref.mounted ? ref.read(sessionProvider) : null) {
+        SignedIn() => sendForSystem(),
+        SignedOut() => true,
+        _ => false,
+      };
 
   Future<void> tryAgain(String inspectionId) async {
     await ref.read(deliveryStoreProvider).tryAgain(inspectionId);
@@ -94,6 +115,12 @@ class SyncController extends Notifier<SyncStatus> {
   }
 
   void _wake() => unawaited(run());
+
+  static bool get _onScreen => !const {
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.detached,
+  }.contains(WidgetsBinding.instance.lifecycleState);
 
   bool _isCurrent(int session) => ref.mounted && _session == session;
 
@@ -114,7 +141,19 @@ class SyncController extends Notifier<SyncStatus> {
     } while (_again && problem == null);
     state = SyncStatus(problem: problem);
     _schedule(problem);
+    await _leaveToSystem(user);
     return problem;
+  }
+
+  /// The phone may be put away at any moment, also before the first attempt.
+  Future<void> _leaveToSystem(String user) async {
+    try {
+      final waiting = await ref.read(deliveryStoreProvider).waiting(user);
+      if (waiting.isEmpty || !ref.mounted) return;
+      await ref.read(backgroundSendingProvider).schedule();
+    } on Exception catch (error) {
+      debugPrint('Not left to the system: ${error.runtimeType}');
+    }
   }
 
   void _schedule(SessionProblem? problem) {
@@ -122,7 +161,7 @@ class SyncController extends Notifier<SyncStatus> {
         ? _waitToUpdate
         : _waitToTryAgain[min(_failures, _waitToTryAgain.length - 1)];
     _failures = problem == null ? 0 : _failures + 1;
-    _timer = Timer(wait, _wake);
+    if (_onScreen) _timer = Timer(wait, _wake);
   }
 
   Future<SessionProblem?> _round(int session, String user) async {
