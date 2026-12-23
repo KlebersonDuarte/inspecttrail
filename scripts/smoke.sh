@@ -106,21 +106,29 @@ check "supervisor accepts the phone" 200 "$(status "$(send POST "/devices/$(fiel
 
 published=$(call /api/v1/sync -H "Authorization: Bearer $ana" \
   | grep -o "{[^{}]*\"checklistId\":\"$checklist\"[^{}]*\"items\":\[{[^}]*}")
-inspection=$(uuid) photo=$(uuid)
-cat >"$work/inspection.json" <<JSON
-{"formatVersion":3,"inspectionId":"$inspection","assignmentId":null,"correctionOf":null,
+question=$(field id <<<"${published#*items}")
+json_text() { if [[ -n "$1" ]]; then echo "\"$1\""; else echo null; fi; }
+
+send_inspection() {
+  inspection=$(uuid) photo=$(uuid)
+  cat >"$work/inspection.json" <<JSON
+{"formatVersion":3,"inspectionId":"$inspection","assignmentId":$(json_text "$1"),"correctionOf":$(json_text "$2"),
 "equipment":{"id":"$equipment","code":"$code","name":"Smoke $run",
 "site":{"id":"$site","name":"Smoke $run"}},
 "checklist":{"versionId":"$(field versionId <<<"$published")","number":2},"technicianId":"$technician",
 "deviceKeySha256":"$(sha "$work/phone.der")","startedAt":"$(date -u +%FT%TZ)","finishedAt":"$(date -u +%FT%TZ)",
-"result":"failed","answers":[{"itemId":"$(field id <<<"${published#*items}")","prompt":"Second text","value":"fail",
+"result":"failed","answers":[{"itemId":"$question","prompt":"Second text","value":"fail",
 "notApplicable":false,"note":"","failed":true}],"siteSignature":null,"siteSignatureAbsence":"Automatic check",
-"files":[{"id":"$photo","itemId":"$(field id <<<"${published#*items}")","kind":"photo","type":"image/jpeg",
+"files":[{"id":"$photo","itemId":"$question","kind":"photo","type":"image/jpeg",
 "size":$(wc -c <samples/photo.jpg | tr -d ' '),"sha256":"$(sha samples/photo.jpg)"}]}
 JSON
-openssl dgst -sha256 -sign "$work/phone.pem" -out "$work/seal" "$work/inspection.json"
-seal=(-H "X-Signature: $(openssl base64 -A -in "$work/seal")")
-answer=$(put "/inspections/$inspection" "$work/inspection.json" "${seal[@]}")
+  openssl dgst -sha256 -sign "$work/phone.pem" -out "$work/seal" "$work/inspection.json"
+  put "/inspections/$inspection" "$work/inspection.json" \
+    -H "X-Signature: $(openssl base64 -A -in "$work/seal")" >"$work/answer"
+}
+
+send_inspection "" ""
+answer=$(<"$work/answer")
 check "sealed inspection is stored" 200 "$(status "$answer")"
 contains "server asks for the photo" "$photo" "$(sed 's/.*missingFiles//' <<<"$answer")"
 contains "supervisor sees that it is still arriving" "$inspection" "$(call /api/v1/inspections/arriving "${as_carla[@]}")"
@@ -136,6 +144,26 @@ sed 's/"value":"fail"/"value":"pass"/' "$work/evidence.zip" >"$work/changed.zip"
 answer=$(verify changed.zip || true)
 contains "independent verifier refuses a changed answer" CHANGED "$answer"
 contains "and names what changed" "FAILED  The answers" "$answer"
+
+returned=$inspection
+back="{\"reason\":\"Photograph it again\",\"technicianId\":\"$technician\",\"dueOn\":\"$(date +%F)\"}"
+check "technician does not review" 403 \
+  "$(status "$(call "/api/v1/inspections/$returned/approve" -X POST -H "Authorization: Bearer $ana")")"
+check "inspection is returned" 200 "$(status "$(send POST "/inspections/$returned/return" "$back")")"
+check "the decision is final" already_reviewed "$(field code <<<"$(send POST "/inspections/$returned/approve" '{}')")"
+answer=$(call /api/v1/sync -H "Authorization: Bearer $ana" | grep -o "{[^{}]*\"correctionOf\":\"$returned\"[^{}]*}")
+contains "technician receives the reason" "Photograph it again" "$answer"
+send_inspection "$(field id <<<"$answer")" "$returned"
+check "correction is stored" 200 "$(status "$(<"$work/answer")")"
+check "its photo is stored" 200 "$(status "$(put "/inspections/$inspection/files/$photo" samples/photo.jpg)")"
+contains "correction returns a receipt" '"receipt":{"sequence"' "$(complete)"
+contains "returned inspection leads to it" "$inspection" "$(call "/api/v1/inspections/$returned" "${as_carla[@]}")"
+check "correction is approved" 200 "$(status "$(send POST "/inspections/$inspection/approve" '{}')")"
+curl -fsS "$api/api/v1/inspections/$inspection/package" "${as_carla[@]}" -o "$work/correction.zip"
+contains "independent verifier accepts the correction" AUTHENTIC "$(verify correction.zip || true)"
+curl -fsS "$api/api/v1/inspections/$inspection/report?timeZone=America/Sao_Paulo" "${as_carla[@]}" -o "$work/report.pdf"
+check "report is a PDF" "%PDF-" "$(head -c 5 "$work/report.pdf")"
+[[ -z "${KEEP_REPORT:-}" ]] || cp "$work/report.pdf" "$KEEP_REPORT"
 
 contains "every stored seal is whole" "0 problems" \
   "$(MSYS_NO_PATHCONV=1 ${COMPOSE:-docker compose} exec -T api dotnet InspectTrail.Api.dll verify-store 2>&1 | tail -1)"
