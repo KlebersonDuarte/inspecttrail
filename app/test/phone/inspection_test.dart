@@ -612,6 +612,11 @@ void main() {
       expect(fresh.id, isNot(id));
     });
 
+    testWidgets('are explained with readable text', (tester) async {
+      await openOldDraft(tester, size: const Size(390, 700));
+      await expectReadableWhileScrolling(tester, 'old draft');
+    });
+
     testWidgets('are explained on a small phone with large text', (
       tester,
     ) async {

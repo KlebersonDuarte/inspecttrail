@@ -71,6 +71,22 @@ Future<void> expectReadable(WidgetTester tester, String screen) async {
   expect(problems, isEmpty, reason: screen);
 }
 
+/// Stops along the way, because the background may change behind the text.
+Future<void> expectReadableWhileScrolling(
+  WidgetTester tester,
+  String screen,
+) async {
+  final position = tester
+      .state<ScrollableState>(find.byType(Scrollable).first)
+      .position;
+  for (var offset = 0.0; ; offset += 45) {
+    position.jumpTo(min(offset, position.maxScrollExtent));
+    await tester.pump();
+    await expectReadable(tester, '$screen at ${position.pixels.round()}');
+    if (offset >= position.maxScrollExtent) return;
+  }
+}
+
 bool _isDisabled(Element element) {
   var disabled = false;
   element.visitAncestorElements((ancestor) {

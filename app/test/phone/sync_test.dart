@@ -670,6 +670,48 @@ void main() {
     });
   }
 
+  for (final brightness in Brightness.values) {
+    testWidgets('text stays readable while it scrolls in the '
+        '${brightness.name} theme', (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final (database, ids) = await finishedOffline(
+        technicianServer(),
+        equipment: ['e4', 'e7', 'e10'],
+      );
+      final deliveries = DeliveryStore(database);
+      await deliveries.markSent(ids[0], now, receiptFor(ids[0], const []));
+      await deliveries.markRefused(ids[1], 'The checklist is another one.');
+      await openPhone(
+        tester,
+        database: database,
+        size: const Size(390, 700),
+        server: (_) => throw http.ClientException('offline'),
+      );
+      await expectReadableWhileScrolling(tester, 'home');
+
+      await tester.dragUntilVisible(
+        find.text('EQ-000007').hitTestable(),
+        find.byType(Scrollable).first,
+        const Offset(0, 100),
+      );
+      await tester.tap(find.text('EQ-000007'));
+      await tester.pumpAndSettle();
+      await expectReadableWhileScrolling(tester, 'review');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.dragUntilVisible(
+        find.text('EQ-000001').hitTestable(),
+        find.byType(Scrollable).first,
+        const Offset(0, 100),
+      );
+      await tester.tap(find.text('EQ-000001'));
+      await tester.pumpAndSettle();
+      await expectReadableWhileScrolling(tester, 'equipment');
+    });
+  }
+
   testWidgets('sent inspections start at the same margin', (tester) async {
     final (database, ids) = await finishedOffline(
       technicianServer(),

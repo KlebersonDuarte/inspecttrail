@@ -74,9 +74,10 @@ class SideOverflow extends CustomClipper<Rect> {
   bool shouldReclip(SideOverflow old) => false;
 }
 
-/// A factory wall: enamel above, darker paint below.
+/// A factory wall: enamel above, and darker paint below on a page that does not
+/// scroll. Text that scrolls over the darker paint cannot be read.
 class PaintedWall extends StatelessWidget {
-  const PaintedWall({required this.child, this.dado = 0.3, super.key});
+  const PaintedWall({required this.child, this.dado = 0, super.key});
 
   final Widget child;
   final double dado;
@@ -96,9 +97,10 @@ class _WallPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = palette.wall);
+    if (dado == 0) return;
     final top = size.height * (1 - dado);
     canvas
-      ..drawRect(Offset.zero & size, Paint()..color = palette.wall)
       ..drawRect(
         Rect.fromLTRB(0, top, size.width, size.height),
         Paint()..color = palette.structure,

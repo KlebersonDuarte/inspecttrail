@@ -86,7 +86,6 @@ class HomeScreen extends ConsumerWidget {
 
     return Scaffold(
       body: PaintedWall(
-        dado: 0.16,
         child: SafeArea(
           bottom: false,
           child: RefreshIndicator(
