@@ -1,12 +1,16 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../evidence/device_key.dart';
 import '../inspection/document.dart';
 import '../inspection/rules.dart';
 import 'phone_database.dart';
 
+const maximumPhotosOfItem = 5;
+const maximumPhotos = 40;
+
 class WorkItem {
-  const WorkItem({
+  WorkItem({
     required this.equipment,
     required this.site,
     this.version,
@@ -14,6 +18,8 @@ class WorkItem {
     this.assignment,
     this.inspection,
     this.answers = const {},
+    this.files = const [],
+    this.receipt,
   });
 
   final Equipment equipment;
@@ -25,6 +31,10 @@ class WorkItem {
   final Assignment? assignment;
   final Inspection? inspection;
   final Map<String, Answer> answers;
+  final List<EvidenceFile> files;
+
+  /// The number that the server gave when it received the inspection.
+  final int? receipt;
 
   WorkItem withInspection(Inspection inspection) => WorkItem(
     equipment: equipment,
@@ -34,9 +44,27 @@ class WorkItem {
     assignment: assignment,
     inspection: inspection,
     answers: answers,
+    files: files,
+    receipt: receipt,
   );
 
-  Assessment get assessment => Assessment(items, answers);
+  late final assessment = Assessment(items, answers, {
+    for (final file in files) ?file.itemId,
+  });
+
+  List<EvidenceFile> photosOf(String itemId) => [
+    for (final file in files)
+      if (file.itemId == itemId) file,
+  ];
+
+  int get photoCount =>
+      files.where((file) => file.kind == FileKind.photo).length;
+
+  EvidenceFile? get signature =>
+      files.where((file) => file.kind == FileKind.siteSignature).firstOrNull;
+
+  bool get isSigned =>
+      signature != null || inspection?.signatureAbsence != null;
 
   bool get canStart => equipment.available && items.isNotEmpty;
 
@@ -91,10 +119,27 @@ class Work {
       b.inspection!.finishedAt!.compareTo(a.inspection!.finishedAt!);
 }
 
+class SealedInspection {
+  const SealedInspection({
+    required this.document,
+    required this.seal,
+    required this.deviceKey,
+  });
+
+  final Uint8List document;
+  final Uint8List seal;
+  final Uint8List deviceKey;
+}
+
+class PhotoLimitException implements Exception {
+  const PhotoLimitException();
+}
+
 class InspectionStore {
-  const InspectionStore(this._db);
+  const InspectionStore(this._db, this._key);
 
   final PhoneDatabase _db;
+  final DeviceKey _key;
 
   Stream<Work> watchWork(String technicianId) =>
       _watch(() => _loadWork(technicianId));
@@ -144,10 +189,128 @@ class InspectionStore {
         return inspection.id;
       });
 
-  Future<void> saveAnswer(Answer answer) => _db.transaction(() async {
-    await _requireDraft(answer.inspectionId);
+  /// Tells if the signature of the site was dropped, because it was given to
+  /// other answers.
+  Future<bool> saveAnswer(Answer answer) => _db.transaction(() async {
+    final inspection = await _requireDraft(answer.inspectionId);
+    final previous =
+        await (_db.select(_db.answers)..where(
+              (row) =>
+                  row.inspectionId.equals(answer.inspectionId) &
+                  row.itemId.equals(answer.itemId),
+            ))
+            .getSingleOrNull();
+    if (previous == answer) return false;
     await _db.into(_db.answers).insertOnConflictUpdate(answer);
+    return _dropSignature(inspection);
   });
+
+  Future<bool> addPhoto(
+    String inspectionId,
+    String itemId,
+    Uint8List content,
+    DateTime now,
+  ) => _db.transaction(() async {
+    final inspection = await _requireDraft(inspectionId);
+    final photos =
+        await (_db.select(_db.evidenceFiles)..where(
+              (row) =>
+                  row.inspectionId.equals(inspectionId) &
+                  row.kind.equalsValue(FileKind.photo),
+            ))
+            .get();
+    if (photos.length >= maximumPhotos ||
+        photos.where((file) => file.itemId == itemId).length >=
+            maximumPhotosOfItem) {
+      throw const PhotoLimitException();
+    }
+    await _addFile(inspectionId, FileKind.photo, content, now, itemId: itemId);
+    return _dropSignature(inspection);
+  });
+
+  Future<bool> removePhoto(String inspectionId, String fileId) =>
+      _db.transaction(() async {
+        final inspection = await _requireDraft(inspectionId);
+        await (_db.delete(_db.evidenceFiles)..where(
+              (row) =>
+                  row.id.equals(fileId) & row.inspectionId.equals(inspectionId),
+            ))
+            .go();
+        return _dropSignature(inspection);
+      });
+
+  Future<void> sign(
+    String inspectionId,
+    String name,
+    Uint8List drawing,
+    DateTime now,
+  ) => _db.transaction(() async {
+    await _dropSignature(await _requireDraft(inspectionId));
+    await _addFile(inspectionId, FileKind.siteSignature, drawing, now);
+    await _change(
+      inspectionId,
+      InspectionsCompanion(
+        signerName: Value(name),
+        signatureAbsence: const Value(null),
+      ),
+    );
+  });
+
+  Future<void> explainAbsence(String inspectionId, String reason) =>
+      _db.transaction(() async {
+        await _dropSignature(await _requireDraft(inspectionId));
+        await _change(
+          inspectionId,
+          InspectionsCompanion(signatureAbsence: Value(reason)),
+        );
+      });
+
+  Future<Uint8List?> contentOf(String fileId) =>
+      (_db.select(_db.evidenceContents)
+            ..where((row) => row.fileId.equals(fileId)))
+          .map((row) => row.content)
+          .getSingleOrNull();
+
+  Future<void> _addFile(
+    String inspectionId,
+    FileKind kind,
+    Uint8List content,
+    DateTime now, {
+    String? itemId,
+  }) async {
+    final id = const Uuid().v4();
+    await _db
+        .into(_db.evidenceFiles)
+        .insert(
+          EvidenceFile(
+            id: id,
+            inspectionId: inspectionId,
+            itemId: itemId,
+            kind: kind,
+            size: content.length,
+            sha256: fingerprint(content),
+            createdAt: now,
+          ),
+        );
+    await _db
+        .into(_db.evidenceContents)
+        .insert(EvidenceContent(fileId: id, content: content));
+  }
+
+  Future<bool> _dropSignature(Inspection inspection) async {
+    if (inspection.signerName == null) return false;
+    await (_db.delete(_db.evidenceFiles)..where(
+          (row) =>
+              row.inspectionId.equals(inspection.id) &
+              row.kind.equalsValue(FileKind.siteSignature),
+        ))
+        .go();
+    await _change(
+      inspection.id,
+      const InspectionsCompanion(signerName: Value(null)),
+    );
+    return true;
+  }
 
   Future<InspectionResult> finish(String id, DateTime now) =>
       _db.transaction(() async {
@@ -157,8 +320,8 @@ class InspectionStore {
           inspection: inspection,
         );
         final assessment = item!.assessment;
-        if (!assessment.isComplete) {
-          throw StateError('The inspection still has unanswered items.');
+        if (!assessment.isComplete || !item.isSigned) {
+          throw StateError('The inspection still has something missing.');
         }
         final finished = inspection.copyWith(
           finishedAt: Value(now),
@@ -167,29 +330,61 @@ class InspectionStore {
             (await _assignmentOf(inspection))?.id ?? inspection.assignmentId,
           ),
         );
-        await _db
-            .update(_db.inspections)
-            .replace(
-              finished.copyWith(
-                document: Value(writeDocument(item.withInspection(finished))),
-              ),
-            );
+        await _seal(item.withInspection(finished));
         return assessment.result;
       });
 
-  /// An inspection finished before the phone could send has no document yet.
-  Future<Uint8List> documentOf(String id) => _db.transaction(() async {
+  /// An older version of the application finished inspections without a seal.
+  Future<SealedInspection> sealed(String id) => _db.transaction(() async {
     final inspection = await _inspection(id);
-    if (inspection.document case final document?) return document;
-    final item = await _describe(
-      inspection.equipmentId,
-      inspection: inspection,
+    if (inspection case Inspection(
+      :final document?,
+      :final seal?,
+      :final deviceKey?,
+    )) {
+      return SealedInspection(
+        document: document,
+        seal: seal,
+        deviceKey: deviceKey,
+      );
+    }
+    final unsealed = inspection.copyWith(
+      signatureAbsence: const Value(
+        'Finished before this app collected signatures.',
+      ),
     );
-    final document = writeDocument(item!);
-    await (_db.update(_db.inspections)..where((row) => row.id.equals(id)))
-        .write(InspectionsCompanion(document: Value(document)));
-    return document;
+    final item = await _describe(unsealed.equipmentId, inspection: unsealed);
+    return _seal(item!);
   });
+
+  Future<SealedInspection> _seal(WorkItem work) async {
+    final inspection = work.inspection!;
+    final deviceKey = await _key.publicKey(inspection.technicianId);
+    final document = writeDocument(work, deviceKey);
+    final seal = await _key.sign(
+      inspection.technicianId,
+      publicKey: deviceKey,
+      content: document,
+    );
+    await _db
+        .update(_db.inspections)
+        .replace(
+          inspection.copyWith(
+            document: Value(document),
+            seal: Value(seal),
+            deviceKey: Value(deviceKey),
+          ),
+        );
+    return SealedInspection(
+      document: document,
+      seal: seal,
+      deviceKey: deviceKey,
+    );
+  }
+
+  Future<void> _change(String id, InspectionsCompanion change) => (_db.update(
+    _db.inspections,
+  )..where((row) => row.id.equals(id))).write(change);
 
   Future<void> discard(String id) => _db.transaction(() async {
     await _requireDraft(id);
@@ -300,6 +495,17 @@ class InspectionStore {
         : await (_db.select(
             _db.answers,
           )..where((row) => row.inspectionId.equals(inspection.id))).get();
+    final files = inspection == null
+        ? const <EvidenceFile>[]
+        : await (_db.select(_db.evidenceFiles)
+                ..where((row) => row.inspectionId.equals(inspection.id))
+                ..orderBy([(row) => OrderingTerm.asc(row.rowId)]))
+              .get();
+    final receipt = inspection == null
+        ? null
+        : await (_db.select(_db.receipts)
+                ..where((row) => row.inspectionId.equals(inspection.id)))
+              .getSingleOrNull();
     return WorkItem(
       equipment: equipment,
       site: site,
@@ -308,6 +514,8 @@ class InspectionStore {
       assignment: assignment,
       inspection: inspection,
       answers: {for (final answer in answers) answer.itemId: answer},
+      files: files,
+      receipt: receipt?.sequence,
     );
   }
 
@@ -321,6 +529,8 @@ class InspectionStore {
           _db.assignments,
           _db.inspections,
           _db.answers,
+          _db.evidenceFiles,
+          _db.receipts,
         },
       )
       .watch()

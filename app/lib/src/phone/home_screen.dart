@@ -299,6 +299,7 @@ class _SyncLine extends StatelessWidget {
           switch (problem) {
             SessionProblem.storage => 'The phone is out of space',
             SessionProblem.unavailable => 'The server did not answer',
+            SessionProblem.phoneBlocked => 'A supervisor blocked this phone',
             _ => 'No connection',
           },
           if (when != null) 'Updated $when',

@@ -2442,6 +2442,48 @@ class $InspectionsTable extends Inspections
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _signerNameMeta = const VerificationMeta(
+    'signerName',
+  );
+  @override
+  late final GeneratedColumn<String> signerName = GeneratedColumn<String>(
+    'signer_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _signatureAbsenceMeta = const VerificationMeta(
+    'signatureAbsence',
+  );
+  @override
+  late final GeneratedColumn<String> signatureAbsence = GeneratedColumn<String>(
+    'signature_absence',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sealMeta = const VerificationMeta('seal');
+  @override
+  late final GeneratedColumn<Uint8List> seal = GeneratedColumn<Uint8List>(
+    'seal',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _deviceKeyMeta = const VerificationMeta(
+    'deviceKey',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> deviceKey = GeneratedColumn<Uint8List>(
+    'device_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2456,6 +2498,10 @@ class $InspectionsTable extends Inspections
     document,
     refusal,
     sentAt,
+    signerName,
+    signatureAbsence,
+    seal,
+    deviceKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2545,6 +2591,33 @@ class $InspectionsTable extends Inspections
         sentAt.isAcceptableOrUnknown(data['sent_at']!, _sentAtMeta),
       );
     }
+    if (data.containsKey('signer_name')) {
+      context.handle(
+        _signerNameMeta,
+        signerName.isAcceptableOrUnknown(data['signer_name']!, _signerNameMeta),
+      );
+    }
+    if (data.containsKey('signature_absence')) {
+      context.handle(
+        _signatureAbsenceMeta,
+        signatureAbsence.isAcceptableOrUnknown(
+          data['signature_absence']!,
+          _signatureAbsenceMeta,
+        ),
+      );
+    }
+    if (data.containsKey('seal')) {
+      context.handle(
+        _sealMeta,
+        seal.isAcceptableOrUnknown(data['seal']!, _sealMeta),
+      );
+    }
+    if (data.containsKey('device_key')) {
+      context.handle(
+        _deviceKeyMeta,
+        deviceKey.isAcceptableOrUnknown(data['device_key']!, _deviceKeyMeta),
+      );
+    }
     return context;
   }
 
@@ -2606,6 +2679,22 @@ class $InspectionsTable extends Inspections
         DriftSqlType.dateTime,
         data['${effectivePrefix}sent_at'],
       ),
+      signerName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signer_name'],
+      ),
+      signatureAbsence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}signature_absence'],
+      ),
+      seal: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}seal'],
+      ),
+      deviceKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}device_key'],
+      ),
     );
   }
 
@@ -2635,6 +2724,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
   final Uint8List? document;
   final String? refusal;
   final DateTime? sentAt;
+  final String? signerName;
+  final String? signatureAbsence;
+  final Uint8List? seal;
+  final Uint8List? deviceKey;
   const Inspection({
     required this.id,
     required this.technicianId,
@@ -2648,6 +2741,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     this.document,
     this.refusal,
     this.sentAt,
+    this.signerName,
+    this.signatureAbsence,
+    this.seal,
+    this.deviceKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2682,6 +2779,18 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     if (!nullToAbsent || sentAt != null) {
       map['sent_at'] = Variable<DateTime>(sentAt);
     }
+    if (!nullToAbsent || signerName != null) {
+      map['signer_name'] = Variable<String>(signerName);
+    }
+    if (!nullToAbsent || signatureAbsence != null) {
+      map['signature_absence'] = Variable<String>(signatureAbsence);
+    }
+    if (!nullToAbsent || seal != null) {
+      map['seal'] = Variable<Uint8List>(seal);
+    }
+    if (!nullToAbsent || deviceKey != null) {
+      map['device_key'] = Variable<Uint8List>(deviceKey);
+    }
     return map;
   }
 
@@ -2711,6 +2820,16 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       sentAt: sentAt == null && nullToAbsent
           ? const Value.absent()
           : Value(sentAt),
+      signerName: signerName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signerName),
+      signatureAbsence: signatureAbsence == null && nullToAbsent
+          ? const Value.absent()
+          : Value(signatureAbsence),
+      seal: seal == null && nullToAbsent ? const Value.absent() : Value(seal),
+      deviceKey: deviceKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deviceKey),
     );
   }
 
@@ -2736,6 +2855,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       document: serializer.fromJson<Uint8List?>(json['document']),
       refusal: serializer.fromJson<String?>(json['refusal']),
       sentAt: serializer.fromJson<DateTime?>(json['sentAt']),
+      signerName: serializer.fromJson<String?>(json['signerName']),
+      signatureAbsence: serializer.fromJson<String?>(json['signatureAbsence']),
+      seal: serializer.fromJson<Uint8List?>(json['seal']),
+      deviceKey: serializer.fromJson<Uint8List?>(json['deviceKey']),
     );
   }
   @override
@@ -2758,6 +2881,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       'document': serializer.toJson<Uint8List?>(document),
       'refusal': serializer.toJson<String?>(refusal),
       'sentAt': serializer.toJson<DateTime?>(sentAt),
+      'signerName': serializer.toJson<String?>(signerName),
+      'signatureAbsence': serializer.toJson<String?>(signatureAbsence),
+      'seal': serializer.toJson<Uint8List?>(seal),
+      'deviceKey': serializer.toJson<Uint8List?>(deviceKey),
     };
   }
 
@@ -2774,6 +2901,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     Value<Uint8List?> document = const Value.absent(),
     Value<String?> refusal = const Value.absent(),
     Value<DateTime?> sentAt = const Value.absent(),
+    Value<String?> signerName = const Value.absent(),
+    Value<String?> signatureAbsence = const Value.absent(),
+    Value<Uint8List?> seal = const Value.absent(),
+    Value<Uint8List?> deviceKey = const Value.absent(),
   }) => Inspection(
     id: id ?? this.id,
     technicianId: technicianId ?? this.technicianId,
@@ -2787,6 +2918,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     document: document.present ? document.value : this.document,
     refusal: refusal.present ? refusal.value : this.refusal,
     sentAt: sentAt.present ? sentAt.value : this.sentAt,
+    signerName: signerName.present ? signerName.value : this.signerName,
+    signatureAbsence: signatureAbsence.present
+        ? signatureAbsence.value
+        : this.signatureAbsence,
+    seal: seal.present ? seal.value : this.seal,
+    deviceKey: deviceKey.present ? deviceKey.value : this.deviceKey,
   );
   Inspection copyWithCompanion(InspectionsCompanion data) {
     return Inspection(
@@ -2810,6 +2947,14 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       document: data.document.present ? data.document.value : this.document,
       refusal: data.refusal.present ? data.refusal.value : this.refusal,
       sentAt: data.sentAt.present ? data.sentAt.value : this.sentAt,
+      signerName: data.signerName.present
+          ? data.signerName.value
+          : this.signerName,
+      signatureAbsence: data.signatureAbsence.present
+          ? data.signatureAbsence.value
+          : this.signatureAbsence,
+      seal: data.seal.present ? data.seal.value : this.seal,
+      deviceKey: data.deviceKey.present ? data.deviceKey.value : this.deviceKey,
     );
   }
 
@@ -2827,7 +2972,11 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           ..write('delivery: $delivery, ')
           ..write('document: $document, ')
           ..write('refusal: $refusal, ')
-          ..write('sentAt: $sentAt')
+          ..write('sentAt: $sentAt, ')
+          ..write('signerName: $signerName, ')
+          ..write('signatureAbsence: $signatureAbsence, ')
+          ..write('seal: $seal, ')
+          ..write('deviceKey: $deviceKey')
           ..write(')'))
         .toString();
   }
@@ -2846,6 +2995,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     $driftBlobEquality.hash(document),
     refusal,
     sentAt,
+    signerName,
+    signatureAbsence,
+    $driftBlobEquality.hash(seal),
+    $driftBlobEquality.hash(deviceKey),
   );
   @override
   bool operator ==(Object other) =>
@@ -2862,7 +3015,11 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           other.delivery == this.delivery &&
           $driftBlobEquality.equals(other.document, this.document) &&
           other.refusal == this.refusal &&
-          other.sentAt == this.sentAt);
+          other.sentAt == this.sentAt &&
+          other.signerName == this.signerName &&
+          other.signatureAbsence == this.signatureAbsence &&
+          $driftBlobEquality.equals(other.seal, this.seal) &&
+          $driftBlobEquality.equals(other.deviceKey, this.deviceKey));
 }
 
 class InspectionsCompanion extends UpdateCompanion<Inspection> {
@@ -2878,6 +3035,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
   final Value<Uint8List?> document;
   final Value<String?> refusal;
   final Value<DateTime?> sentAt;
+  final Value<String?> signerName;
+  final Value<String?> signatureAbsence;
+  final Value<Uint8List?> seal;
+  final Value<Uint8List?> deviceKey;
   final Value<int> rowid;
   const InspectionsCompanion({
     this.id = const Value.absent(),
@@ -2892,6 +3053,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     this.document = const Value.absent(),
     this.refusal = const Value.absent(),
     this.sentAt = const Value.absent(),
+    this.signerName = const Value.absent(),
+    this.signatureAbsence = const Value.absent(),
+    this.seal = const Value.absent(),
+    this.deviceKey = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InspectionsCompanion.insert({
@@ -2907,6 +3072,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     this.document = const Value.absent(),
     this.refusal = const Value.absent(),
     this.sentAt = const Value.absent(),
+    this.signerName = const Value.absent(),
+    this.signatureAbsence = const Value.absent(),
+    this.seal = const Value.absent(),
+    this.deviceKey = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        technicianId = Value(technicianId),
@@ -2926,6 +3095,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Expression<Uint8List>? document,
     Expression<String>? refusal,
     Expression<DateTime>? sentAt,
+    Expression<String>? signerName,
+    Expression<String>? signatureAbsence,
+    Expression<Uint8List>? seal,
+    Expression<Uint8List>? deviceKey,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2941,6 +3114,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       if (document != null) 'document': document,
       if (refusal != null) 'refusal': refusal,
       if (sentAt != null) 'sent_at': sentAt,
+      if (signerName != null) 'signer_name': signerName,
+      if (signatureAbsence != null) 'signature_absence': signatureAbsence,
+      if (seal != null) 'seal': seal,
+      if (deviceKey != null) 'device_key': deviceKey,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2958,6 +3135,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Value<Uint8List?>? document,
     Value<String?>? refusal,
     Value<DateTime?>? sentAt,
+    Value<String?>? signerName,
+    Value<String?>? signatureAbsence,
+    Value<Uint8List?>? seal,
+    Value<Uint8List?>? deviceKey,
     Value<int>? rowid,
   }) {
     return InspectionsCompanion(
@@ -2973,6 +3154,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       document: document ?? this.document,
       refusal: refusal ?? this.refusal,
       sentAt: sentAt ?? this.sentAt,
+      signerName: signerName ?? this.signerName,
+      signatureAbsence: signatureAbsence ?? this.signatureAbsence,
+      seal: seal ?? this.seal,
+      deviceKey: deviceKey ?? this.deviceKey,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3020,6 +3205,18 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     if (sentAt.present) {
       map['sent_at'] = Variable<DateTime>(sentAt.value);
     }
+    if (signerName.present) {
+      map['signer_name'] = Variable<String>(signerName.value);
+    }
+    if (signatureAbsence.present) {
+      map['signature_absence'] = Variable<String>(signatureAbsence.value);
+    }
+    if (seal.present) {
+      map['seal'] = Variable<Uint8List>(seal.value);
+    }
+    if (deviceKey.present) {
+      map['device_key'] = Variable<Uint8List>(deviceKey.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3041,6 +3238,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
           ..write('document: $document, ')
           ..write('refusal: $refusal, ')
           ..write('sentAt: $sentAt, ')
+          ..write('signerName: $signerName, ')
+          ..write('signatureAbsence: $signatureAbsence, ')
+          ..write('seal: $seal, ')
+          ..write('deviceKey: $deviceKey, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3421,6 +3622,1065 @@ class AnswersCompanion extends UpdateCompanion<Answer> {
   }
 }
 
+class $EvidenceFilesTable extends EvidenceFiles
+    with TableInfo<$EvidenceFilesTable, EvidenceFile> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EvidenceFilesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _inspectionIdMeta = const VerificationMeta(
+    'inspectionId',
+  );
+  @override
+  late final GeneratedColumn<String> inspectionId = GeneratedColumn<String>(
+    'inspection_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES inspections (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<FileKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<FileKind>($EvidenceFilesTable.$converterkind);
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+    'size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    inspectionId,
+    itemId,
+    kind,
+    size,
+    sha256,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'evidence_files';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EvidenceFile> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('inspection_id')) {
+      context.handle(
+        _inspectionIdMeta,
+        inspectionId.isAcceptableOrUnknown(
+          data['inspection_id']!,
+          _inspectionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inspectionIdMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  EvidenceFile map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EvidenceFile(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      inspectionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inspection_id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      ),
+      kind: $EvidenceFilesTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $EvidenceFilesTable createAlias(String alias) {
+    return $EvidenceFilesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<FileKind, String, String> $converterkind =
+      const EnumNameConverter<FileKind>(FileKind.values);
+}
+
+class EvidenceFile extends DataClass implements Insertable<EvidenceFile> {
+  final String id;
+  final String inspectionId;
+  final String? itemId;
+  final FileKind kind;
+  final int size;
+  final String sha256;
+  final DateTime createdAt;
+  const EvidenceFile({
+    required this.id,
+    required this.inspectionId,
+    this.itemId,
+    required this.kind,
+    required this.size,
+    required this.sha256,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['inspection_id'] = Variable<String>(inspectionId);
+    if (!nullToAbsent || itemId != null) {
+      map['item_id'] = Variable<String>(itemId);
+    }
+    {
+      map['kind'] = Variable<String>(
+        $EvidenceFilesTable.$converterkind.toSql(kind),
+      );
+    }
+    map['size'] = Variable<int>(size);
+    map['sha256'] = Variable<String>(sha256);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  EvidenceFilesCompanion toCompanion(bool nullToAbsent) {
+    return EvidenceFilesCompanion(
+      id: Value(id),
+      inspectionId: Value(inspectionId),
+      itemId: itemId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(itemId),
+      kind: Value(kind),
+      size: Value(size),
+      sha256: Value(sha256),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory EvidenceFile.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EvidenceFile(
+      id: serializer.fromJson<String>(json['id']),
+      inspectionId: serializer.fromJson<String>(json['inspectionId']),
+      itemId: serializer.fromJson<String?>(json['itemId']),
+      kind: $EvidenceFilesTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      size: serializer.fromJson<int>(json['size']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'inspectionId': serializer.toJson<String>(inspectionId),
+      'itemId': serializer.toJson<String?>(itemId),
+      'kind': serializer.toJson<String>(
+        $EvidenceFilesTable.$converterkind.toJson(kind),
+      ),
+      'size': serializer.toJson<int>(size),
+      'sha256': serializer.toJson<String>(sha256),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  EvidenceFile copyWith({
+    String? id,
+    String? inspectionId,
+    Value<String?> itemId = const Value.absent(),
+    FileKind? kind,
+    int? size,
+    String? sha256,
+    DateTime? createdAt,
+  }) => EvidenceFile(
+    id: id ?? this.id,
+    inspectionId: inspectionId ?? this.inspectionId,
+    itemId: itemId.present ? itemId.value : this.itemId,
+    kind: kind ?? this.kind,
+    size: size ?? this.size,
+    sha256: sha256 ?? this.sha256,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  EvidenceFile copyWithCompanion(EvidenceFilesCompanion data) {
+    return EvidenceFile(
+      id: data.id.present ? data.id.value : this.id,
+      inspectionId: data.inspectionId.present
+          ? data.inspectionId.value
+          : this.inspectionId,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      size: data.size.present ? data.size.value : this.size,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EvidenceFile(')
+          ..write('id: $id, ')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('size: $size, ')
+          ..write('sha256: $sha256, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, inspectionId, itemId, kind, size, sha256, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EvidenceFile &&
+          other.id == this.id &&
+          other.inspectionId == this.inspectionId &&
+          other.itemId == this.itemId &&
+          other.kind == this.kind &&
+          other.size == this.size &&
+          other.sha256 == this.sha256 &&
+          other.createdAt == this.createdAt);
+}
+
+class EvidenceFilesCompanion extends UpdateCompanion<EvidenceFile> {
+  final Value<String> id;
+  final Value<String> inspectionId;
+  final Value<String?> itemId;
+  final Value<FileKind> kind;
+  final Value<int> size;
+  final Value<String> sha256;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const EvidenceFilesCompanion({
+    this.id = const Value.absent(),
+    this.inspectionId = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.size = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EvidenceFilesCompanion.insert({
+    required String id,
+    required String inspectionId,
+    this.itemId = const Value.absent(),
+    required FileKind kind,
+    required int size,
+    required String sha256,
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       inspectionId = Value(inspectionId),
+       kind = Value(kind),
+       size = Value(size),
+       sha256 = Value(sha256),
+       createdAt = Value(createdAt);
+  static Insertable<EvidenceFile> custom({
+    Expression<String>? id,
+    Expression<String>? inspectionId,
+    Expression<String>? itemId,
+    Expression<String>? kind,
+    Expression<int>? size,
+    Expression<String>? sha256,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (inspectionId != null) 'inspection_id': inspectionId,
+      if (itemId != null) 'item_id': itemId,
+      if (kind != null) 'kind': kind,
+      if (size != null) 'size': size,
+      if (sha256 != null) 'sha256': sha256,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EvidenceFilesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? inspectionId,
+    Value<String?>? itemId,
+    Value<FileKind>? kind,
+    Value<int>? size,
+    Value<String>? sha256,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return EvidenceFilesCompanion(
+      id: id ?? this.id,
+      inspectionId: inspectionId ?? this.inspectionId,
+      itemId: itemId ?? this.itemId,
+      kind: kind ?? this.kind,
+      size: size ?? this.size,
+      sha256: sha256 ?? this.sha256,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (inspectionId.present) {
+      map['inspection_id'] = Variable<String>(inspectionId.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $EvidenceFilesTable.$converterkind.toSql(kind.value),
+      );
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EvidenceFilesCompanion(')
+          ..write('id: $id, ')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('size: $size, ')
+          ..write('sha256: $sha256, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $EvidenceContentsTable extends EvidenceContents
+    with TableInfo<$EvidenceContentsTable, EvidenceContent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $EvidenceContentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _fileIdMeta = const VerificationMeta('fileId');
+  @override
+  late final GeneratedColumn<String> fileId = GeneratedColumn<String>(
+    'file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES evidence_files (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> content = GeneratedColumn<Uint8List>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [fileId, content];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'evidence_contents';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<EvidenceContent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('file_id')) {
+      context.handle(
+        _fileIdMeta,
+        fileId.isAcceptableOrUnknown(data['file_id']!, _fileIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fileIdMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {fileId};
+  @override
+  EvidenceContent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return EvidenceContent(
+      fileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_id'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}content'],
+      )!,
+    );
+  }
+
+  @override
+  $EvidenceContentsTable createAlias(String alias) {
+    return $EvidenceContentsTable(attachedDatabase, alias);
+  }
+}
+
+class EvidenceContent extends DataClass implements Insertable<EvidenceContent> {
+  final String fileId;
+  final Uint8List content;
+  const EvidenceContent({required this.fileId, required this.content});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['file_id'] = Variable<String>(fileId);
+    map['content'] = Variable<Uint8List>(content);
+    return map;
+  }
+
+  EvidenceContentsCompanion toCompanion(bool nullToAbsent) {
+    return EvidenceContentsCompanion(
+      fileId: Value(fileId),
+      content: Value(content),
+    );
+  }
+
+  factory EvidenceContent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return EvidenceContent(
+      fileId: serializer.fromJson<String>(json['fileId']),
+      content: serializer.fromJson<Uint8List>(json['content']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'fileId': serializer.toJson<String>(fileId),
+      'content': serializer.toJson<Uint8List>(content),
+    };
+  }
+
+  EvidenceContent copyWith({String? fileId, Uint8List? content}) =>
+      EvidenceContent(
+        fileId: fileId ?? this.fileId,
+        content: content ?? this.content,
+      );
+  EvidenceContent copyWithCompanion(EvidenceContentsCompanion data) {
+    return EvidenceContent(
+      fileId: data.fileId.present ? data.fileId.value : this.fileId,
+      content: data.content.present ? data.content.value : this.content,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EvidenceContent(')
+          ..write('fileId: $fileId, ')
+          ..write('content: $content')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(fileId, $driftBlobEquality.hash(content));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is EvidenceContent &&
+          other.fileId == this.fileId &&
+          $driftBlobEquality.equals(other.content, this.content));
+}
+
+class EvidenceContentsCompanion extends UpdateCompanion<EvidenceContent> {
+  final Value<String> fileId;
+  final Value<Uint8List> content;
+  final Value<int> rowid;
+  const EvidenceContentsCompanion({
+    this.fileId = const Value.absent(),
+    this.content = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  EvidenceContentsCompanion.insert({
+    required String fileId,
+    required Uint8List content,
+    this.rowid = const Value.absent(),
+  }) : fileId = Value(fileId),
+       content = Value(content);
+  static Insertable<EvidenceContent> custom({
+    Expression<String>? fileId,
+    Expression<Uint8List>? content,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (fileId != null) 'file_id': fileId,
+      if (content != null) 'content': content,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  EvidenceContentsCompanion copyWith({
+    Value<String>? fileId,
+    Value<Uint8List>? content,
+    Value<int>? rowid,
+  }) {
+    return EvidenceContentsCompanion(
+      fileId: fileId ?? this.fileId,
+      content: content ?? this.content,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (fileId.present) {
+      map['file_id'] = Variable<String>(fileId.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<Uint8List>(content.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('EvidenceContentsCompanion(')
+          ..write('fileId: $fileId, ')
+          ..write('content: $content, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ReceiptsTable extends Receipts with TableInfo<$ReceiptsTable, Receipt> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReceiptsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _inspectionIdMeta = const VerificationMeta(
+    'inspectionId',
+  );
+  @override
+  late final GeneratedColumn<String> inspectionId = GeneratedColumn<String>(
+    'inspection_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sequenceMeta = const VerificationMeta(
+    'sequence',
+  );
+  @override
+  late final GeneratedColumn<int> sequence = GeneratedColumn<int>(
+    'sequence',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> content = GeneratedColumn<Uint8List>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _signatureMeta = const VerificationMeta(
+    'signature',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> signature = GeneratedColumn<Uint8List>(
+    'signature',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keyIdMeta = const VerificationMeta('keyId');
+  @override
+  late final GeneratedColumn<String> keyId = GeneratedColumn<String>(
+    'key_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    inspectionId,
+    sequence,
+    content,
+    signature,
+    keyId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'receipts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Receipt> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('inspection_id')) {
+      context.handle(
+        _inspectionIdMeta,
+        inspectionId.isAcceptableOrUnknown(
+          data['inspection_id']!,
+          _inspectionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inspectionIdMeta);
+    }
+    if (data.containsKey('sequence')) {
+      context.handle(
+        _sequenceMeta,
+        sequence.isAcceptableOrUnknown(data['sequence']!, _sequenceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sequenceMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('signature')) {
+      context.handle(
+        _signatureMeta,
+        signature.isAcceptableOrUnknown(data['signature']!, _signatureMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_signatureMeta);
+    }
+    if (data.containsKey('key_id')) {
+      context.handle(
+        _keyIdMeta,
+        keyId.isAcceptableOrUnknown(data['key_id']!, _keyIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {inspectionId};
+  @override
+  Receipt map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Receipt(
+      inspectionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inspection_id'],
+      )!,
+      sequence: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sequence'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}content'],
+      )!,
+      signature: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}signature'],
+      )!,
+      keyId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key_id'],
+      )!,
+    );
+  }
+
+  @override
+  $ReceiptsTable createAlias(String alias) {
+    return $ReceiptsTable(attachedDatabase, alias);
+  }
+}
+
+class Receipt extends DataClass implements Insertable<Receipt> {
+  final String inspectionId;
+  final int sequence;
+  final Uint8List content;
+  final Uint8List signature;
+  final String keyId;
+  const Receipt({
+    required this.inspectionId,
+    required this.sequence,
+    required this.content,
+    required this.signature,
+    required this.keyId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['inspection_id'] = Variable<String>(inspectionId);
+    map['sequence'] = Variable<int>(sequence);
+    map['content'] = Variable<Uint8List>(content);
+    map['signature'] = Variable<Uint8List>(signature);
+    map['key_id'] = Variable<String>(keyId);
+    return map;
+  }
+
+  ReceiptsCompanion toCompanion(bool nullToAbsent) {
+    return ReceiptsCompanion(
+      inspectionId: Value(inspectionId),
+      sequence: Value(sequence),
+      content: Value(content),
+      signature: Value(signature),
+      keyId: Value(keyId),
+    );
+  }
+
+  factory Receipt.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Receipt(
+      inspectionId: serializer.fromJson<String>(json['inspectionId']),
+      sequence: serializer.fromJson<int>(json['sequence']),
+      content: serializer.fromJson<Uint8List>(json['content']),
+      signature: serializer.fromJson<Uint8List>(json['signature']),
+      keyId: serializer.fromJson<String>(json['keyId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'inspectionId': serializer.toJson<String>(inspectionId),
+      'sequence': serializer.toJson<int>(sequence),
+      'content': serializer.toJson<Uint8List>(content),
+      'signature': serializer.toJson<Uint8List>(signature),
+      'keyId': serializer.toJson<String>(keyId),
+    };
+  }
+
+  Receipt copyWith({
+    String? inspectionId,
+    int? sequence,
+    Uint8List? content,
+    Uint8List? signature,
+    String? keyId,
+  }) => Receipt(
+    inspectionId: inspectionId ?? this.inspectionId,
+    sequence: sequence ?? this.sequence,
+    content: content ?? this.content,
+    signature: signature ?? this.signature,
+    keyId: keyId ?? this.keyId,
+  );
+  Receipt copyWithCompanion(ReceiptsCompanion data) {
+    return Receipt(
+      inspectionId: data.inspectionId.present
+          ? data.inspectionId.value
+          : this.inspectionId,
+      sequence: data.sequence.present ? data.sequence.value : this.sequence,
+      content: data.content.present ? data.content.value : this.content,
+      signature: data.signature.present ? data.signature.value : this.signature,
+      keyId: data.keyId.present ? data.keyId.value : this.keyId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Receipt(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('sequence: $sequence, ')
+          ..write('content: $content, ')
+          ..write('signature: $signature, ')
+          ..write('keyId: $keyId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    inspectionId,
+    sequence,
+    $driftBlobEquality.hash(content),
+    $driftBlobEquality.hash(signature),
+    keyId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Receipt &&
+          other.inspectionId == this.inspectionId &&
+          other.sequence == this.sequence &&
+          $driftBlobEquality.equals(other.content, this.content) &&
+          $driftBlobEquality.equals(other.signature, this.signature) &&
+          other.keyId == this.keyId);
+}
+
+class ReceiptsCompanion extends UpdateCompanion<Receipt> {
+  final Value<String> inspectionId;
+  final Value<int> sequence;
+  final Value<Uint8List> content;
+  final Value<Uint8List> signature;
+  final Value<String> keyId;
+  final Value<int> rowid;
+  const ReceiptsCompanion({
+    this.inspectionId = const Value.absent(),
+    this.sequence = const Value.absent(),
+    this.content = const Value.absent(),
+    this.signature = const Value.absent(),
+    this.keyId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReceiptsCompanion.insert({
+    required String inspectionId,
+    required int sequence,
+    required Uint8List content,
+    required Uint8List signature,
+    required String keyId,
+    this.rowid = const Value.absent(),
+  }) : inspectionId = Value(inspectionId),
+       sequence = Value(sequence),
+       content = Value(content),
+       signature = Value(signature),
+       keyId = Value(keyId);
+  static Insertable<Receipt> custom({
+    Expression<String>? inspectionId,
+    Expression<int>? sequence,
+    Expression<Uint8List>? content,
+    Expression<Uint8List>? signature,
+    Expression<String>? keyId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (inspectionId != null) 'inspection_id': inspectionId,
+      if (sequence != null) 'sequence': sequence,
+      if (content != null) 'content': content,
+      if (signature != null) 'signature': signature,
+      if (keyId != null) 'key_id': keyId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReceiptsCompanion copyWith({
+    Value<String>? inspectionId,
+    Value<int>? sequence,
+    Value<Uint8List>? content,
+    Value<Uint8List>? signature,
+    Value<String>? keyId,
+    Value<int>? rowid,
+  }) {
+    return ReceiptsCompanion(
+      inspectionId: inspectionId ?? this.inspectionId,
+      sequence: sequence ?? this.sequence,
+      content: content ?? this.content,
+      signature: signature ?? this.signature,
+      keyId: keyId ?? this.keyId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (inspectionId.present) {
+      map['inspection_id'] = Variable<String>(inspectionId.value);
+    }
+    if (sequence.present) {
+      map['sequence'] = Variable<int>(sequence.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<Uint8List>(content.value);
+    }
+    if (signature.present) {
+      map['signature'] = Variable<Uint8List>(signature.value);
+    }
+    if (keyId.present) {
+      map['key_id'] = Variable<String>(keyId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReceiptsCompanion(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('sequence: $sequence, ')
+          ..write('content: $content, ')
+          ..write('signature: $signature, ')
+          ..write('keyId: $keyId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $DownloadsTable extends Downloads
     with TableInfo<$DownloadsTable, Download> {
   @override
@@ -3713,7 +4973,16 @@ abstract class _$PhoneDatabase extends GeneratedDatabase {
   late final $AssignmentsTable assignments = $AssignmentsTable(this);
   late final $InspectionsTable inspections = $InspectionsTable(this);
   late final $AnswersTable answers = $AnswersTable(this);
+  late final $EvidenceFilesTable evidenceFiles = $EvidenceFilesTable(this);
+  late final $EvidenceContentsTable evidenceContents = $EvidenceContentsTable(
+    this,
+  );
+  late final $ReceiptsTable receipts = $ReceiptsTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
+  late final Index filesOfInspection = Index(
+    'files_of_inspection',
+    'CREATE INDEX files_of_inspection ON evidence_files (inspection_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3727,7 +4996,11 @@ abstract class _$PhoneDatabase extends GeneratedDatabase {
     assignments,
     inspections,
     answers,
+    evidenceFiles,
+    evidenceContents,
+    receipts,
     downloads,
+    filesOfInspection,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3744,6 +5017,20 @@ abstract class _$PhoneDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('answers', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'inspections',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('evidence_files', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'evidence_files',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('evidence_contents', kind: UpdateKind.delete)],
     ),
   ]);
   @override
@@ -5981,6 +7268,10 @@ typedef $$InspectionsTableCreateCompanionBuilder =
       Value<Uint8List?> document,
       Value<String?> refusal,
       Value<DateTime?> sentAt,
+      Value<String?> signerName,
+      Value<String?> signatureAbsence,
+      Value<Uint8List?> seal,
+      Value<Uint8List?> deviceKey,
       Value<int> rowid,
     });
 typedef $$InspectionsTableUpdateCompanionBuilder =
@@ -5997,6 +7288,10 @@ typedef $$InspectionsTableUpdateCompanionBuilder =
       Value<Uint8List?> document,
       Value<String?> refusal,
       Value<DateTime?> sentAt,
+      Value<String?> signerName,
+      Value<String?> signatureAbsence,
+      Value<Uint8List?> seal,
+      Value<Uint8List?> deviceKey,
       Value<int> rowid,
     });
 
@@ -6053,6 +7348,24 @@ final class $$InspectionsTableReferences
     ).filter((f) => f.inspectionId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_answersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$EvidenceFilesTable, List<EvidenceFile>>
+  _evidenceFilesRefsTable(_$PhoneDatabase db) => MultiTypedResultKey.fromTable(
+    db.evidenceFiles,
+    aliasName: 'inspections__id__evidence_files__inspection_id',
+  );
+
+  $$EvidenceFilesTableProcessedTableManager get evidenceFilesRefs {
+    final manager = $$EvidenceFilesTableTableManager(
+      $_db,
+      $_db.evidenceFiles,
+    ).filter((f) => f.inspectionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_evidenceFilesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -6117,6 +7430,26 @@ class $$InspectionsTableFilterComposer
 
   ColumnFilters<DateTime> get sentAt => $composableBuilder(
     column: $table.sentAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signerName => $composableBuilder(
+    column: $table.signerName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get signatureAbsence => $composableBuilder(
+    column: $table.signatureAbsence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get seal => $composableBuilder(
+    column: $table.seal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get deviceKey => $composableBuilder(
+    column: $table.deviceKey,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6190,6 +7523,31 @@ class $$InspectionsTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> evidenceFilesRefs(
+    Expression<bool> Function($$EvidenceFilesTableFilterComposer f) f,
+  ) {
+    final $$EvidenceFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.evidenceFiles,
+      getReferencedColumn: (t) => t.inspectionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.evidenceFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$InspectionsTableOrderingComposer
@@ -6248,6 +7606,26 @@ class $$InspectionsTableOrderingComposer
 
   ColumnOrderings<DateTime> get sentAt => $composableBuilder(
     column: $table.sentAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signerName => $composableBuilder(
+    column: $table.signerName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get signatureAbsence => $composableBuilder(
+    column: $table.signatureAbsence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get seal => $composableBuilder(
+    column: $table.seal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get deviceKey => $composableBuilder(
+    column: $table.deviceKey,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6343,6 +7721,22 @@ class $$InspectionsTableAnnotationComposer
   GeneratedColumn<DateTime> get sentAt =>
       $composableBuilder(column: $table.sentAt, builder: (column) => column);
 
+  GeneratedColumn<String> get signerName => $composableBuilder(
+    column: $table.signerName,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get signatureAbsence => $composableBuilder(
+    column: $table.signatureAbsence,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get seal =>
+      $composableBuilder(column: $table.seal, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get deviceKey =>
+      $composableBuilder(column: $table.deviceKey, builder: (column) => column);
+
   $$EquipmentTableTableAnnotationComposer get equipmentId {
     final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -6414,6 +7808,31 @@ class $$InspectionsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> evidenceFilesRefs<T extends Object>(
+    Expression<T> Function($$EvidenceFilesTableAnnotationComposer a) f,
+  ) {
+    final $$EvidenceFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.evidenceFiles,
+      getReferencedColumn: (t) => t.inspectionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.evidenceFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$InspectionsTableTableManager
@@ -6433,6 +7852,7 @@ class $$InspectionsTableTableManager
             bool equipmentId,
             bool versionId,
             bool answersRefs,
+            bool evidenceFilesRefs,
           })
         > {
   $$InspectionsTableTableManager(_$PhoneDatabase db, $InspectionsTable table)
@@ -6460,6 +7880,10 @@ class $$InspectionsTableTableManager
                 Value<Uint8List?> document = const Value.absent(),
                 Value<String?> refusal = const Value.absent(),
                 Value<DateTime?> sentAt = const Value.absent(),
+                Value<String?> signerName = const Value.absent(),
+                Value<String?> signatureAbsence = const Value.absent(),
+                Value<Uint8List?> seal = const Value.absent(),
+                Value<Uint8List?> deviceKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion(
                 id: id,
@@ -6474,6 +7898,10 @@ class $$InspectionsTableTableManager
                 document: document,
                 refusal: refusal,
                 sentAt: sentAt,
+                signerName: signerName,
+                signatureAbsence: signatureAbsence,
+                seal: seal,
+                deviceKey: deviceKey,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6490,6 +7918,10 @@ class $$InspectionsTableTableManager
                 Value<Uint8List?> document = const Value.absent(),
                 Value<String?> refusal = const Value.absent(),
                 Value<DateTime?> sentAt = const Value.absent(),
+                Value<String?> signerName = const Value.absent(),
+                Value<String?> signatureAbsence = const Value.absent(),
+                Value<Uint8List?> seal = const Value.absent(),
+                Value<Uint8List?> deviceKey = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion.insert(
                 id: id,
@@ -6504,6 +7936,10 @@ class $$InspectionsTableTableManager
                 document: document,
                 refusal: refusal,
                 sentAt: sentAt,
+                signerName: signerName,
+                signatureAbsence: signatureAbsence,
+                seal: seal,
+                deviceKey: deviceKey,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6515,10 +7951,18 @@ class $$InspectionsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({equipmentId = false, versionId = false, answersRefs = false}) {
+              ({
+                equipmentId = false,
+                versionId = false,
+                answersRefs = false,
+                evidenceFilesRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
-                  explicitlyWatchedTables: [if (answersRefs) db.answers],
+                  explicitlyWatchedTables: [
+                    if (answersRefs) db.answers,
+                    if (evidenceFilesRefs) db.evidenceFiles,
+                  ],
                   addJoins:
                       <
                         T extends TableManagerState<
@@ -6582,6 +8026,26 @@ class $$InspectionsTableTableManager
                           referencedColumn: 'inspection_id',
                           typedResults: items,
                         ),
+                      if (evidenceFilesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Inspection,
+                          $InspectionsTable,
+                          EvidenceFile,
+                          $EvidenceFilesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$InspectionsTableReferences
+                              ._evidenceFilesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$InspectionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).evidenceFilesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'inspection_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6606,6 +8070,7 @@ typedef $$InspectionsTableProcessedTableManager =
         bool equipmentId,
         bool versionId,
         bool answersRefs,
+        bool evidenceFilesRefs,
       })
     >;
 typedef $$AnswersTableCreateCompanionBuilder = AnswersCompanion Function({
@@ -7008,6 +8473,935 @@ typedef $$AnswersTableProcessedTableManager =
       Answer,
       PrefetchHooks Function({bool inspectionId, bool itemId})
     >;
+typedef $$EvidenceFilesTableCreateCompanionBuilder =
+    EvidenceFilesCompanion Function({
+      required String id,
+      required String inspectionId,
+      Value<String?> itemId,
+      required FileKind kind,
+      required int size,
+      required String sha256,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$EvidenceFilesTableUpdateCompanionBuilder =
+    EvidenceFilesCompanion Function({
+      Value<String> id,
+      Value<String> inspectionId,
+      Value<String?> itemId,
+      Value<FileKind> kind,
+      Value<int> size,
+      Value<String> sha256,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$EvidenceFilesTableReferences
+    extends BaseReferences<_$PhoneDatabase, $EvidenceFilesTable, EvidenceFile> {
+  $$EvidenceFilesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $InspectionsTable _inspectionIdTable(_$PhoneDatabase db) => db
+      .inspections
+      .createAlias('evidence_files__inspection_id__inspections__id');
+
+  $$InspectionsTableProcessedTableManager get inspectionId {
+    final $_column = $_itemColumn<String>('inspection_id')!;
+
+    final manager = $$InspectionsTableTableManager(
+      $_db,
+      $_db.inspections,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_inspectionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$EvidenceContentsTable, List<EvidenceContent>>
+  _evidenceContentsRefsTable(_$PhoneDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.evidenceContents,
+        aliasName: 'evidence_files__id__evidence_contents__file_id',
+      );
+
+  $$EvidenceContentsTableProcessedTableManager get evidenceContentsRefs {
+    final manager = $$EvidenceContentsTableTableManager(
+      $_db,
+      $_db.evidenceContents,
+    ).filter((f) => f.fileId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _evidenceContentsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$EvidenceFilesTableFilterComposer
+    extends Composer<_$PhoneDatabase, $EvidenceFilesTable> {
+  $$EvidenceFilesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<FileKind, FileKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$InspectionsTableFilterComposer get inspectionId {
+    final $$InspectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> evidenceContentsRefs(
+    Expression<bool> Function($$EvidenceContentsTableFilterComposer f) f,
+  ) {
+    final $$EvidenceContentsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.evidenceContents,
+      getReferencedColumn: (t) => t.fileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceContentsTableFilterComposer(
+            $db: $db,
+            $table: $db.evidenceContents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$EvidenceFilesTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $EvidenceFilesTable> {
+  $$EvidenceFilesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$InspectionsTableOrderingComposer get inspectionId {
+    final $$InspectionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EvidenceFilesTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $EvidenceFilesTable> {
+  $$EvidenceFilesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<FileKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$InspectionsTableAnnotationComposer get inspectionId {
+    final $$InspectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.inspectionId,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> evidenceContentsRefs<T extends Object>(
+    Expression<T> Function($$EvidenceContentsTableAnnotationComposer a) f,
+  ) {
+    final $$EvidenceContentsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.evidenceContents,
+      getReferencedColumn: (t) => t.fileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceContentsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.evidenceContents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$EvidenceFilesTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $EvidenceFilesTable,
+          EvidenceFile,
+          $$EvidenceFilesTableFilterComposer,
+          $$EvidenceFilesTableOrderingComposer,
+          $$EvidenceFilesTableAnnotationComposer,
+          $$EvidenceFilesTableCreateCompanionBuilder,
+          $$EvidenceFilesTableUpdateCompanionBuilder,
+          (EvidenceFile, $$EvidenceFilesTableReferences),
+          EvidenceFile,
+          PrefetchHooks Function({bool inspectionId, bool evidenceContentsRefs})
+        > {
+  $$EvidenceFilesTableTableManager(
+    _$PhoneDatabase db,
+    $EvidenceFilesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EvidenceFilesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EvidenceFilesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EvidenceFilesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> inspectionId = const Value.absent(),
+                Value<String?> itemId = const Value.absent(),
+                Value<FileKind> kind = const Value.absent(),
+                Value<int> size = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EvidenceFilesCompanion(
+                id: id,
+                inspectionId: inspectionId,
+                itemId: itemId,
+                kind: kind,
+                size: size,
+                sha256: sha256,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String inspectionId,
+                Value<String?> itemId = const Value.absent(),
+                required FileKind kind,
+                required int size,
+                required String sha256,
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => EvidenceFilesCompanion.insert(
+                id: id,
+                inspectionId: inspectionId,
+                itemId: itemId,
+                kind: kind,
+                size: size,
+                sha256: sha256,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EvidenceFilesTable, EvidenceFile>(table),
+                  $$EvidenceFilesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({inspectionId = false, evidenceContentsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (evidenceContentsRefs) db.evidenceContents,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (inspectionId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.inspectionId,
+                            referencedTable: $$EvidenceFilesTableReferences
+                                ._inspectionIdTable(db),
+                            referencedColumn: $$EvidenceFilesTableReferences
+                                ._inspectionIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (evidenceContentsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          EvidenceFile,
+                          $EvidenceFilesTable,
+                          EvidenceContent,
+                          $EvidenceContentsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$EvidenceFilesTableReferences
+                              ._evidenceContentsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$EvidenceFilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).evidenceContentsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'file_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$EvidenceFilesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $EvidenceFilesTable,
+      EvidenceFile,
+      $$EvidenceFilesTableFilterComposer,
+      $$EvidenceFilesTableOrderingComposer,
+      $$EvidenceFilesTableAnnotationComposer,
+      $$EvidenceFilesTableCreateCompanionBuilder,
+      $$EvidenceFilesTableUpdateCompanionBuilder,
+      (EvidenceFile, $$EvidenceFilesTableReferences),
+      EvidenceFile,
+      PrefetchHooks Function({bool inspectionId, bool evidenceContentsRefs})
+    >;
+typedef $$EvidenceContentsTableCreateCompanionBuilder =
+    EvidenceContentsCompanion Function({
+      required String fileId,
+      required Uint8List content,
+      Value<int> rowid,
+    });
+typedef $$EvidenceContentsTableUpdateCompanionBuilder =
+    EvidenceContentsCompanion Function({
+      Value<String> fileId,
+      Value<Uint8List> content,
+      Value<int> rowid,
+    });
+
+final class $$EvidenceContentsTableReferences
+    extends
+        BaseReferences<
+          _$PhoneDatabase,
+          $EvidenceContentsTable,
+          EvidenceContent
+        > {
+  $$EvidenceContentsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $EvidenceFilesTable _fileIdTable(_$PhoneDatabase db) => db
+      .evidenceFiles
+      .createAlias('evidence_contents__file_id__evidence_files__id');
+
+  $$EvidenceFilesTableProcessedTableManager get fileId {
+    final $_column = $_itemColumn<String>('file_id')!;
+
+    final manager = $$EvidenceFilesTableTableManager(
+      $_db,
+      $_db.evidenceFiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_fileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$EvidenceContentsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $EvidenceContentsTable> {
+  $$EvidenceContentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<Uint8List> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$EvidenceFilesTableFilterComposer get fileId {
+    final $$EvidenceFilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fileId,
+      referencedTable: $db.evidenceFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceFilesTableFilterComposer(
+            $db: $db,
+            $table: $db.evidenceFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EvidenceContentsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $EvidenceContentsTable> {
+  $$EvidenceContentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<Uint8List> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$EvidenceFilesTableOrderingComposer get fileId {
+    final $$EvidenceFilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fileId,
+      referencedTable: $db.evidenceFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceFilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.evidenceFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EvidenceContentsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $EvidenceContentsTable> {
+  $$EvidenceContentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<Uint8List> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  $$EvidenceFilesTableAnnotationComposer get fileId {
+    final $$EvidenceFilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.fileId,
+      referencedTable: $db.evidenceFiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$EvidenceFilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.evidenceFiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$EvidenceContentsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $EvidenceContentsTable,
+          EvidenceContent,
+          $$EvidenceContentsTableFilterComposer,
+          $$EvidenceContentsTableOrderingComposer,
+          $$EvidenceContentsTableAnnotationComposer,
+          $$EvidenceContentsTableCreateCompanionBuilder,
+          $$EvidenceContentsTableUpdateCompanionBuilder,
+          (EvidenceContent, $$EvidenceContentsTableReferences),
+          EvidenceContent,
+          PrefetchHooks Function({bool fileId})
+        > {
+  $$EvidenceContentsTableTableManager(
+    _$PhoneDatabase db,
+    $EvidenceContentsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$EvidenceContentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$EvidenceContentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$EvidenceContentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> fileId = const Value.absent(),
+                Value<Uint8List> content = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => EvidenceContentsCompanion(
+                fileId: fileId,
+                content: content,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String fileId,
+                required Uint8List content,
+                Value<int> rowid = const Value.absent(),
+              }) => EvidenceContentsCompanion.insert(
+                fileId: fileId,
+                content: content,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$EvidenceContentsTable, EvidenceContent>(table),
+                  $$EvidenceContentsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({fileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (fileId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.fileId,
+                        referencedTable: $$EvidenceContentsTableReferences
+                            ._fileIdTable(db),
+                        referencedColumn: $$EvidenceContentsTableReferences
+                            ._fileIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$EvidenceContentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $EvidenceContentsTable,
+      EvidenceContent,
+      $$EvidenceContentsTableFilterComposer,
+      $$EvidenceContentsTableOrderingComposer,
+      $$EvidenceContentsTableAnnotationComposer,
+      $$EvidenceContentsTableCreateCompanionBuilder,
+      $$EvidenceContentsTableUpdateCompanionBuilder,
+      (EvidenceContent, $$EvidenceContentsTableReferences),
+      EvidenceContent,
+      PrefetchHooks Function({bool fileId})
+    >;
+typedef $$ReceiptsTableCreateCompanionBuilder = ReceiptsCompanion Function({
+  required String inspectionId,
+  required int sequence,
+  required Uint8List content,
+  required Uint8List signature,
+  required String keyId,
+  Value<int> rowid,
+});
+typedef $$ReceiptsTableUpdateCompanionBuilder = ReceiptsCompanion Function({
+  Value<String> inspectionId,
+  Value<int> sequence,
+  Value<Uint8List> content,
+  Value<Uint8List> signature,
+  Value<String> keyId,
+  Value<int> rowid,
+});
+
+class $$ReceiptsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $ReceiptsTable> {
+  $$ReceiptsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sequence => $composableBuilder(
+    column: $table.sequence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get signature => $composableBuilder(
+    column: $table.signature,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get keyId => $composableBuilder(
+    column: $table.keyId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReceiptsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $ReceiptsTable> {
+  $$ReceiptsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sequence => $composableBuilder(
+    column: $table.sequence,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get signature => $composableBuilder(
+    column: $table.signature,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get keyId => $composableBuilder(
+    column: $table.keyId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReceiptsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $ReceiptsTable> {
+  $$ReceiptsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get sequence =>
+      $composableBuilder(column: $table.sequence, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get signature =>
+      $composableBuilder(column: $table.signature, builder: (column) => column);
+
+  GeneratedColumn<String> get keyId =>
+      $composableBuilder(column: $table.keyId, builder: (column) => column);
+}
+
+class $$ReceiptsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $ReceiptsTable,
+          Receipt,
+          $$ReceiptsTableFilterComposer,
+          $$ReceiptsTableOrderingComposer,
+          $$ReceiptsTableAnnotationComposer,
+          $$ReceiptsTableCreateCompanionBuilder,
+          $$ReceiptsTableUpdateCompanionBuilder,
+          (Receipt, BaseReferences<_$PhoneDatabase, $ReceiptsTable, Receipt>),
+          Receipt,
+          PrefetchHooks Function()
+        > {
+  $$ReceiptsTableTableManager(_$PhoneDatabase db, $ReceiptsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReceiptsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReceiptsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReceiptsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> inspectionId = const Value.absent(),
+                Value<int> sequence = const Value.absent(),
+                Value<Uint8List> content = const Value.absent(),
+                Value<Uint8List> signature = const Value.absent(),
+                Value<String> keyId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptsCompanion(
+                inspectionId: inspectionId,
+                sequence: sequence,
+                content: content,
+                signature: signature,
+                keyId: keyId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String inspectionId,
+                required int sequence,
+                required Uint8List content,
+                required Uint8List signature,
+                required String keyId,
+                Value<int> rowid = const Value.absent(),
+              }) => ReceiptsCompanion.insert(
+                inspectionId: inspectionId,
+                sequence: sequence,
+                content: content,
+                signature: signature,
+                keyId: keyId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReceiptsTable, Receipt>(table),
+                  BaseReferences<_$PhoneDatabase, $ReceiptsTable, Receipt>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReceiptsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $ReceiptsTable,
+      Receipt,
+      $$ReceiptsTableFilterComposer,
+      $$ReceiptsTableOrderingComposer,
+      $$ReceiptsTableAnnotationComposer,
+      $$ReceiptsTableCreateCompanionBuilder,
+      $$ReceiptsTableUpdateCompanionBuilder,
+      (Receipt, BaseReferences<_$PhoneDatabase, $ReceiptsTable, Receipt>),
+      Receipt,
+      PrefetchHooks Function()
+    >;
 typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   required String technicianId,
   required DateTime completedAt,
@@ -7198,6 +9592,12 @@ class $PhoneDatabaseManager {
       $$InspectionsTableTableManager(_db, _db.inspections);
   $$AnswersTableTableManager get answers =>
       $$AnswersTableTableManager(_db, _db.answers);
+  $$EvidenceFilesTableTableManager get evidenceFiles =>
+      $$EvidenceFilesTableTableManager(_db, _db.evidenceFiles);
+  $$EvidenceContentsTableTableManager get evidenceContents =>
+      $$EvidenceContentsTableTableManager(_db, _db.evidenceContents);
+  $$ReceiptsTableTableManager get receipts =>
+      $$ReceiptsTableTableManager(_db, _db.receipts);
   $$DownloadsTableTableManager get downloads =>
       $$DownloadsTableTableManager(_db, _db.downloads);
 }

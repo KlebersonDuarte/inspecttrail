@@ -7,6 +7,9 @@ import '../../design/stamp.dart';
 import '../../design/theme.dart';
 import '../../item_kind.dart';
 import '../equipment_label.dart';
+import '../evidence/evidence_photo.dart';
+import '../evidence/signature_screen.dart';
+import '../evidence/site_signature.dart';
 import '../store/inspection_store.dart';
 import '../store/phone_database.dart';
 import 'rules.dart';
@@ -17,6 +20,7 @@ class ReviewPage extends StatelessWidget {
     required this.work,
     required this.today,
     this.onSelect,
+    this.onSign,
     this.slams = false,
     super.key,
   });
@@ -24,6 +28,7 @@ class ReviewPage extends StatelessWidget {
   final WorkItem work;
   final DateTime today;
   final ValueChanged<int>? onSelect;
+  final VoidCallback? onSign;
   final bool slams;
 
   @override
@@ -38,6 +43,7 @@ class ReviewPage extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 440),
             child: LargeTag(
               work: work,
+              closesSeal: slams,
               children: [
                 Text(
                   '${assessment.answered} of ${work.items.length} answered',
@@ -70,7 +76,7 @@ class ReviewPage extends StatelessWidget {
                   ),
                 ] else
                   Text(
-                    _forecast(assessment),
+                    _forecast(work),
                     style: archivo(16.5, weight: 600, height: 1.3),
                   ),
               ],
@@ -84,22 +90,35 @@ class ReviewPage extends StatelessWidget {
             child: _Answers(work: work, onSelect: onSelect),
           ),
         ),
+        if (assessment.isComplete || work.isSigned) ...[
+          const SizedBox(height: 22),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SiteSignature(work: work, onSign: onSign),
+            ),
+          ),
+        ],
       ],
     );
   }
 
-  static String _forecast(Assessment assessment) {
-    if (!assessment.isComplete) {
-      final missing = assessment.unfinished.length;
-      return missing == 1
-          ? '1 question still needs an answer.'
-          : '$missing questions still need an answer.';
-    }
-    return switch (assessment.failures) {
-      0 => 'Ready to finish. Nothing failed.',
-      1 => 'Ready to finish. 1 item failed.',
-      final failures => 'Ready to finish. $failures items failed.',
-    };
+  static String _forecast(WorkItem work) {
+    final missing = [
+      switch (work.assessment.unanswered.length) {
+        0 => null,
+        1 => '1 question still needs an answer.',
+        final amount => '$amount questions still need an answer.',
+      },
+      switch (work.assessment.withoutPhoto.length) {
+        0 => null,
+        1 => '1 failure still needs a photo.',
+        final amount => '$amount failures still need a photo.',
+      },
+    ].nonNulls;
+    if (missing.isNotEmpty) return missing.join('\n');
+    return '${resultText(work)} '
+        '${work.isSigned ? 'Ready to finish.' : 'Now the site signs.'}';
   }
 }
 
@@ -172,7 +191,9 @@ class _Answers extends StatelessWidget {
                 item: item,
                 answer: work.answers[item.id],
                 outcome: assessment.outcomes[index],
-                missing: assessment.unfinished.contains(item),
+                missing: assessment.unanswered.contains(item),
+                withoutPhoto: assessment.withoutPhoto.contains(item),
+                photos: work.photosOf(item.id),
                 onTap: onSelect == null ? null : () => onSelect!(index),
               ),
             ),
@@ -190,6 +211,8 @@ class _AnswerLine extends StatelessWidget {
     required this.answer,
     required this.outcome,
     required this.missing,
+    required this.withoutPhoto,
+    required this.photos,
     required this.onTap,
   });
 
@@ -198,6 +221,8 @@ class _AnswerLine extends StatelessWidget {
   final Answer? answer;
   final Outcome outcome;
   final bool missing;
+  final bool withoutPhoto;
+  final List<EvidenceFile> photos;
   final VoidCallback? onTap;
 
   String get _result {
@@ -227,7 +252,7 @@ class _AnswerLine extends StatelessWidget {
         ? palette.pass
         : palette.ink;
     final note = answer?.note.trim() ?? '';
-    return MergeSemantics(
+    final line = MergeSemantics(
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -272,6 +297,16 @@ class _AnswerLine extends StatelessWidget {
                           color: palette.softInk,
                         ),
                       ),
+                    if (withoutPhoto)
+                      Text(
+                        'Needs a photo',
+                        style: archivo(
+                          15.5,
+                          weight: 680,
+                          height: 1.4,
+                          color: palette.stamp,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -281,6 +316,24 @@ class _AnswerLine extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (photos.isEmpty) return line;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        line,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(46, 0, 12, 16),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              for (final (index, photo) in photos.indexed)
+                EvidencePhoto(file: photo, index: index, size: 78),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

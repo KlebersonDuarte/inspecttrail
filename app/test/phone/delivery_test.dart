@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
@@ -20,7 +21,7 @@ void main() {
   setUp(() {
     database = memoryDatabase();
     downloads = DownloadStore(database);
-    inspections = InspectionStore(database);
+    inspections = InspectionStore(database, FakeDeviceKey());
     deliveries = DeliveryStore(database);
   });
   tearDown(() => database.close());
@@ -33,12 +34,16 @@ void main() {
       answer(id, 'v1-pin', value: failValue, note: note),
     );
     await inspections.saveAnswer(answer(id, 'v1-pressure', value: ' 12,5 '));
+    await inspections.explainAbsence(id, 'Site is closed');
     await inspections.finish(id, now.add(const Duration(minutes: 9)));
     return id;
   }
 
+  Future<void> markSent(String id, DateTime at) =>
+      deliveries.markSent(id, at, receiptFor(id, const []));
+
   Future<Map<String, Object?>> documentOf(String id) async =>
-      jsonDecode(utf8.decode(await inspections.documentOf(id)))
+      jsonDecode(utf8.decode((await inspections.sealed(id)).document))
           as Map<String, Object?>;
 
   test('the document describes the inspection for the server', () async {
@@ -46,9 +51,10 @@ void main() {
     final id = await finished('e1', note: ' Pino solto\u0000 🔧 ');
 
     expect(await documentOf(id), {
-      'formatVersion': 1,
+      'formatVersion': 2,
       'inspectionId': id,
       'assignmentId': 'a-e1',
+      'correctionOf': null,
       'equipment': {
         'id': 'e1',
         'code': 'EQ-000001',
@@ -56,6 +62,7 @@ void main() {
       },
       'checklist': {'versionId': 'v1', 'number': 1},
       'technicianId': 'ana',
+      'deviceKeySha256': '${sha256.convert(utf8.encode('ana-1'))}',
       'startedAt': '2026-12-22T14:05:00.000Z',
       'finishedAt': '2026-12-22T14:14:00.000Z',
       'result': 'failed',
@@ -77,13 +84,16 @@ void main() {
           'failed': false,
         },
       ],
+      'siteSignature': null,
+      'siteSignatureAbsence': 'Site is closed',
+      'files': <Object?>[],
     });
   });
 
   test('a renamed equipment does not change a finished document', () async {
     await downloads.apply(phoneData(), now);
     final id = await finished('e1');
-    final before = await inspections.documentOf(id);
+    final before = (await inspections.sealed(id)).document;
     await downloads.apply(
       phoneData(
         equipment: [
@@ -92,7 +102,7 @@ void main() {
       ),
       now,
     );
-    expect(await inspections.documentOf(id), before);
+    expect((await inspections.sealed(id)).document, before);
   });
 
   test('sent work leaves the list, and its assignment too', () async {
@@ -101,7 +111,7 @@ void main() {
     expect(await deliveries.waiting('ana'), [id]);
     expect(await deliveries.waiting('bruno'), isEmpty);
 
-    await deliveries.markSent(id, now);
+    await markSent(id, now);
 
     expect(await deliveries.waiting('ana'), isEmpty);
     expect((await work()).isEmpty, isTrue);
@@ -113,7 +123,7 @@ void main() {
     final data = phoneData(assignments: [assignment('e1')]);
     await downloads.apply(data, now, version: '"v1"');
     final id = await finished('e1');
-    await deliveries.markSent(id, now);
+    await markSent(id, now);
 
     expect(await downloads.versionOf('ana'), isNull);
     await downloads.apply(data, now, version: '"v1"');
@@ -145,8 +155,8 @@ void main() {
     final recent = await finished('e2');
     final refused = await finished('e3');
     final waiting = await finished('e4');
-    await deliveries.markSent(old, now.subtract(const Duration(days: 8)));
-    await deliveries.markSent(recent, now.subtract(const Duration(days: 6)));
+    await markSent(old, now.subtract(const Duration(days: 8)));
+    await markSent(recent, now.subtract(const Duration(days: 6)));
     await deliveries.markRefused(refused, 'Reason.');
 
     await deliveries.forgetSent(now.subtract(const Duration(days: 7)));

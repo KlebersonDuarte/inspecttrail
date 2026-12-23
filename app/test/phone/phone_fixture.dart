@@ -1,10 +1,62 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:inspecttrail/src/json.dart';
+import 'package:inspecttrail/src/phone/evidence/device_key.dart';
+import 'package:inspecttrail/src/phone/evidence/server_receipt.dart';
 import 'package:inspecttrail/src/phone/store/phone_data.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
 
 final now = DateTime.utc(2026, 12, 22, 14, 5);
+
+final photo = File('../samples/photo.jpg').readAsBytesSync();
+final signature = File('../samples/site-signature.png').readAsBytesSync();
+
+/// Signs with a digest, which is enough to see what was signed and by whom.
+class FakeDeviceKey implements DeviceKey {
+  FakeDeviceKey({this.version = 1});
+
+  int version;
+  bool broken = false;
+
+  Uint8List _key(String technicianId) => utf8.encode('$technicianId-$version');
+
+  static Uint8List seal(List<int> key, List<int> content) =>
+      Uint8List.fromList(sha256.convert([...key, ...content]).bytes);
+
+  @override
+  Future<Uint8List> publicKey(String technicianId) async => _key(technicianId);
+
+  @override
+  Future<Uint8List> sign(
+    String technicianId, {
+    required Uint8List publicKey,
+    required Uint8List content,
+  }) async {
+    if (broken) throw PlatformException(code: 'key_unavailable');
+    return seal(_key(technicianId), content);
+  }
+
+  @override
+  Future<String> model() async => 'Test phone';
+}
+
+ServerReceipt receiptFor(String inspectionId, List<int> document) =>
+    ServerReceipt(
+      sequence: 7,
+      content: utf8.encode(
+        jsonEncode({
+          'inspectionId': inspectionId,
+          'documentSha256': sha256.convert(document).toString(),
+        }),
+      ),
+      signature: Uint8List(8),
+      keyId: 'server',
+    );
 
 PhoneDatabase memoryDatabase() => PhoneDatabase(
   DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true),
@@ -31,6 +83,7 @@ Json item(
   num? minimum,
   num? maximum,
   String? unit,
+  bool photoOnFailure = false,
 }) => {
   'id': id,
   'prompt': 'Prompt $id',
@@ -39,7 +92,7 @@ Json item(
   'minimum': minimum,
   'maximum': maximum,
   'unit': unit,
-  'photoOnFailure': false,
+  'photoOnFailure': photoOnFailure,
   'critical': false,
 };
 

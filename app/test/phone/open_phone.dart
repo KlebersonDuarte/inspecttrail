@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/phone/evidence/device_key.dart';
+import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
+import 'package:inspecttrail/src/phone/evidence/photo_preparation.dart';
+import 'package:inspecttrail/src/phone/evidence/signature_pad.dart';
 import 'package:inspecttrail/src/phone/phone_routes.dart';
 import 'package:inspecttrail/src/phone/scan/scanner_camera.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
@@ -23,6 +27,8 @@ Future<PhoneDatabase> openPhone(
   FakeSignInService? signIn,
   PhoneDatabase? database,
   CameraBuilder? camera,
+  PhotoCameraBuilder? photoCamera,
+  FakeDeviceKey? key,
   Size size = const Size(390, 844),
   bool animations = false,
 }) async {
@@ -34,7 +40,12 @@ Future<PhoneDatabase> openPhone(
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
   final kept = database ?? memoryDatabase();
-  if (database == null) addTearDown(kept.close);
+  if (database == null) {
+    // After a failed test the screens still listen, and closing never ends.
+    addTearDown(
+      () => kept.close().timeout(const Duration(seconds: 3), onTimeout: () {}),
+    );
+  }
   await openApp(
     tester,
     signIn: signIn ?? FakeSignInService(signedIn: true),
@@ -49,7 +60,59 @@ Future<PhoneDatabase> openPhone(
         camera ??
             (_, overlay) => ColoredBox(color: Colors.grey, child: overlay),
       ),
+      deviceKeyProvider.overrideWithValue(key ?? FakeDeviceKey()),
+      photoCameraProvider.overrideWithValue(
+        photoCamera ??
+            (onReady, overlay) => ReadyCamera(onReady: onReady, child: overlay),
+      ),
+      photoPreparationProvider.overrideWithValue((original) async => original),
+      signatureImageProvider.overrideWithValue((_) async => signature),
     ],
   );
   return kept;
+}
+
+class ReadyCamera extends StatefulWidget {
+  const ReadyCamera({
+    required this.onReady,
+    required this.child,
+    this.shutter,
+    super.key,
+  });
+
+  final ValueChanged<Shutter?> onReady;
+  final Shutter? shutter;
+  final Widget child;
+
+  @override
+  State<ReadyCamera> createState() => _ReadyCameraState();
+}
+
+class _ReadyCameraState extends State<ReadyCamera> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onReady(widget.shutter ?? () async => photo);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ColoredBox(color: Colors.grey, child: widget.child);
+}
+
+Future<void> signWithFinger(WidgetTester tester) async {
+  final pad = find.byType(SignaturePad);
+  await tester.ensureVisible(pad);
+  await tester.pumpAndSettle();
+  final area = tester.getRect(pad);
+  final finger = await tester.startGesture(
+    area.centerLeft + const Offset(30, 0),
+  );
+  for (var step = 1; step <= 10; step++) {
+    await finger.moveBy(Offset(area.width * 0.07, step.isEven ? 24 : -24));
+  }
+  await finger.up();
+  await tester.pumpAndSettle();
 }

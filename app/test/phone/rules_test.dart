@@ -93,7 +93,7 @@ void main() {
       Assessment(
         [optional],
         {'i1': answer('x', 'i1', value: '12.')},
-      ).unfinished,
+      ).unanswered,
       [optional],
     );
     expect(

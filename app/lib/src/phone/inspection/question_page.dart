@@ -9,6 +9,7 @@ import '../../design/palette.dart';
 import '../../design/theme.dart';
 import '../../item_kind.dart';
 import '../../typed_text.dart';
+import '../evidence/photo_tray.dart';
 import '../store/phone_database.dart';
 import 'limits.dart';
 import 'rules.dart';
@@ -24,6 +25,10 @@ class QuestionPage extends StatefulWidget {
     required this.answer,
     required this.onChanged,
     required this.onAdvance,
+    required this.photos,
+    required this.photoProblem,
+    required this.onTakePhoto,
+    required this.onRemovePhoto,
     super.key,
   });
 
@@ -33,6 +38,12 @@ class QuestionPage extends StatefulWidget {
   final Answer answer;
   final ValueChanged<Answer> onChanged;
   final VoidCallback onAdvance;
+  final List<EvidenceFile> photos;
+
+  /// Why no other photo fits.
+  final String? photoProblem;
+  final VoidCallback onTakePhoto;
+  final ValueChanged<EvidenceFile> onRemovePhoto;
 
   @override
   State<QuestionPage> createState() => _QuestionPageState();
@@ -158,6 +169,28 @@ class _QuestionPageState extends State<QuestionPage> {
                             ? Padding(
                                 padding: const EdgeInsets.only(top: 14),
                                 child: _noteField(skipped: skipped),
+                              )
+                            : null,
+                      ),
+                      Revealing(
+                        child:
+                            _outcome != Outcome.unanswered ||
+                                widget.photos.isNotEmpty
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 18),
+                                child: PhotoTray(
+                                  photos: widget.photos,
+                                  needed:
+                                      failed &&
+                                      item.photoOnFailure &&
+                                      widget.photos.isEmpty,
+                                  problem: widget.photoProblem,
+                                  onTake: () {
+                                    _advance?.cancel();
+                                    widget.onTakePhoto();
+                                  },
+                                  onRemove: widget.onRemovePhoto,
+                                ),
                               )
                             : null,
                       ),

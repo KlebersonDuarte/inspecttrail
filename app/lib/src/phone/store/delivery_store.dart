@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../evidence/server_receipt.dart';
 import 'phone_database.dart';
 
 class SentInspection {
@@ -38,27 +39,47 @@ class DeliveryStore {
 
   /// The assignment leaves with the inspection. The next download is complete,
   /// so an assignment that came back to this person appears again.
-  Future<void> markSent(String id, DateTime now) => _db.transaction(() async {
-    final inspection = await (_db.select(
-      _db.inspections,
-    )..where((row) => row.id.equals(id))).getSingle();
-    await _write(
-      id,
-      InspectionsCompanion(
-        delivery: const Value(Delivery.sent),
-        sentAt: Value(now),
-        refusal: const Value(null),
-      ),
-    );
-    if (inspection.assignmentId case final assignment?) {
-      await (_db.delete(
-        _db.assignments,
-      )..where((row) => row.id.equals(assignment))).go();
-    }
-    await _db
-        .update(_db.downloads)
-        .write(const DownloadsCompanion(version: Value(null)));
-  });
+  ///
+  /// The photos leave the phone only here, with the receipt of the server.
+  Future<void> markSent(String id, DateTime now, ServerReceipt receipt) =>
+      _db.transaction(() async {
+        final inspection = await (_db.select(
+          _db.inspections,
+        )..where((row) => row.id.equals(id))).getSingle();
+        await _write(
+          id,
+          InspectionsCompanion(
+            delivery: const Value(Delivery.sent),
+            sentAt: Value(now),
+            refusal: const Value(null),
+          ),
+        );
+        await _db
+            .into(_db.receipts)
+            .insertOnConflictUpdate(
+              Receipt(
+                inspectionId: id,
+                sequence: receipt.sequence,
+                content: receipt.content,
+                signature: receipt.signature,
+                keyId: receipt.keyId,
+              ),
+            );
+        final files = _db.selectOnly(_db.evidenceFiles)
+          ..addColumns([_db.evidenceFiles.id])
+          ..where(_db.evidenceFiles.inspectionId.equals(id));
+        await (_db.delete(
+          _db.evidenceContents,
+        )..where((row) => row.fileId.isInQuery(files))).go();
+        if (inspection.assignmentId case final assignment?) {
+          await (_db.delete(
+            _db.assignments,
+          )..where((row) => row.id.equals(assignment))).go();
+        }
+        await _db
+            .update(_db.downloads)
+            .write(const DownloadsCompanion(version: Value(null)));
+      });
 
   Future<void> markRefused(String id, String reason) => _write(
     id,

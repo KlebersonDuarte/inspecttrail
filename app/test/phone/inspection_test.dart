@@ -1,5 +1,11 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
+import 'package:inspecttrail/src/phone/evidence/signature_pad.dart';
+import 'package:inspecttrail/src/phone/inspection/review_page.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
 import 'package:inspecttrail/src/phone/store/inspection_store.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
@@ -18,6 +24,18 @@ void main() {
 
   Finder field(String label) => find.widgetWithText(TextField, label);
   Finder shelf(String label) => find.widgetWithText(FilledButton, label);
+
+  Future<void> scrollReview(WidgetTester tester, Finder finder, double step) =>
+      tester.scrollUntilVisible(
+        finder,
+        step,
+        scrollable: find
+            .descendant(
+              of: find.byType(ReviewPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
 
   Future<Map<String, Answer>> saved(PhoneDatabase database) async => {
     for (final answer in await database.select(database.answers).get())
@@ -42,6 +60,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Outside the limits'), findsOneWidget);
     await tester.enterText(field('What did you find?'), 'Needle is low');
+    expect(find.text('This failure needs a photo.'), findsOneWidget);
     await tap(tester, shelf('Next question'));
 
     await tap(tester, find.text('Not applicable to this equipment'));
@@ -49,9 +68,14 @@ void main() {
     await tester.enterText(field('Answer'), 'SN-88');
     await tap(tester, shelf('Review answers'));
 
-    expect(find.text('1 question still needs an answer.'), findsOneWidget);
     expect(
-      tester.widget<FilledButton>(shelf('Finish inspection')).onPressed,
+      find.text(
+        '1 question still needs an answer.\n1 failure still needs a photo.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<FilledButton>(shelf('Finish and seal')).onPressed,
       isNull,
     );
     await tap(tester, find.text('Needs an answer'));
@@ -59,8 +83,25 @@ void main() {
     await tap(tester, shelf('Next question'));
     await tap(tester, shelf('Review answers'));
 
-    expect(find.text('Ready to finish. 1 item failed.'), findsOneWidget);
-    await tap(tester, shelf('Finish inspection'));
+    await tap(tester, find.text('Needs a photo'));
+    await tap(tester, find.text('Take a photo'));
+    await tap(tester, find.bySemanticsLabel('Take photo'));
+    expect(find.text('1 of 5 photos'), findsOneWidget);
+    await tap(tester, find.text('Done'));
+    expect(find.text('This failure needs a photo.'), findsNothing);
+    await tap(tester, find.bySemanticsLabel(RegExp('^Question 4')));
+    await tap(tester, shelf('Review answers'));
+
+    expect(find.text('1 item failed. Now the site signs.'), findsOneWidget);
+    await tap(tester, shelf('Collect signature'));
+    await tester.enterText(field('Full name'), 'Rosa Demo');
+    await signWithFinger(tester);
+    await tap(tester, shelf('Confirm signature'));
+    expect(find.text('1 item failed. Ready to finish.'), findsOneWidget);
+    await scrollReview(tester, find.text('Rosa Demo'), 200);
+    await tap(tester, shelf('Finish and seal'));
+    await scrollReview(tester, find.text('No. 000007'), -200);
+    expect(find.text('No. 000007'), findsOneWidget);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
 
@@ -76,6 +117,154 @@ void main() {
     expect(answers['c1-v1-1']?.value, '9,5');
     expect(answers['c1-v1-1']?.note, 'Needle is low');
     expect(answers['c1-v1-2']?.notApplicable, isTrue);
+  });
+
+  group('photos and signature', () {
+    Future<PhoneDatabase> openQuestion(
+      WidgetTester tester, {
+      PhotoCameraBuilder? camera,
+      FakeDeviceKey? key,
+    }) async {
+      final database = await openPhone(tester, photoCamera: camera, key: key);
+      await tester.scrollUntilVisible(find.text('Scan equipment'), 100);
+      await tap(tester, shelf('Scan equipment'));
+      await tap(tester, shelf('Type the code'));
+      await tester.enterText(field('Number on the tag'), '4');
+      await tap(tester, shelf('Find equipment'));
+      await tap(tester, shelf('Start inspection'));
+      await tap(tester, find.text('Fail'));
+      return database;
+    }
+
+    Finder shutter() => find.bySemanticsLabel('Take photo');
+
+    testWidgets('a hurried shutter takes one photo at a time', (tester) async {
+      final camera = Completer<Uint8List>();
+      var taken = 0;
+      final database = await openQuestion(
+        tester,
+        camera: (onReady, overlay) => ReadyCamera(
+          onReady: onReady,
+          shutter: () {
+            taken++;
+            return camera.future;
+          },
+          child: overlay,
+        ),
+      );
+      await tap(tester, find.text('Take a photo'));
+      await tester.tap(shutter());
+      await tester.pump();
+      await tester.tap(shutter());
+      await tester.pump();
+      expect(taken, 1);
+
+      camera.complete(photo);
+      await tester.pumpAndSettle();
+      expect(await database.select(database.evidenceFiles).get(), hasLength(1));
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(shutter(), warnIfMissed: false);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('5 photos, the limit'), findsOneWidget);
+      expect(await database.select(database.evidenceFiles).get(), hasLength(5));
+
+      await tap(tester, find.text('Done'));
+      expect(
+        find.text('5 photos is the limit for one question.'),
+        findsOneWidget,
+      );
+      await tap(tester, find.bySemanticsLabel('Photo 2'));
+      await tap(tester, find.text('Remove photo'));
+      await tap(tester, find.text('Delete photo'));
+      expect(await database.select(database.evidenceFiles).get(), hasLength(4));
+      expect(find.text('Take another photo'), findsOneWidget);
+    });
+
+    testWidgets('a camera that fails says so and works again', (tester) async {
+      var working = false;
+      final database = await openQuestion(
+        tester,
+        camera: (onReady, overlay) => ReadyCamera(
+          onReady: onReady,
+          shutter: () async =>
+              working ? photo : throw Exception('camera is busy'),
+          child: overlay,
+        ),
+      );
+      await tap(tester, find.text('Take a photo'));
+      await tap(tester, shutter());
+      expect(find.textContaining('The photo was not saved'), findsOneWidget);
+      expect(await database.select(database.evidenceFiles).get(), isEmpty);
+
+      working = true;
+      await tap(tester, shutter());
+      expect(find.text('1 of 5 photos'), findsOneWidget);
+    });
+
+    testWidgets('a closed camera takes no photo', (tester) async {
+      await openQuestion(tester, camera: (_, overlay) => overlay);
+      await tap(tester, find.text('Take a photo'));
+      await tap(tester, shutter());
+      expect(find.text('0 of 5 photos'), findsOneWidget);
+    });
+
+    testWidgets('a signature needs a name and more than a dot', (tester) async {
+      final database = await openQuestion(tester);
+      await tap(tester, shelf('Review answers'));
+      await tap(tester, shelf('Collect signature'));
+      await tester.tap(find.byType(SignaturePad));
+      await tap(tester, shelf('Confirm signature'));
+      expect(find.text('Type the name of who signs.'), findsOneWidget);
+      expect(find.text('Sign inside the paper with a finger.'), findsOneWidget);
+
+      await tap(tester, find.text('Clear'));
+      await signWithFinger(tester);
+      expect(find.text('Sign inside the paper with a finger.'), findsNothing);
+      await tester.enterText(field('Full name'), '  Rosa Demo ');
+      await tap(tester, shelf('Confirm signature'));
+      final signed = await database.select(database.inspections).getSingle();
+      expect(signed.signerName, 'Rosa Demo');
+
+      await tap(tester, find.byTooltip('Previous question'));
+      await tap(tester, find.text('Pass'));
+      expect(find.textContaining('The site needs to sign again'), findsOne);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tap(tester, shelf('Review answers'));
+      expect(shelf('Collect signature'), findsOneWidget);
+    });
+
+    testWidgets('nobody to sign needs a reason', (tester) async {
+      await openQuestion(tester);
+      await tap(tester, shelf('Review answers'));
+      await tap(tester, shelf('Collect signature'));
+      await tap(tester, find.text('Nobody can sign'));
+      await tap(tester, find.text('Save reason'));
+      expect(find.text('Write the reason.'), findsOneWidget);
+      await tester.enterText(field('Reason'), 'Closed for a holiday');
+      await tap(tester, find.text('Save reason'));
+      expect(find.text('Nobody signed. Closed for a holiday'), findsOneWidget);
+      expect(shelf('Finish and seal'), findsOneWidget);
+    });
+
+    testWidgets('a phone that cannot seal keeps the inspection open', (
+      tester,
+    ) async {
+      final key = FakeDeviceKey()..broken = true;
+      final database = await openQuestion(tester, key: key);
+      final store = InspectionStore(database, key);
+      final id = (await database.select(database.inspections).getSingle()).id;
+      await store.explainAbsence(id, 'Closed');
+      await tap(tester, shelf('Review answers'));
+      await tap(tester, shelf('Finish and seal'));
+      expect(find.textContaining('could not seal'), findsOneWidget);
+
+      key.broken = false;
+      await tap(tester, shelf('Finish and seal'));
+      expect(find.text('No. 000007'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+    });
   });
 
   testWidgets('continues after a forced stop without a network', (
@@ -266,21 +455,38 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'pass or fail');
       await tap(tester, find.text('Fail'));
       await tap(tester, shelf('Next question'));
-      await tester.enterText(field('Reading'), '12');
+      await tester.enterText(field('Reading'), '9');
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Take a photo'));
+      await tap(tester, find.bySemanticsLabel('Take photo'));
+      expect(tester.takeException(), isNull, reason: 'camera');
+      await tap(tester, find.text('Done'));
+      expect(tester.takeException(), isNull, reason: 'photo of a question');
+      await tap(tester, find.bySemanticsLabel('Photo 1'));
+      await tap(tester, find.text('Remove photo'));
+      expect(tester.takeException(), isNull, reason: 'open photo');
+      await tap(tester, find.text('Keep photo'));
       await tap(tester, shelf('Next question'));
       await tap(tester, find.text('Not applicable to this equipment'));
       await tap(tester, shelf('Next question'));
       await tap(tester, shelf('Review answers'));
       expect(tester.takeException(), isNull, reason: 'review');
 
-      final store = InspectionStore(database);
+      final store = InspectionStore(database, FakeDeviceKey());
       final id =
           (await store.watchWork('t1').first).drafts.single.inspection!.id;
-      for (final item in ['c1-v1-2', 'c1-v1-3']) {
+      for (final item in ['c1-v1-0', 'c1-v1-2', 'c1-v1-3']) {
         await store.saveAnswer(answer(id, item, value: passValue));
       }
       await tester.pumpAndSettle();
-      await tap(tester, shelf('Finish inspection'));
+      await tap(tester, shelf('Collect signature'));
+      await tap(tester, shelf('Confirm signature'));
+      expect(tester.takeException(), isNull, reason: 'signature');
+      await tap(tester, find.text('Nobody can sign'));
+      await tester.enterText(field('Reason'), 'The site is closed today');
+      expect(tester.takeException(), isNull, reason: 'reason');
+      await tap(tester, find.text('Save reason'));
+      await tap(tester, shelf('Finish and seal'));
       expect(tester.takeException(), isNull, reason: 'finished');
       await tap(tester, shelf('Back to my inspections'));
       expect(tester.takeException(), isNull, reason: 'home at the end');

@@ -17,7 +17,7 @@ void main() {
   setUp(() {
     database = memoryDatabase();
     downloads = DownloadStore(database);
-    inspections = InspectionStore(database);
+    inspections = InspectionStore(database, FakeDeviceKey());
   });
   tearDown(() => database.close());
 
@@ -27,6 +27,7 @@ void main() {
   Future<void> complete(String id, {String version = 'v1'}) async {
     await inspections.saveAnswer(answer(id, '$version-pin', value: passValue));
     await inspections.saveAnswer(answer(id, '$version-pressure', value: '12'));
+    await inspections.explainAbsence(id, 'Site is closed');
   }
 
   test('assignments come by due date and only for their technician', () async {
@@ -182,15 +183,16 @@ void main() {
 
     final before = PhoneDatabase(NativeDatabase(file));
     await DownloadStore(before).apply(phoneData(), now);
-    final store = InspectionStore(before);
+    final store = InspectionStore(before, FakeDeviceKey());
     final draft = await store.start('e1', 'ana', now);
     await store.saveAnswer(answer(draft, 'v1-notes', value: 'Half a sent'));
 
     // The first connection is still open, as when the system kills the app.
     final after = PhoneDatabase(NativeDatabase(file));
-    final open = await InspectionStore(after)
-        .watchInspection(draft, 'ana')
-        .first;
+    final open = await InspectionStore(
+      after,
+      FakeDeviceKey(),
+    ).watchInspection(draft, 'ana').first;
     expect(open?.answers['v1-notes']?.value, 'Half a sent');
     expect(open?.inspection?.startedAt.toUtc(), now);
     await after.close();

@@ -99,16 +99,27 @@ class _PunchStripState extends State<PunchStrip> {
 class _StripPainter extends CustomPainter {
   const _StripPainter();
 
+  /// Reaches the edges of the phone, also behind the camera.
+  static const _beyond = 200.0;
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas
       ..drawRect(
-        Rect.fromLTWH(0, 4, size.width, size.height),
+        Rect.fromLTRB(-_beyond, 4, size.width + _beyond, size.height + 4),
         Paint()..color = const Color(0x380A2328),
       )
-      ..drawRect(Offset.zero & size, Paint()..color = Palette.tag)
       ..drawRect(
-        Rect.fromLTWH(0, size.height - 2, size.width, 2),
+        Rect.fromLTRB(-_beyond, 0, size.width + _beyond, size.height),
+        Paint()..color = Palette.tag,
+      )
+      ..drawRect(
+        Rect.fromLTRB(
+          -_beyond,
+          size.height - 2,
+          size.width + _beyond,
+          size.height,
+        ),
         Paint()..color = const Color(0xFFD9A11C),
       );
   }

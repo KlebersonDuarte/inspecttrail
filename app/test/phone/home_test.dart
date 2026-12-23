@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('a started inspection hangs first', (tester) async {
     final database = await openPhone(tester);
-    final store = InspectionStore(database);
+    final store = InspectionStore(database, FakeDeviceKey());
     await store.start('e2', 't1', now);
     await tester.pumpAndSettle();
 
@@ -147,7 +147,7 @@ void main() {
     tester,
   ) async {
     final database = await openPhone(tester);
-    final store = InspectionStore(database);
+    final store = InspectionStore(database, FakeDeviceKey());
     final id = await store.start('e4', 't1', now);
     await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
     await tester.pumpAndSettle();

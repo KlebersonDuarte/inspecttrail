@@ -61,8 +61,13 @@ class ApiClient {
   Future<T> putBytes<T>(
     String path,
     Uint8List bytes,
-    T Function(Object? json) parse,
-  ) => _send('PUT', path, bytes, parse);
+    T Function(Object? json) parse, {
+    Map<String, String> headers = const {},
+    Duration? timeout,
+  }) async => _parsed(
+    await _request('PUT', path, bytes, headers: headers, timeout: timeout),
+    parse,
+  );
 
   /// Returns nothing when the server still has the known version.
   Future<(T, String?)?> getChanged<T>(
@@ -70,7 +75,12 @@ class ApiClient {
     String? knownVersion,
     T Function(Object? json) parse,
   ) async {
-    final response = await _request('GET', path, null, version: knownVersion);
+    final response = await _request(
+      'GET',
+      path,
+      null,
+      headers: {'If-None-Match': ?knownVersion},
+    );
     return response.statusCode == 304
         ? null
         : (_parsed(response, parse), response.headers['etag']);
@@ -98,13 +108,15 @@ class ApiClient {
     String method,
     String path,
     Object? body, {
-    String? version,
+    Map<String, String> headers = const {},
+    Duration? timeout,
   }) async {
     Future<http.Response> attempt({required bool refresh}) async => _answer(
       method,
       path,
       body,
-      version: version,
+      headers: headers,
+      timeout: timeout ?? this.timeout,
       token: await token(refresh: refresh),
     );
 
@@ -113,7 +125,9 @@ class ApiClient {
       response = await attempt(refresh: true);
     }
     if (response.statusCode case 200 || 201) return response;
-    if (response.statusCode == 304 && version != null) return response;
+    if (response.statusCode == 304 && headers.containsKey('If-None-Match')) {
+      return response;
+    }
     if (response.statusCode case 404 || 409 || 413 || 422) {
       if (_refusal(response) case final refusal?) throw refusal;
     }
@@ -124,12 +138,13 @@ class ApiClient {
     String method,
     String path,
     Object? body, {
-    required String? version,
+    required Map<String, String> headers,
+    required Duration timeout,
     required String token,
   }) async {
     final request = http.Request(method, baseUrl.resolve('/api/v1$path'))
+      ..headers.addAll(headers)
       ..headers['Authorization'] = 'Bearer $token';
-    if (version != null) request.headers['If-None-Match'] = version;
     switch (body) {
       case null:
         break;
@@ -186,6 +201,7 @@ class ApiClient {
         (403, 'user_not_registered') => SessionProblem.notRegistered,
         (403, 'user_inactive') => SessionProblem.inactive,
         (403, 'role_not_allowed') => SessionProblem.wrongRole,
+        (403, 'device_revoked') => SessionProblem.phoneBlocked,
         _ => SessionProblem.unavailable,
       };
 

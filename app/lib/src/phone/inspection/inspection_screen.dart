@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/motion.dart';
 import '../../design/palette.dart';
 import '../../today.dart';
+import '../evidence/photo_screen.dart';
 import '../phone_page.dart';
 import '../store/inspection_store.dart';
 import '../store/phone_database.dart';
@@ -70,10 +71,24 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
 
   Future<void> _save(Answer answer) async {
     try {
-      await _store.saveAnswer(answer);
+      _noticeSignature(dropped: await _store.saveAnswer(answer));
     } on Object {
       if (mounted) {
         _notify('The last answer was not saved. Check the phone storage.');
+      }
+    }
+  }
+
+  void _noticeSignature({required bool dropped}) {
+    if (dropped && mounted) _notify(signatureDroppedText);
+  }
+
+  Future<void> _removePhoto(EvidenceFile photo) async {
+    try {
+      _noticeSignature(dropped: await _store.removePhoto(widget.id, photo.id));
+    } on Object {
+      if (mounted) {
+        _notify('The photo was not removed. Check the phone storage.');
       }
     }
   }
@@ -87,7 +102,11 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 330));
       unawaited(HapticFeedback.heavyImpact());
     } on StateError {
-      if (mounted) _notify('Some questions still need an answer.');
+      if (mounted) _notify('Something is still missing in this inspection.');
+    } on PlatformException {
+      if (mounted) {
+        _notify('The phone could not seal the inspection. Try again.');
+      }
     } on Exception {
       if (mounted) {
         _notify(
@@ -211,12 +230,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
             ),
           Expanded(
             child: reviewing
-                ? ShelfButton(
-                    label: 'Finish inspection',
-                    onPressed: _finishing || !assessment.isComplete
-                        ? null
-                        : _finish,
-                  )
+                ? _lastStep(work)
                 : ShelfButton(
                     label: _page == total - 1
                         ? 'Review answers'
@@ -240,6 +254,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
                       work: work,
                       today: ref.watch(todayProvider),
                       onSelect: _show,
+                      onSign: _sign,
                     )
                   : _question(work, index),
             ),
@@ -253,6 +268,21 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       ),
     );
   }
+
+  void _sign() => context.push('/inspection/${widget.id}/signature');
+
+  Widget _lastStep(WorkItem work) =>
+      work.assessment.isComplete && !work.isSigned
+      ? ShelfButton(
+          label: 'Collect signature',
+          icon: Icons.draw_sharp,
+          onPressed: _sign,
+        )
+      : ShelfButton(
+          label: 'Finish and seal',
+          icon: Icons.lock_sharp,
+          onPressed: _finishing || !work.assessment.isComplete ? null : _finish,
+        );
 
   Widget _question(WorkItem work, int index) {
     final item = work.items[index];
@@ -270,6 +300,17 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
             note: '',
             notApplicable: false,
           ),
+      photos: work.photosOf(item.id),
+      photoProblem: work.photosOf(item.id).length >= maximumPhotosOfItem
+          ? '$maximumPhotosOfItem photos is the limit for one question.'
+          : work.photoCount >= maximumPhotos
+          ? '$maximumPhotos photos is the limit for one inspection.'
+          : null,
+      onTakePhoto: () {
+        FocusScope.of(context).unfocus();
+        context.push('/inspection/${widget.id}/photo/${item.id}');
+      },
+      onRemovePhoto: _removePhoto,
       onChanged: _save,
       onAdvance: () {
         if (mounted && _page == index) _show(index + 1);
