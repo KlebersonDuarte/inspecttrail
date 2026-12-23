@@ -166,6 +166,12 @@ void main() {
     }
     final ana = phone.read(signedInUserProvider)!;
 
+    final device = await phone.read(apiClientProvider).post('/devices', {
+      'publicKey': base64Encode(await key.publicKey(ana)),
+      'model': await key.model(),
+    }, id);
+    await supervisor.post('/devices/$device/restore', const {}, body);
+
     final run = DateTime.now().millisecondsSinceEpoch;
     final checklist = await supervisor.post('/checklists', {
       'name': 'Unstable network $run',
