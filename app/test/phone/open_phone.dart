@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
 import 'package:inspecttrail/src/phone/evidence/photo_preparation.dart';
+import 'package:inspecttrail/src/phone/evidence/photo_turns.dart';
 import 'package:inspecttrail/src/phone/evidence/signature_pad.dart';
 import 'package:inspecttrail/src/phone/phone_routes.dart';
 import 'package:inspecttrail/src/phone/scan/scanner_camera.dart';
@@ -28,6 +30,8 @@ Future<PhoneDatabase> openPhone(
   PhoneDatabase? database,
   CameraBuilder? camera,
   PhotoCameraBuilder? photoCamera,
+  Future<Uint8List> Function(Uint8List original, int turns)? preparation,
+  Stream<int> turns = const Stream.empty(),
   FakeDeviceKey? key,
   Size size = const Size(390, 844),
   bool animations = false,
@@ -65,7 +69,10 @@ Future<PhoneDatabase> openPhone(
         photoCamera ??
             (onReady, overlay) => ReadyCamera(onReady: onReady, child: overlay),
       ),
-      photoPreparationProvider.overrideWithValue((original) async => original),
+      photoPreparationProvider.overrideWithValue(
+        preparation ?? (original, _) async => original,
+      ),
+      photoTurnsProvider.overrideWith((ref) => turns),
       signatureImageProvider.overrideWithValue((_) async => signature),
     ],
   );

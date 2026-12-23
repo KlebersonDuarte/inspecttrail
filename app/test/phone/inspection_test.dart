@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
@@ -125,8 +125,16 @@ void main() {
       WidgetTester tester, {
       PhotoCameraBuilder? camera,
       FakeDeviceKey? key,
+      Future<Uint8List> Function(Uint8List original, int turns)? preparation,
+      Stream<int> turns = const Stream.empty(),
     }) async {
-      final database = await openPhone(tester, photoCamera: camera, key: key);
+      final database = await openPhone(
+        tester,
+        photoCamera: camera,
+        key: key,
+        preparation: preparation,
+        turns: turns,
+      );
       await tester.scrollUntilVisible(find.text('Scan equipment'), 100);
       await tap(tester, shelf('Scan equipment'));
       await tap(tester, shelf('Type the code'));
@@ -180,6 +188,99 @@ void main() {
       await tap(tester, find.text('Delete photo'));
       expect(await database.select(database.evidenceFiles).get(), hasLength(4));
       expect(find.text('Take another photo'), findsOneWidget);
+    });
+
+    testWidgets('a photo is turned the way the phone is held at the tap', (
+      tester,
+    ) async {
+      final held = StreamController<int>.broadcast();
+      addTearDown(held.close);
+      final prepared = <int>[];
+      final picture = Completer<Uint8List>();
+      await openQuestion(
+        tester,
+        turns: held.stream,
+        preparation: (original, turns) async {
+          prepared.add(turns);
+          return original;
+        },
+        camera: (onReady, overlay) => ReadyCamera(
+          onReady: onReady,
+          shutter: () =>
+              prepared.isEmpty ? picture.future : Future.value(photo),
+          child: overlay,
+        ),
+      );
+      await tap(tester, find.text('Take a photo'));
+      held.add(3);
+      await tester.pumpAndSettle();
+      await tester.tap(shutter());
+      await tester.pump();
+      held.add(0);
+      await tester.pump();
+      picture.complete(photo);
+      await tester.pumpAndSettle();
+      await tap(tester, shutter());
+
+      expect(prepared, [3, 0]);
+    });
+
+    testWidgets('the camera stands upright and the other screens turn', (
+      tester,
+    ) async {
+      final asked = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemChrome.setPreferredOrientations') {
+            asked.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await openQuestion(tester);
+      tester.view.physicalSize = const Size(844, 390);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(asked, [
+        ['DeviceOrientation.portraitUp'],
+      ]);
+      expect(find.byType(ReadyCamera), findsNothing);
+
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pump();
+      expect(find.byType(ReadyCamera), findsOneWidget);
+
+      await tap(tester, find.text('Done'));
+      expect(asked.last, isEmpty);
+    });
+
+    testWidgets('a large screen that stays lying down opens the camera', (
+      tester,
+    ) async {
+      await openQuestion(tester);
+      tester.view.physicalSize = const Size(1180, 820);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take a photo'));
+      await tester.pump();
+      expect(find.byType(ReadyCamera), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1100));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReadyCamera), findsOneWidget);
+      await tap(tester, shutter());
+      expect(find.text('1 of 5 photos'), findsOneWidget);
     });
 
     testWidgets('a camera that fails says so and works again', (tester) async {
@@ -508,6 +609,8 @@ void main() {
       await tester.enterText(field('Reading'), '9');
       await tester.pumpAndSettle();
       await tap(tester, find.text('Take a photo'));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       await tap(tester, find.bySemanticsLabel('Take photo'));
       expect(tester.takeException(), isNull, reason: 'camera');
       await tap(tester, find.text('Done'));

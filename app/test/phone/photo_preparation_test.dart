@@ -38,13 +38,37 @@ void main() {
     final taken = encodeJpg(original);
     expect(markersOf(taken), contains(0xE1));
 
-    final drawn = redrawPhoto(taken);
+    final drawn = redrawPhoto(taken, 0);
 
     expect(markersOf(drawn).difference({0xE0, 0xDB, 0xC0, 0xC4}), isEmpty);
     final photo = decodeJpg(drawn)!;
     expect((photo.width, photo.height), (800, 1600));
     expect(photo.getPixel(400, 200).r, greaterThan(150));
     expect(photo.getPixel(400, 1400).b, greaterThan(150));
+  });
+
+  test('a photo of a phone lying down is turned upright', () {
+    final original = Image(width: 400, height: 800);
+    fill(original, color: ColorRgb8(20, 60, 200));
+    fillRect(
+      original,
+      x1: 200,
+      y1: 0,
+      x2: 399,
+      y2: 799,
+      color: ColorRgb8(220, 30, 20),
+    );
+    final taken = encodeJpg(original);
+
+    final rightSideUp = decodeJpg(redrawPhoto(taken, 3))!;
+    expect((rightSideUp.width, rightSideUp.height), (800, 400));
+    expect(rightSideUp.getPixel(400, 50).r, greaterThan(150));
+    expect(rightSideUp.getPixel(400, 350).b, greaterThan(150));
+
+    final leftSideUp = decodeJpg(redrawPhoto(taken, 1))!;
+    expect((leftSideUp.width, leftSideUp.height), (800, 400));
+    expect(leftSideUp.getPixel(400, 50).b, greaterThan(150));
+    expect(leftSideUp.getPixel(400, 350).r, greaterThan(150));
   });
 
   test('a photo with too much detail still fits', () {
@@ -58,14 +82,17 @@ void main() {
       );
     }
     expect(
-      redrawPhoto(encodeJpg(noise, quality: 95)).length,
+      redrawPhoto(encodeJpg(noise, quality: 95), 0).length,
       lessThanOrEqualTo(largestPhoto),
     );
   });
 
   test('something that is not a photo is refused', () {
-    expect(() => redrawPhoto(Uint8List(0)), throwsA(anything));
-    expect(() => redrawPhoto(Uint8List.fromList([1, 2, 3])), throwsA(anything));
+    expect(() => redrawPhoto(Uint8List(0), 0), throwsA(anything));
+    expect(
+      () => redrawPhoto(Uint8List.fromList([1, 2, 3]), 0),
+      throwsA(anything),
+    );
   });
 
   testWidgets('a signature is saved as a picture without hidden data', (

@@ -2,6 +2,7 @@ package dev.klebersonduarte.inspecttrail
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMethodCodec
 
@@ -15,5 +16,6 @@ class MainActivity : FlutterActivity() {
             StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue(),
         ).setMethodCallHandler(DeviceKey())
+        EventChannel(messenger, PhotoTurns.CHANNEL).setStreamHandler(PhotoTurns(this))
     }
 }

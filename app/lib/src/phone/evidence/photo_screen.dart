@@ -14,6 +14,7 @@ import '../work.dart';
 import 'evidence_photo.dart';
 import 'photo_camera.dart';
 import 'photo_preparation.dart';
+import 'photo_turns.dart';
 
 class PhotoScreen extends ConsumerStatefulWidget {
   const PhotoScreen({
@@ -33,6 +34,37 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
   Shutter? _shutter;
   bool _working = false;
   int _shots = 0;
+  bool _settled = false;
+  late final Timer _patience;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    );
+    // Large screens may ignore the request and stay as they are.
+    _patience = Timer(
+      const Duration(seconds: 1),
+      () => setState(() => _settled = true),
+    );
+  }
+
+  /// The camera keeps the position that the screen had when it opened.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.orientationOf(context) == Orientation.portrait) {
+      _settled = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _patience.cancel();
+    unawaited(SystemChrome.setPreferredOrientations([]));
+    super.dispose();
+  }
 
   void _notify(String text) => ScaffoldMessenger.of(context)
     ..clearSnackBars()
@@ -46,13 +78,14 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
     final prepare = ref.read(photoPreparationProvider);
     final store = ref.read(inspectionStoreProvider);
     final now = ref.read(clockProvider);
+    final turns = ref.read(photoTurnsProvider).value ?? 0;
     try {
       final original = await shutter();
       if (mounted) setState(() => _shots++);
       final signatureDropped = await store.addPhoto(
         widget.inspectionId,
         widget.itemId,
-        await prepare(original),
+        await prepare(original, turns),
         now(),
       );
       if (signatureDropped && mounted) _notify(signatureDroppedText);
@@ -71,6 +104,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(photoTurnsProvider, (_, _) {});
     final work = ref.watch(inspectionProvider(widget.inspectionId)).value;
     final item = work?.items
         .where((item) => item.id == widget.itemId)
@@ -122,10 +156,12 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
       ),
     ];
 
-    final camera = ref.watch(photoCameraProvider)(
-      (shutter) => setState(() => _shutter = shutter),
-      _Viewfinder(working: _working, shots: _shots),
-    );
+    final camera = !_settled
+        ? const SizedBox.expand()
+        : ref.watch(photoCameraProvider)(
+            (shutter) => setState(() => _shutter = shutter),
+            _Viewfinder(working: _working, shots: _shots),
+          );
     final heading = Row(
       children: [
         const BackButton(color: Colors.white),
