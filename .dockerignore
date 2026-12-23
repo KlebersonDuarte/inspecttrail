@@ -10,6 +10,9 @@
 !app/assets
 !app/config
 !sign-in-emulator
+!verifier/Cargo.*
+!verifier/src
+!verifier/web
 **/bin
 **/obj
 **/node_modules
