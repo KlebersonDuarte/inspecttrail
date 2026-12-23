@@ -114,9 +114,9 @@ header p { max-width: 34rem; margin: 0; color: var(--soft); }
 .card h2 { font-size: clamp(1.75rem, 7vw, 2.25rem); font-weight: 830; font-stretch: 75%; line-height: 1.05; margin-bottom: .5rem; }
 .card p { margin: 0 0 1.25rem; }
 
-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem 1rem; margin: 0 0 1.25rem; padding-top: .9rem; border-top: 2px dashed #0a232873; }
+dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .35rem 1rem; margin: 0 0 1.25rem; padding-top: .9rem; border-top: 2px dashed #0a232873; }
 dt { font-weight: 430; }
-dd { margin: 0; font-weight: 700; }
+dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 
 .choose { display: block; cursor: pointer; }
 .choose input { position: absolute; opacity: 0; width: 1px; height: 1px; }
