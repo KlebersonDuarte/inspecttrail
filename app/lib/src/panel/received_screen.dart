@@ -514,6 +514,7 @@ class _ViewTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final side = MediaQuery.sizeOf(context).width < 480 ? 12.0 : 18.0;
     return Semantics(
       selected: selected,
       button: true,
@@ -534,8 +535,16 @@ class _ViewTab extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 11, 18, 11),
+          child: Container(
+            foregroundDecoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? Palette.tag : Colors.transparent,
+                  width: 4,
+                ),
+              ),
+            ),
+            padding: EdgeInsets.fromLTRB(side, 11, side, 13),
             child: Text(
               label,
               style: archivo(

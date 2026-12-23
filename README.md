@@ -17,8 +17,8 @@ Under construction, in parts.
 | 3 | Offline inspection | Ready |
 | 4 | Synchronization and conflicts | Ready |
 | 5 | Photos, signature, seal and independent verifier in Rust | Ready |
-| 6 | Review and PDF report | Next |
-| 7 | SupportFlow tickets and notifications | Planned |
+| 6 | Review, correction and PDF report | Ready |
+| 7 | SupportFlow tickets and notifications | Next |
 | 8 | Final tests and release | Planned |
 
 ## How it fits together
@@ -43,7 +43,9 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Registers sites and equipment, and prints a label with a QR code for each one.
 - Follows what arrives from the field, with a flag on anything unusual: done twice, moved to someone else, older checklist, wrong phone clock.
 - Sees what is still arriving, and why it stopped: a photo that is missing or a phone that is blocked.
-- Sees the photos, the signature and whether the seal is still whole, and downloads the proof.
+- Sees the photos, the signature and whether the seal is still whole.
+- Approves each inspection, or returns it with a reason, a technician and a day. The decision is final, and the correction hangs on the board.
+- Downloads a PDF report for reading and the proof for checking.
 - Blocks a lost phone, so that nothing it seals is accepted. The next phone of that person waits for the supervisor.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
@@ -55,6 +57,7 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Takes photos inside the app. A failure can require one, and the location and other hidden data never leave the phone.
 - Hands the phone to someone from the site, who sees the result and signs. Changing an answer after that drops the signature.
 - Finishes the inspection, which is sealed with a key that cannot leave the phone and sent as soon as a connection works. A refused one stays on the phone with the reason.
+- Sees what was approved. A returned one comes back with the reason clipped to it, and is answered with a new inspection.
 
 The interface comes from the inspection tags that hang on real equipment: the tag is an equipment, the rail holds the work of one technician, and the colored tape marks the site.
 
@@ -68,6 +71,8 @@ The interface comes from the inspection tags that hang on real equipment: the ta
 | Only a refusal with a known code is final | Hotel networks and proxies also answer 200, 401 and 404 | The phone may repeat a request that will never work |
 | A finished inspection keeps the checklist version it started with | A new version cannot change the meaning of answers already given | Old versions stay on the phone while an inspection uses them |
 | The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API repeats them when it receives the inspection |
+| A returned inspection is answered by another one, linked to it | What was sealed never changes, and both versions stay visible | The technician answers the whole checklist again |
+| An inspection whose evidence changed can be returned, but not approved | An approval would vouch for something the server can no longer prove | The equipment is inspected again |
 | The phone signs the inspection with a P-256 key of the Android Keystore | The server, and whoever runs it, cannot write an inspection in the name of a technician | A lost phone loses what was not sent |
 | Every receipt of the server includes the hash of the one before | Deleting or replacing an old inspection breaks the chain | Receipts are written one at a time |
 | Photos wait in the phone database, not in files | An answer, its photo and the seal are saved together or not at all | A larger database, up to 40 photos for each inspection |
@@ -140,5 +145,7 @@ adb install app-debug.apk
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 
 The last two leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+
+The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 
 If Smart App Control blocks Flutter's shader compiler on Windows, use `flutter test --no-test-assets` or the Docker command.

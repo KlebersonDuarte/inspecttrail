@@ -159,7 +159,11 @@ class _Linked extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(text, style: archivo(15, height: 1.35, color: palette.ink)),
-            TextButton(onPressed: onPressed, child: Text(label)),
+            TextButton(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: onPressed,
+              child: Text(label),
+            ),
           ],
         ),
       ),

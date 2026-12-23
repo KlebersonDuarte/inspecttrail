@@ -16,7 +16,11 @@ class CorrectionMark extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     spacing: 6,
     children: [
-      Icon(Icons.undo_sharp, size: small ? 16 : 22, color: Palette.tagStamp),
+      Icon(
+        Icons.published_with_changes_sharp,
+        size: small ? 16 : 22,
+        color: Palette.tagStamp,
+      ),
       Expanded(
         child: Text(
           'Correction',
@@ -87,7 +91,11 @@ class CorrectionBanner extends StatelessWidget {
           child: Row(
             spacing: 10,
             children: [
-              const Icon(Icons.undo_sharp, size: 20, color: Palette.tagStamp),
+              const Icon(
+                Icons.published_with_changes_sharp,
+                size: 20,
+                color: Palette.tagStamp,
+              ),
               Expanded(
                 child: Text(
                   reason,
