@@ -20,7 +20,7 @@ Uint8List writeDocument(WorkItem work, Uint8List deviceKey) {
       'formatVersion': _formatVersion,
       'inspectionId': inspection.id,
       'assignmentId': inspection.assignmentId,
-      'correctionOf': null,
+      'correctionOf': inspection.correctionOf,
       'equipment': {
         'id': work.equipment.id,
         'code': work.equipment.code,

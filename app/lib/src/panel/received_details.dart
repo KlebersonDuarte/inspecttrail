@@ -12,19 +12,32 @@ import '../today.dart';
 import 'panel_shell.dart';
 import 'received.dart';
 import 'received_evidence.dart';
+import 'received_review.dart';
 
 class ReceivedDetails extends ConsumerWidget {
   const ReceivedDetails({
     required this.inspectionId,
     required this.onClose,
+    required this.onOpen,
     super.key,
   });
 
   final String inspectionId;
   final VoidCallback onClose;
 
+  /// Opens the other end of a correction.
+  final ValueChanged<String> onOpen;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(receivedProvider.select((list) => list.value?.toReview), (
+      before,
+      now,
+    ) {
+      if (before != null && now != null) {
+        ref.invalidate(receivedDetailsProvider(inspectionId));
+      }
+    });
     final close = Align(
       alignment: Alignment.centerRight,
       child: IconButton(
@@ -38,6 +51,7 @@ class ReceivedDetails extends ConsumerWidget {
         details: value,
         today: ref.watch(todayProvider),
         onClose: onClose,
+        onOpen: onOpen,
       ),
       AsyncError(:final error) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -71,18 +85,20 @@ class _Report extends StatelessWidget {
     required this.details,
     required this.today,
     required this.onClose,
+    required this.onOpen,
   });
 
   final InspectionDetails details;
   final DateTime today;
   final VoidCallback onClose;
+  final ValueChanged<String> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final summary = details.summary;
     final minutes = summary.finishedAt.difference(summary.startedAt).inMinutes;
-    return SingleChildScrollView(
+    final report = SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 18, 24, 28),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -142,6 +158,11 @@ class _Report extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 20),
+          Revealing(
+            child: ReviewNote(details: details, onOpen: onOpen),
+          ),
+          if (summary.review != null || summary.correctionOf != null)
+            const SizedBox(height: 22),
           SealReport(details),
           const SizedBox(height: 18),
           if (details.answers == null)
@@ -169,6 +190,14 @@ class _Report extends StatelessWidget {
           ],
         ],
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(child: report),
+        Revealing(child: summary.review == null ? DecisionBar(details) : null),
+      ],
     );
   }
 

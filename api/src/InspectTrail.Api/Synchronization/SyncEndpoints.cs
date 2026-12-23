@@ -6,6 +6,7 @@ using InspectTrail.Api.Assignments;
 using InspectTrail.Api.Catalog;
 using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
+using InspectTrail.Api.Inspections;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -15,10 +16,16 @@ namespace InspectTrail.Api.Synchronization;
 
 public sealed record PhoneData(
     Guid TechnicianId, List<Site> Sites, List<PhoneEquipment> Equipment, List<PhoneChecklist> Checklists,
-    List<PhoneAssignment> Assignments);
+    List<PhoneAssignment> Assignments, List<PhoneCorrection> Corrections, List<PhoneReview> Reviews);
 
 public sealed record PhoneEquipment(Guid Id, string Code, string Name, Guid SiteId, Guid ChecklistId);
 public sealed record PhoneAssignment(Guid Id, Guid EquipmentId, DateOnly DueOn);
+
+/// <summary>Apart from the assignments, so that an older application ignores it.</summary>
+public sealed record PhoneCorrection(Guid Id, Guid EquipmentId, DateOnly DueOn, Guid CorrectionOf, string Reason);
+
+public sealed record PhoneReview(Guid InspectionId, ReviewDecision Decision, string? Reason, DateTimeOffset DecidedAt);
+
 public sealed record PhoneChecklist(
     Guid VersionId, Guid ChecklistId, string Name, int Number, IEnumerable<PhoneItem> Items);
 
@@ -28,14 +35,17 @@ public sealed record PhoneItem(
 
 public static class SyncEndpoints
 {
+    /// <summary>The phone forgets a sent inspection after seven days.</summary>
+    private static readonly TimeSpan ReviewsStay = TimeSpan.FromDays(8);
+
     public static void MapSync(this IEndpointRouteBuilder api) =>
         api.MapGet("/sync", DownloadAsync).RequireAuthorization(AccessSetup.Technician);
 
     private static async Task<IResult> DownloadAsync(
-        CurrentUser current, HttpContext context, InspectTrailDb db, IOptions<JsonOptions> json,
+        CurrentUser current, HttpContext context, InspectTrailDb db, IOptions<JsonOptions> json, TimeProvider time,
         CancellationToken cancellation)
     {
-        var data = await CollectAsync(current, db, cancellation);
+        var data = await CollectAsync(current, db, time, cancellation);
         var content = JsonSerializer.SerializeToUtf8Bytes(data, json.Value.SerializerOptions);
         var version = new EntityTagHeaderValue($"\"{Convert.ToHexStringLower(SHA256.HashData(content))}\"");
         context.Response.Headers.CacheControl = "private, no-cache";
@@ -43,17 +53,26 @@ public static class SyncEndpoints
     }
 
     private static async Task<PhoneData> CollectAsync(
-        CurrentUser current, InspectTrailDb db, CancellationToken cancellation)
+        CurrentUser current, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
     {
         await using var snapshot = await db.Database.BeginTransactionAsync(
             IsolationLevel.RepeatableRead, cancellation);
 
         var assignments = await db.Assignments
-            .Where(a => a.TechnicianId == current.User.Id && a.Status == AssignmentStatus.Open)
+            .Where(a => a.TechnicianId == current.User.Id && a.Status == AssignmentStatus.Open &&
+                        a.CorrectionOf == null)
             .OrderBy(a => a.DueOn).ThenBy(a => a.Id)
             .Select(a => new PhoneAssignment(a.Id, a.EquipmentId, a.DueOn))
             .ToListAsync(cancellation);
-        var assigned = assignments.ConvertAll(a => a.EquipmentId);
+        var corrections = await (
+            from assignment in db.Assignments
+            join review in db.Reviews on assignment.CorrectionOf equals review.InspectionId
+            where assignment.TechnicianId == current.User.Id && assignment.Status == AssignmentStatus.Open
+            orderby assignment.DueOn, assignment.Id
+            select new PhoneCorrection(
+                assignment.Id, assignment.EquipmentId, assignment.DueOn, review.InspectionId, review.Reason!))
+            .ToListAsync(cancellation);
+        var assigned = assignments.Select(a => a.EquipmentId).Concat(corrections.Select(c => c.EquipmentId)).ToList();
         var equipment = await db.Equipment
             .Where(e => e.Active || assigned.Contains(e.Id))
             .OrderBy(e => e.Code)
@@ -71,7 +90,17 @@ public static class SyncEndpoints
             .ThenInclude(v => v.Items)
             .ToListAsync(cancellation);
 
-        return new PhoneData(current.User.Id, sites, equipment, [.. checklists.SelectMany(Describe)], assignments);
+        var since = time.GetUtcNow() - ReviewsStay;
+        var reviews = await (
+            from review in db.Reviews
+            join inspection in db.Inspections on review.InspectionId equals inspection.Id
+            where inspection.TechnicianId == current.User.Id && inspection.SubmittedAt > since
+            orderby inspection.Id
+            select new PhoneReview(review.InspectionId, review.Decision, review.Reason, review.DecidedAt))
+            .ToListAsync(cancellation);
+
+        return new PhoneData(
+            current.User.Id, sites, equipment, [.. checklists.SelectMany(Describe)], assignments, corrections, reviews);
     }
 
     private static IEnumerable<PhoneChecklist> Describe(Checklist checklist) =>

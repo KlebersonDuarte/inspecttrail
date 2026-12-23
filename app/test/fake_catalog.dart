@@ -52,6 +52,12 @@ class FakeCatalog {
   /// Waiting for photos, as the panel lists them.
   final arriving = <Json>[];
   final cancelled = <Json>[];
+  final completed = <Json>[];
+
+  /// What the phone receives about returned and approved inspections.
+  final corrections = <Json>[];
+  final reviews = <Json>[];
+  final abandoned = <Json>[];
 
   void arrive(
     int number, {
@@ -103,6 +109,7 @@ class FakeCatalog {
     List<String> flags = const [],
     DateTime? at,
     String? name,
+    String? correctionOf,
   }) {
     final equipment = this.equipment[(number - 1) % this.equipment.length];
     final moment = at ?? today.add(Duration(hours: 9, minutes: number));
@@ -112,6 +119,7 @@ class FakeCatalog {
       'equipmentCode': equipment['code'],
       'equipmentName': name ?? equipment['name'],
       'siteName': _find(sites, equipment['siteId'])['name'],
+      'technicianId': 't1',
       'technicianName': technician,
       'result': failed ? 'failed' : 'passed',
       'startedAt': moment
@@ -124,7 +132,48 @@ class FakeCatalog {
           .toIso8601String(),
       'submittedAt': moment.toUtc().toIso8601String(),
       'flags': flags,
+      'correctionOf': correctionOf,
+      'review': null,
     });
+  }
+
+  Json review(String id, String decision, {String? reason, String? by}) {
+    final inspection = _find(received, id);
+    inspection['review'] = {
+      'decision': decision,
+      'reason': reason,
+      'supervisorName': by ?? name,
+      'decidedAt': today
+          .add(const Duration(hours: 10))
+          .toUtc()
+          .toIso8601String(),
+    };
+    return inspection;
+  }
+
+  Iterable<Json> _reviewed(String? wanted) => received.where((item) {
+    final decision = (item['review'] as Json?)?['decision'];
+    return switch (wanted) {
+      null => true,
+      'waiting' => decision == null,
+      _ => decision == wanted,
+    };
+  });
+
+  Json? _correctionOf(String id) {
+    for (final assignment in [...assignments, ...cancelled, ...completed]) {
+      if (assignment['correctionOf'] != id) continue;
+      return {
+        'assignmentId': assignment['id'],
+        'status': assignment['status'],
+        'technicianName': 'Ana Demo',
+        'dueOn': assignment['dueOn'],
+        'inspectionId': received
+            .where((item) => item['correctionOf'] == id)
+            .firstOrNull?['id'],
+      };
+    }
+    return null;
   }
 
   final sites = <Json>[
@@ -253,7 +302,9 @@ class FakeCatalog {
   Json _phoneData() {
     final own = [
       for (final assignment in assignments)
-        if (assignment['technicianId'] == 't1') assignment,
+        if (assignment['technicianId'] == 't1' &&
+            assignment['correctionOf'] == null)
+          assignment,
     ];
     return {
       'technicianId': 't1',
@@ -281,6 +332,8 @@ class FakeCatalog {
             },
       ],
       'assignments': own,
+      'corrections': corrections,
+      'reviews': reviews,
     };
   }
 
@@ -323,6 +376,8 @@ class FakeCatalog {
       http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 
   Json lastBody() => jsonDecode(requests.last.body) as Json;
+
+  Json get lastChange => jsonDecode(changes.last.body) as Json;
 
   Iterable<http.Request> get changes =>
       requests.where((request) => request.method != 'GET');
@@ -401,17 +456,56 @@ class FakeCatalog {
                 headers: {'etag': version},
               );
       case ('GET', ['inspections']):
-        final start =
-            (int.parse(request.url.queryParameters['page']!) - 1) * 50;
+        final query = request.url.queryParameters;
+        final wanted = _reviewed(query['review']);
+        final rest = switch (query['after']) {
+          null => wanted,
+          final after =>
+            wanted.skipWhile((item) => item['id'] != after).skip(1),
+        };
         return _json({
-          'items': received.skip(start).take(50).toList(),
-          'hasMore': received.length > start + 50,
+          'items': rest.take(50).toList(),
+          'hasMore': rest.length > 50,
+          'toReview': _reviewed('waiting').length,
         });
+      case ('POST', ['inspections', final id, 'approve']):
+        if (_find(received, id)['review'] != null) {
+          return _refused(409, 'already_reviewed');
+        }
+        return _json(review(id, 'approved'));
+      case ('POST', ['inspections', final id, 'return']):
+        if (_find(received, id)['review'] != null) {
+          return _refused(409, 'already_reviewed');
+        }
+        final returned = review(
+          id,
+          'returned',
+          reason: body['reason']! as String,
+        );
+        _assign(
+          returned['equipmentId']! as String,
+          body['technicianId']! as String,
+          daysBetween(today, DateTime.parse(body['dueOn']! as String)),
+        )['correctionOf'] = id;
+        return _json(returned);
+      case ('POST', ['inspections', final id, 'stop-waiting']):
+        final item = _find(arriving, id);
+        arriving.remove(item);
+        abandoned.add(item);
+        return _json(item);
+      case ('POST', ['inspections', final id, 'wait-again']):
+        final item = _find(abandoned, id);
+        abandoned.remove(item);
+        arriving.add(item);
+        return _json(item);
+      case ('GET', ['inspections', _, 'report']):
+        return http.Response.bytes([37, 80, 68, 70], 200);
       case ('GET', ['inspections', 'arriving']):
         return _json(arriving);
       case ('GET', ['inspections', final id]):
         return _json({
           'summary': _find(received, id),
+          'correction': _correctionOf(id),
           'seal': {
             'receipt': 12,
             'documentSha256': 'ab' * 32,
@@ -559,11 +653,16 @@ class FakeCatalog {
       case ('POST', ['assignments', final id, 'cancel']):
         final cancelled = _find(assignments, id);
         assignments.remove(cancelled);
+        cancelled['status'] = 'cancelled';
         this.cancelled.add(cancelled);
         return _json(cancelled);
       case ('POST', ['assignments', final id, 'reopen']):
         final reopened = _find(cancelled, id);
-        if (reopened['status'] == 'open') assignments.add(reopened);
+        if (reopened['status'] == 'cancelled') {
+          reopened['status'] = 'open';
+          cancelled.remove(reopened);
+          assignments.add(reopened);
+        }
         return _json(reopened);
       case ('POST', ['checklists']):
         checklists.add({

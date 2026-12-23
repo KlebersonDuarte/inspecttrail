@@ -180,18 +180,40 @@ Json assignment(
   'dueOn': dueOn,
 };
 
+Json correction(
+  String equipmentId, {
+  String of = 'returned',
+  String reason = 'The photo is blurred',
+  String dueOn = '2026-12-22',
+}) => {
+  ...assignment(equipmentId, id: 'c-$equipmentId', dueOn: dueOn),
+  'correctionOf': of,
+  'reason': reason,
+};
+
+Json review(String inspectionId, String decision, {String? reason}) => {
+  'inspectionId': inspectionId,
+  'decision': decision,
+  'reason': reason,
+  'decidedAt': '2026-12-22T15:00:00Z',
+};
+
 PhoneData phoneData({
   String technician = 'ana',
   List<Json>? sites,
   List<Json>? equipment,
   List<Json>? checklists,
   List<Json> assignments = const [],
+  List<Json> corrections = const [],
+  List<Json> reviews = const [],
 }) => PhoneData.fromJson({
   'technicianId': technician,
   'sites': sites ?? [site()],
   'equipment': equipment ?? [_first, _second],
   'checklists': checklists ?? [checklist()],
   'assignments': assignments,
+  'corrections': corrections,
+  'reviews': reviews,
 });
 
 final _first = equipment(1);

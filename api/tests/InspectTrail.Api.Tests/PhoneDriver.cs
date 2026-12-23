@@ -33,14 +33,15 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         "/api/v1/devices", new { publicKey = publicKey ?? PublicKey, model = "Pixel 7" }, Cancellation);
 
     /// <summary>Answers every question with success, from what the server sent to the phone.</summary>
-    public async Task<JsonObject> InspectAsync(Guid equipmentId, bool failed = false)
+    public async Task<JsonObject> InspectAsync(Guid equipmentId, bool failed = false, Guid? correctionOf = null)
     {
         var data = JsonNode.Parse(await client.GetStringAsync("/api/v1/sync", Cancellation))!;
         var equipment = data["equipment"]!.AsArray().Single(e => e!["id"]!.GetValue<Guid>() == equipmentId)!;
         var checklist = data["checklists"]!.AsArray()
             .Single(c => (string)c!["checklistId"]! == (string)equipment["checklistId"]!)!;
-        var assignment = data["assignments"]!.AsArray()
-            .SingleOrDefault(a => a!["equipmentId"]!.GetValue<Guid>() == equipmentId);
+        var assignment = correctionOf is null
+            ? data["assignments"]!.AsArray().SingleOrDefault(a => a!["equipmentId"]!.GetValue<Guid>() == equipmentId)
+            : data["corrections"]!.AsArray().Single(c => c!["correctionOf"]!.GetValue<Guid>() == correctionOf);
         var site = data["sites"]!.AsArray().Single(s => (string)s!["id"]! == (string)equipment["siteId"]!)!;
         var now = DateTimeOffset.UtcNow;
         var answers = checklist["items"]!.AsArray().Select(item => (JsonNode)new JsonObject
@@ -62,7 +63,7 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
             ["formatVersion"] = 3,
             ["inspectionId"] = Guid.NewGuid(),
             ["assignmentId"] = (string?)assignment?["id"],
-            ["correctionOf"] = null,
+            ["correctionOf"] = correctionOf,
             ["equipment"] = new JsonObject
             {
                 ["id"] = equipmentId,
@@ -94,8 +95,8 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         document["equipment"]!.AsObject().Remove("site");
     }
 
-    public Guid AddPhoto(JsonObject document, byte[]? photo = null) => AddFile(
-        document, (string)document["answers"]![0]!["itemId"]!, "photo", ImageCheck.Jpeg, photo ?? Sample("photo.jpg"));
+    public Guid AddPhoto(JsonObject document, byte[]? photo = null, int item = 0) => AddFile(
+        document, (string)document["answers"]![item]!["itemId"]!, "photo", ImageCheck.Jpeg, photo ?? Sample("photo.jpg"));
 
     public void SignAs(JsonObject document, string name, byte[]? drawing = null)
     {
@@ -151,6 +152,9 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         Assert.Equal("submitted", state.GetProperty("status").GetString());
         return [.. state.GetProperty("flags").EnumerateArray().Select(flag => flag.GetString()!)];
     }
+
+    public Task<JsonElement> ReadDataAsync() =>
+        client.GetFromJsonAsync<JsonElement>("/api/v1/sync", Cancellation);
 
     public Task<HttpResponseMessage> DownloadAsync(string? knownVersion = null)
     {

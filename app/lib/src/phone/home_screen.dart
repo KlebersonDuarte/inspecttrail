@@ -218,11 +218,7 @@ class HomeScreen extends ConsumerWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440),
-          child: _NextTag(
-            key: ValueKey(list.first.equipment.id),
-            list.first,
-            today,
-          ),
+          child: _NextTag(key: ValueKey(list.first.key), list.first, today),
         ),
       ),
     ),
@@ -232,7 +228,7 @@ class HomeScreen extends ConsumerWidget {
       _TagWall([
         for (final item in list.skip(1))
           _SmallTag(
-            key: ValueKey(item.equipment.id),
+            key: ValueKey(item.key),
             work: item,
             onTap: () => _openWork(context, item),
             footer: WorkStatus(work: item, today: today, small: true),
@@ -269,11 +265,12 @@ class HomeScreen extends ConsumerWidget {
   ];
 }
 
-void _openWork(BuildContext context, WorkItem work) =>
-    context.push(switch (work.inspection) {
-      final inspection? => '/inspection/${inspection.id}',
-      null => '/equipment/${work.equipment.id}',
-    });
+void _openWork(BuildContext context, WorkItem work) => context.push(
+  switch (work.inspection) {
+    final inspection? => '/inspection/${inspection.id}',
+    null => '/equipment/${work.equipment.id}?assignment=${work.assignment!.id}',
+  },
+);
 
 class _SyncLine extends StatelessWidget {
   const _SyncLine({
@@ -396,7 +393,9 @@ class _NextTag extends StatelessWidget {
           Flexible(
             child: Text(
               work.inspection == null
-                  ? 'Open this equipment'
+                  ? work.correctionOf == null
+                        ? 'Open this equipment'
+                        : 'See what to correct'
                   : 'Continue this inspection',
               style: archivo(17, weight: 760, height: 1.2),
             ),
@@ -588,6 +587,21 @@ class _SentLine extends StatelessWidget {
                     'Sent ${clockTime(today, item.sentAt)}',
                     style: archivo(13.5, height: 1.3, color: palette.softInk),
                   ),
+                  if (item.review case final review?)
+                    Text(
+                      switch (review.decision) {
+                        ReviewDecision.approved => 'Approved',
+                        ReviewDecision.returned => 'Returned for correction',
+                      },
+                      style: archivo(
+                        14.5,
+                        weight: 720,
+                        height: 1.35,
+                        color: review.decision == ReviewDecision.approved
+                            ? palette.pass
+                            : palette.stamp,
+                      ),
+                    ),
                 ],
               ),
               Stamp(

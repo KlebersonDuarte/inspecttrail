@@ -83,7 +83,9 @@ Future<bool> cancelAssignment(
   return attempt(
     context,
     () => controller.cancel(assignment),
-    done: 'Inspection of ${equipment.code} cancelled.',
+    done: assignment.isCorrection
+        ? 'Correction of ${equipment.code} cancelled.'
+        : 'Inspection of ${equipment.code} cancelled.',
     undo: () async {
       if (await controller.reopen(assignment)) {
         messenger.showSnackBar(
@@ -170,6 +172,8 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
       title: Text(
         assignment == null
             ? 'Assign ${equipment.code}'
+            : assignment.isCorrection
+            ? 'Correction of ${equipment.code}'
             : 'Inspection of ${equipment.code}',
       ),
       content: SizedBox(
@@ -220,7 +224,11 @@ class _AssignmentDialogState extends ConsumerState<_AssignmentDialog> {
             onPressed: _busy
                 ? null
                 : () => _run(() => cancelAssignment(context, ref, assignment)),
-            child: const Text('Cancel inspection'),
+            child: Text(
+              assignment.isCorrection
+                  ? 'Cancel correction'
+                  : 'Cancel inspection',
+            ),
           ),
         TextButton(
           onPressed: () => Navigator.pop(context),

@@ -275,7 +275,7 @@ public sealed class InspectionTests(ApiFixture fixture)
         { "unknown", "1", "document_unreadable" },
         { "startedAt", "\"yesterday\"", "document_unreadable" },
         { "result", "1", "document_unreadable" },
-        { "correctionOf", $"\"{Guid.NewGuid()}\"", "validation_failed" },
+        { "correctionOf", $"\"{Guid.NewGuid()}\"", "correction_mismatch" },
         { "siteSignatureAbsence", "null", "site_signature_missing" },
         { "siteSignatureAbsence", "\" \"", "site_signature_missing" },
         { "siteSignature", $$"""{"name":"Rui","fileId":"{{Guid.NewGuid()}}"}""", "site_signature_missing" },
@@ -434,15 +434,19 @@ public sealed class InspectionTests(ApiFixture fixture)
         }
 
         var first = await supervisor.ReadAsync("/inspections");
-        var second = await supervisor.ReadAsync("/inspections?page=2");
+        var last = first.GetProperty("items")[49].GetProperty("id").GetGuid();
+        var second = await supervisor.ReadAsync($"/inspections?after={last}");
 
         Assert.Equal(50, first.GetProperty("items").GetArrayLength());
         var moments = first.GetProperty("items").EnumerateArray()
             .Select(i => i.GetProperty("submittedAt").GetDateTimeOffset()).ToList();
         Assert.Equal(moments.OrderDescending(), moments);
         Assert.True(first.GetProperty("hasMore").GetBoolean());
-        Assert.NotEqual(0, second.GetProperty("items").GetArrayLength());
-        using var invalid = await supervisor.GetAsync("/inspections?page=0");
+        var older = second.GetProperty("items").EnumerateArray().ToList();
+        Assert.NotEmpty(older);
+        Assert.All(older, i => Assert.True(i.GetProperty("submittedAt").GetDateTimeOffset() <= moments[^1]));
+        Assert.DoesNotContain(older, i => i.GetProperty("id").GetGuid() == last);
+        using var invalid = await supervisor.GetAsync($"/inspections?after={Guid.NewGuid()}");
         await ProblemAssert.IsAsync(invalid, HttpStatusCode.UnprocessableEntity, "validation_failed");
     }
 

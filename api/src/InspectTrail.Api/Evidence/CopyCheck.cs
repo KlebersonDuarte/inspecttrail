@@ -25,6 +25,7 @@ public static class CopyCheck
         inspection.EquipmentName == document.Equipment.Name &&
         inspection.SiteName == (document.Equipment.Site?.Name ?? inspection.SiteName) &&
         inspection.AssignmentId == document.AssignmentId &&
+        inspection.CorrectionOf == document.CorrectionOf &&
         inspection.ChecklistVersionId == document.Checklist.VersionId &&
         IsSame(inspection.StartedAt, document.StartedAt) &&
         IsSame(inspection.FinishedAt, document.FinishedAt) &&

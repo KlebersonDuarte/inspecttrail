@@ -33,6 +33,7 @@ public sealed class Inspection
 {
     public required Guid Id { get; init; }
     public required Guid? AssignmentId { get; init; }
+    public required Guid? CorrectionOf { get; init; }
     public required Guid EquipmentId { get; init; }
     public required string EquipmentName { get; init; }
     public required string SiteName { get; init; }
@@ -48,6 +49,10 @@ public sealed class Inspection
     public required DateTimeOffset ReceivedAt { get; init; }
     public InspectionStatus Status { get; set; } = InspectionStatus.Receiving;
     public DateTimeOffset? SubmittedAt { get; set; }
+
+    /// <summary>A supervisor stopped waiting for the rest of it.</summary>
+    public DateTimeOffset? AbandonedAt { get; set; }
+
     public List<InspectionAnswer> Answers { get; init; } = [];
     public List<InspectionFlag> Flags { get; } = [];
     public List<EvidenceFile> Files { get; init; } = [];

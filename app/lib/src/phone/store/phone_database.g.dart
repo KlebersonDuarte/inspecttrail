@@ -2033,8 +2033,35 @@ class $AssignmentsTable extends Assignments
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _correctionOfMeta = const VerificationMeta(
+    'correctionOf',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, equipmentId, technicianId, dueOn];
+  late final GeneratedColumn<String> correctionOf = GeneratedColumn<String>(
+    'correction_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    equipmentId,
+    technicianId,
+    dueOn,
+    correctionOf,
+    reason,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2082,6 +2109,21 @@ class $AssignmentsTable extends Assignments
     } else if (isInserting) {
       context.missing(_dueOnMeta);
     }
+    if (data.containsKey('correction_of')) {
+      context.handle(
+        _correctionOfMeta,
+        correctionOf.isAcceptableOrUnknown(
+          data['correction_of']!,
+          _correctionOfMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    }
     return context;
   }
 
@@ -2107,6 +2149,14 @@ class $AssignmentsTable extends Assignments
         DriftSqlType.string,
         data['${effectivePrefix}due_on'],
       )!,
+      correctionOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}correction_of'],
+      ),
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      ),
     );
   }
 
@@ -2121,11 +2171,15 @@ class Assignment extends DataClass implements Insertable<Assignment> {
   final String equipmentId;
   final String technicianId;
   final String dueOn;
+  final String? correctionOf;
+  final String? reason;
   const Assignment({
     required this.id,
     required this.equipmentId,
     required this.technicianId,
     required this.dueOn,
+    this.correctionOf,
+    this.reason,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2134,6 +2188,12 @@ class Assignment extends DataClass implements Insertable<Assignment> {
     map['equipment_id'] = Variable<String>(equipmentId);
     map['technician_id'] = Variable<String>(technicianId);
     map['due_on'] = Variable<String>(dueOn);
+    if (!nullToAbsent || correctionOf != null) {
+      map['correction_of'] = Variable<String>(correctionOf);
+    }
+    if (!nullToAbsent || reason != null) {
+      map['reason'] = Variable<String>(reason);
+    }
     return map;
   }
 
@@ -2143,6 +2203,12 @@ class Assignment extends DataClass implements Insertable<Assignment> {
       equipmentId: Value(equipmentId),
       technicianId: Value(technicianId),
       dueOn: Value(dueOn),
+      correctionOf: correctionOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(correctionOf),
+      reason: reason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reason),
     );
   }
 
@@ -2156,6 +2222,8 @@ class Assignment extends DataClass implements Insertable<Assignment> {
       equipmentId: serializer.fromJson<String>(json['equipmentId']),
       technicianId: serializer.fromJson<String>(json['technicianId']),
       dueOn: serializer.fromJson<String>(json['dueOn']),
+      correctionOf: serializer.fromJson<String?>(json['correctionOf']),
+      reason: serializer.fromJson<String?>(json['reason']),
     );
   }
   @override
@@ -2166,6 +2234,8 @@ class Assignment extends DataClass implements Insertable<Assignment> {
       'equipmentId': serializer.toJson<String>(equipmentId),
       'technicianId': serializer.toJson<String>(technicianId),
       'dueOn': serializer.toJson<String>(dueOn),
+      'correctionOf': serializer.toJson<String?>(correctionOf),
+      'reason': serializer.toJson<String?>(reason),
     };
   }
 
@@ -2174,11 +2244,15 @@ class Assignment extends DataClass implements Insertable<Assignment> {
     String? equipmentId,
     String? technicianId,
     String? dueOn,
+    Value<String?> correctionOf = const Value.absent(),
+    Value<String?> reason = const Value.absent(),
   }) => Assignment(
     id: id ?? this.id,
     equipmentId: equipmentId ?? this.equipmentId,
     technicianId: technicianId ?? this.technicianId,
     dueOn: dueOn ?? this.dueOn,
+    correctionOf: correctionOf.present ? correctionOf.value : this.correctionOf,
+    reason: reason.present ? reason.value : this.reason,
   );
   Assignment copyWithCompanion(AssignmentsCompanion data) {
     return Assignment(
@@ -2190,6 +2264,10 @@ class Assignment extends DataClass implements Insertable<Assignment> {
           ? data.technicianId.value
           : this.technicianId,
       dueOn: data.dueOn.present ? data.dueOn.value : this.dueOn,
+      correctionOf: data.correctionOf.present
+          ? data.correctionOf.value
+          : this.correctionOf,
+      reason: data.reason.present ? data.reason.value : this.reason,
     );
   }
 
@@ -2199,13 +2277,16 @@ class Assignment extends DataClass implements Insertable<Assignment> {
           ..write('id: $id, ')
           ..write('equipmentId: $equipmentId, ')
           ..write('technicianId: $technicianId, ')
-          ..write('dueOn: $dueOn')
+          ..write('dueOn: $dueOn, ')
+          ..write('correctionOf: $correctionOf, ')
+          ..write('reason: $reason')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, equipmentId, technicianId, dueOn);
+  int get hashCode =>
+      Object.hash(id, equipmentId, technicianId, dueOn, correctionOf, reason);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2213,7 +2294,9 @@ class Assignment extends DataClass implements Insertable<Assignment> {
           other.id == this.id &&
           other.equipmentId == this.equipmentId &&
           other.technicianId == this.technicianId &&
-          other.dueOn == this.dueOn);
+          other.dueOn == this.dueOn &&
+          other.correctionOf == this.correctionOf &&
+          other.reason == this.reason);
 }
 
 class AssignmentsCompanion extends UpdateCompanion<Assignment> {
@@ -2221,12 +2304,16 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
   final Value<String> equipmentId;
   final Value<String> technicianId;
   final Value<String> dueOn;
+  final Value<String?> correctionOf;
+  final Value<String?> reason;
   final Value<int> rowid;
   const AssignmentsCompanion({
     this.id = const Value.absent(),
     this.equipmentId = const Value.absent(),
     this.technicianId = const Value.absent(),
     this.dueOn = const Value.absent(),
+    this.correctionOf = const Value.absent(),
+    this.reason = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AssignmentsCompanion.insert({
@@ -2234,6 +2321,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
     required String equipmentId,
     required String technicianId,
     required String dueOn,
+    this.correctionOf = const Value.absent(),
+    this.reason = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        equipmentId = Value(equipmentId),
@@ -2244,6 +2333,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
     Expression<String>? equipmentId,
     Expression<String>? technicianId,
     Expression<String>? dueOn,
+    Expression<String>? correctionOf,
+    Expression<String>? reason,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2251,6 +2342,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
       if (equipmentId != null) 'equipment_id': equipmentId,
       if (technicianId != null) 'technician_id': technicianId,
       if (dueOn != null) 'due_on': dueOn,
+      if (correctionOf != null) 'correction_of': correctionOf,
+      if (reason != null) 'reason': reason,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2260,6 +2353,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
     Value<String>? equipmentId,
     Value<String>? technicianId,
     Value<String>? dueOn,
+    Value<String?>? correctionOf,
+    Value<String?>? reason,
     Value<int>? rowid,
   }) {
     return AssignmentsCompanion(
@@ -2267,6 +2362,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
       equipmentId: equipmentId ?? this.equipmentId,
       technicianId: technicianId ?? this.technicianId,
       dueOn: dueOn ?? this.dueOn,
+      correctionOf: correctionOf ?? this.correctionOf,
+      reason: reason ?? this.reason,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2286,6 +2383,12 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
     if (dueOn.present) {
       map['due_on'] = Variable<String>(dueOn.value);
     }
+    if (correctionOf.present) {
+      map['correction_of'] = Variable<String>(correctionOf.value);
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2299,6 +2402,8 @@ class AssignmentsCompanion extends UpdateCompanion<Assignment> {
           ..write('equipmentId: $equipmentId, ')
           ..write('technicianId: $technicianId, ')
           ..write('dueOn: $dueOn, ')
+          ..write('correctionOf: $correctionOf, ')
+          ..write('reason: $reason, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2484,6 +2589,28 @@ class $InspectionsTable extends Inspections
     type: DriftSqlType.blob,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _correctionOfMeta = const VerificationMeta(
+    'correctionOf',
+  );
+  @override
+  late final GeneratedColumn<String> correctionOf = GeneratedColumn<String>(
+    'correction_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _returnReasonMeta = const VerificationMeta(
+    'returnReason',
+  );
+  @override
+  late final GeneratedColumn<String> returnReason = GeneratedColumn<String>(
+    'return_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2502,6 +2629,8 @@ class $InspectionsTable extends Inspections
     signatureAbsence,
     seal,
     deviceKey,
+    correctionOf,
+    returnReason,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2618,6 +2747,24 @@ class $InspectionsTable extends Inspections
         deviceKey.isAcceptableOrUnknown(data['device_key']!, _deviceKeyMeta),
       );
     }
+    if (data.containsKey('correction_of')) {
+      context.handle(
+        _correctionOfMeta,
+        correctionOf.isAcceptableOrUnknown(
+          data['correction_of']!,
+          _correctionOfMeta,
+        ),
+      );
+    }
+    if (data.containsKey('return_reason')) {
+      context.handle(
+        _returnReasonMeta,
+        returnReason.isAcceptableOrUnknown(
+          data['return_reason']!,
+          _returnReasonMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2695,6 +2842,14 @@ class $InspectionsTable extends Inspections
         DriftSqlType.blob,
         data['${effectivePrefix}device_key'],
       ),
+      correctionOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}correction_of'],
+      ),
+      returnReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}return_reason'],
+      ),
     );
   }
 
@@ -2728,6 +2883,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
   final String? signatureAbsence;
   final Uint8List? seal;
   final Uint8List? deviceKey;
+  final String? correctionOf;
+
+  /// Stays with the draft when the correction is cancelled.
+  final String? returnReason;
   const Inspection({
     required this.id,
     required this.technicianId,
@@ -2745,6 +2904,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     this.signatureAbsence,
     this.seal,
     this.deviceKey,
+    this.correctionOf,
+    this.returnReason,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2791,6 +2952,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     if (!nullToAbsent || deviceKey != null) {
       map['device_key'] = Variable<Uint8List>(deviceKey);
     }
+    if (!nullToAbsent || correctionOf != null) {
+      map['correction_of'] = Variable<String>(correctionOf);
+    }
+    if (!nullToAbsent || returnReason != null) {
+      map['return_reason'] = Variable<String>(returnReason);
+    }
     return map;
   }
 
@@ -2830,6 +2997,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       deviceKey: deviceKey == null && nullToAbsent
           ? const Value.absent()
           : Value(deviceKey),
+      correctionOf: correctionOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(correctionOf),
+      returnReason: returnReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(returnReason),
     );
   }
 
@@ -2859,6 +3032,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       signatureAbsence: serializer.fromJson<String?>(json['signatureAbsence']),
       seal: serializer.fromJson<Uint8List?>(json['seal']),
       deviceKey: serializer.fromJson<Uint8List?>(json['deviceKey']),
+      correctionOf: serializer.fromJson<String?>(json['correctionOf']),
+      returnReason: serializer.fromJson<String?>(json['returnReason']),
     );
   }
   @override
@@ -2885,6 +3060,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       'signatureAbsence': serializer.toJson<String?>(signatureAbsence),
       'seal': serializer.toJson<Uint8List?>(seal),
       'deviceKey': serializer.toJson<Uint8List?>(deviceKey),
+      'correctionOf': serializer.toJson<String?>(correctionOf),
+      'returnReason': serializer.toJson<String?>(returnReason),
     };
   }
 
@@ -2905,6 +3082,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     Value<String?> signatureAbsence = const Value.absent(),
     Value<Uint8List?> seal = const Value.absent(),
     Value<Uint8List?> deviceKey = const Value.absent(),
+    Value<String?> correctionOf = const Value.absent(),
+    Value<String?> returnReason = const Value.absent(),
   }) => Inspection(
     id: id ?? this.id,
     technicianId: technicianId ?? this.technicianId,
@@ -2924,6 +3103,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
         : this.signatureAbsence,
     seal: seal.present ? seal.value : this.seal,
     deviceKey: deviceKey.present ? deviceKey.value : this.deviceKey,
+    correctionOf: correctionOf.present ? correctionOf.value : this.correctionOf,
+    returnReason: returnReason.present ? returnReason.value : this.returnReason,
   );
   Inspection copyWithCompanion(InspectionsCompanion data) {
     return Inspection(
@@ -2955,6 +3136,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           : this.signatureAbsence,
       seal: data.seal.present ? data.seal.value : this.seal,
       deviceKey: data.deviceKey.present ? data.deviceKey.value : this.deviceKey,
+      correctionOf: data.correctionOf.present
+          ? data.correctionOf.value
+          : this.correctionOf,
+      returnReason: data.returnReason.present
+          ? data.returnReason.value
+          : this.returnReason,
     );
   }
 
@@ -2976,7 +3163,9 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           ..write('signerName: $signerName, ')
           ..write('signatureAbsence: $signatureAbsence, ')
           ..write('seal: $seal, ')
-          ..write('deviceKey: $deviceKey')
+          ..write('deviceKey: $deviceKey, ')
+          ..write('correctionOf: $correctionOf, ')
+          ..write('returnReason: $returnReason')
           ..write(')'))
         .toString();
   }
@@ -2999,6 +3188,8 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     signatureAbsence,
     $driftBlobEquality.hash(seal),
     $driftBlobEquality.hash(deviceKey),
+    correctionOf,
+    returnReason,
   );
   @override
   bool operator ==(Object other) =>
@@ -3019,7 +3210,9 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           other.signerName == this.signerName &&
           other.signatureAbsence == this.signatureAbsence &&
           $driftBlobEquality.equals(other.seal, this.seal) &&
-          $driftBlobEquality.equals(other.deviceKey, this.deviceKey));
+          $driftBlobEquality.equals(other.deviceKey, this.deviceKey) &&
+          other.correctionOf == this.correctionOf &&
+          other.returnReason == this.returnReason);
 }
 
 class InspectionsCompanion extends UpdateCompanion<Inspection> {
@@ -3039,6 +3232,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
   final Value<String?> signatureAbsence;
   final Value<Uint8List?> seal;
   final Value<Uint8List?> deviceKey;
+  final Value<String?> correctionOf;
+  final Value<String?> returnReason;
   final Value<int> rowid;
   const InspectionsCompanion({
     this.id = const Value.absent(),
@@ -3057,6 +3252,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     this.signatureAbsence = const Value.absent(),
     this.seal = const Value.absent(),
     this.deviceKey = const Value.absent(),
+    this.correctionOf = const Value.absent(),
+    this.returnReason = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InspectionsCompanion.insert({
@@ -3076,6 +3273,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     this.signatureAbsence = const Value.absent(),
     this.seal = const Value.absent(),
     this.deviceKey = const Value.absent(),
+    this.correctionOf = const Value.absent(),
+    this.returnReason = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        technicianId = Value(technicianId),
@@ -3099,6 +3298,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Expression<String>? signatureAbsence,
     Expression<Uint8List>? seal,
     Expression<Uint8List>? deviceKey,
+    Expression<String>? correctionOf,
+    Expression<String>? returnReason,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3118,6 +3319,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       if (signatureAbsence != null) 'signature_absence': signatureAbsence,
       if (seal != null) 'seal': seal,
       if (deviceKey != null) 'device_key': deviceKey,
+      if (correctionOf != null) 'correction_of': correctionOf,
+      if (returnReason != null) 'return_reason': returnReason,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3139,6 +3342,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Value<String?>? signatureAbsence,
     Value<Uint8List?>? seal,
     Value<Uint8List?>? deviceKey,
+    Value<String?>? correctionOf,
+    Value<String?>? returnReason,
     Value<int>? rowid,
   }) {
     return InspectionsCompanion(
@@ -3158,6 +3363,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       signatureAbsence: signatureAbsence ?? this.signatureAbsence,
       seal: seal ?? this.seal,
       deviceKey: deviceKey ?? this.deviceKey,
+      correctionOf: correctionOf ?? this.correctionOf,
+      returnReason: returnReason ?? this.returnReason,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3217,6 +3424,12 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     if (deviceKey.present) {
       map['device_key'] = Variable<Uint8List>(deviceKey.value);
     }
+    if (correctionOf.present) {
+      map['correction_of'] = Variable<String>(correctionOf.value);
+    }
+    if (returnReason.present) {
+      map['return_reason'] = Variable<String>(returnReason.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3242,6 +3455,8 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
           ..write('signatureAbsence: $signatureAbsence, ')
           ..write('seal: $seal, ')
           ..write('deviceKey: $deviceKey, ')
+          ..write('correctionOf: $correctionOf, ')
+          ..write('returnReason: $returnReason, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4681,6 +4896,334 @@ class ReceiptsCompanion extends UpdateCompanion<Receipt> {
   }
 }
 
+class $ReviewsTable extends Reviews with TableInfo<$ReviewsTable, Review> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReviewsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _inspectionIdMeta = const VerificationMeta(
+    'inspectionId',
+  );
+  @override
+  late final GeneratedColumn<String> inspectionId = GeneratedColumn<String>(
+    'inspection_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ReviewDecision, String> decision =
+      GeneratedColumn<String>(
+        'decision',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<ReviewDecision>($ReviewsTable.$converterdecision);
+  static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
+  @override
+  late final GeneratedColumn<String> reason = GeneratedColumn<String>(
+    'reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _decidedAtMeta = const VerificationMeta(
+    'decidedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> decidedAt = GeneratedColumn<DateTime>(
+    'decided_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    inspectionId,
+    decision,
+    reason,
+    decidedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'reviews';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Review> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('inspection_id')) {
+      context.handle(
+        _inspectionIdMeta,
+        inspectionId.isAcceptableOrUnknown(
+          data['inspection_id']!,
+          _inspectionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_inspectionIdMeta);
+    }
+    if (data.containsKey('reason')) {
+      context.handle(
+        _reasonMeta,
+        reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
+      );
+    }
+    if (data.containsKey('decided_at')) {
+      context.handle(
+        _decidedAtMeta,
+        decidedAt.isAcceptableOrUnknown(data['decided_at']!, _decidedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_decidedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {inspectionId};
+  @override
+  Review map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Review(
+      inspectionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inspection_id'],
+      )!,
+      decision: $ReviewsTable.$converterdecision.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}decision'],
+        )!,
+      ),
+      reason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reason'],
+      ),
+      decidedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}decided_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ReviewsTable createAlias(String alias) {
+    return $ReviewsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<ReviewDecision, String, String> $converterdecision =
+      const EnumNameConverter<ReviewDecision>(ReviewDecision.values);
+}
+
+class Review extends DataClass implements Insertable<Review> {
+  final String inspectionId;
+  final ReviewDecision decision;
+  final String? reason;
+  final DateTime decidedAt;
+  const Review({
+    required this.inspectionId,
+    required this.decision,
+    this.reason,
+    required this.decidedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['inspection_id'] = Variable<String>(inspectionId);
+    {
+      map['decision'] = Variable<String>(
+        $ReviewsTable.$converterdecision.toSql(decision),
+      );
+    }
+    if (!nullToAbsent || reason != null) {
+      map['reason'] = Variable<String>(reason);
+    }
+    map['decided_at'] = Variable<DateTime>(decidedAt);
+    return map;
+  }
+
+  ReviewsCompanion toCompanion(bool nullToAbsent) {
+    return ReviewsCompanion(
+      inspectionId: Value(inspectionId),
+      decision: Value(decision),
+      reason: reason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reason),
+      decidedAt: Value(decidedAt),
+    );
+  }
+
+  factory Review.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Review(
+      inspectionId: serializer.fromJson<String>(json['inspectionId']),
+      decision: $ReviewsTable.$converterdecision.fromJson(
+        serializer.fromJson<String>(json['decision']),
+      ),
+      reason: serializer.fromJson<String?>(json['reason']),
+      decidedAt: serializer.fromJson<DateTime>(json['decidedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'inspectionId': serializer.toJson<String>(inspectionId),
+      'decision': serializer.toJson<String>(
+        $ReviewsTable.$converterdecision.toJson(decision),
+      ),
+      'reason': serializer.toJson<String?>(reason),
+      'decidedAt': serializer.toJson<DateTime>(decidedAt),
+    };
+  }
+
+  Review copyWith({
+    String? inspectionId,
+    ReviewDecision? decision,
+    Value<String?> reason = const Value.absent(),
+    DateTime? decidedAt,
+  }) => Review(
+    inspectionId: inspectionId ?? this.inspectionId,
+    decision: decision ?? this.decision,
+    reason: reason.present ? reason.value : this.reason,
+    decidedAt: decidedAt ?? this.decidedAt,
+  );
+  Review copyWithCompanion(ReviewsCompanion data) {
+    return Review(
+      inspectionId: data.inspectionId.present
+          ? data.inspectionId.value
+          : this.inspectionId,
+      decision: data.decision.present ? data.decision.value : this.decision,
+      reason: data.reason.present ? data.reason.value : this.reason,
+      decidedAt: data.decidedAt.present ? data.decidedAt.value : this.decidedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Review(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('decision: $decision, ')
+          ..write('reason: $reason, ')
+          ..write('decidedAt: $decidedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(inspectionId, decision, reason, decidedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Review &&
+          other.inspectionId == this.inspectionId &&
+          other.decision == this.decision &&
+          other.reason == this.reason &&
+          other.decidedAt == this.decidedAt);
+}
+
+class ReviewsCompanion extends UpdateCompanion<Review> {
+  final Value<String> inspectionId;
+  final Value<ReviewDecision> decision;
+  final Value<String?> reason;
+  final Value<DateTime> decidedAt;
+  final Value<int> rowid;
+  const ReviewsCompanion({
+    this.inspectionId = const Value.absent(),
+    this.decision = const Value.absent(),
+    this.reason = const Value.absent(),
+    this.decidedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReviewsCompanion.insert({
+    required String inspectionId,
+    required ReviewDecision decision,
+    this.reason = const Value.absent(),
+    required DateTime decidedAt,
+    this.rowid = const Value.absent(),
+  }) : inspectionId = Value(inspectionId),
+       decision = Value(decision),
+       decidedAt = Value(decidedAt);
+  static Insertable<Review> custom({
+    Expression<String>? inspectionId,
+    Expression<String>? decision,
+    Expression<String>? reason,
+    Expression<DateTime>? decidedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (inspectionId != null) 'inspection_id': inspectionId,
+      if (decision != null) 'decision': decision,
+      if (reason != null) 'reason': reason,
+      if (decidedAt != null) 'decided_at': decidedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReviewsCompanion copyWith({
+    Value<String>? inspectionId,
+    Value<ReviewDecision>? decision,
+    Value<String?>? reason,
+    Value<DateTime>? decidedAt,
+    Value<int>? rowid,
+  }) {
+    return ReviewsCompanion(
+      inspectionId: inspectionId ?? this.inspectionId,
+      decision: decision ?? this.decision,
+      reason: reason ?? this.reason,
+      decidedAt: decidedAt ?? this.decidedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (inspectionId.present) {
+      map['inspection_id'] = Variable<String>(inspectionId.value);
+    }
+    if (decision.present) {
+      map['decision'] = Variable<String>(
+        $ReviewsTable.$converterdecision.toSql(decision.value),
+      );
+    }
+    if (reason.present) {
+      map['reason'] = Variable<String>(reason.value);
+    }
+    if (decidedAt.present) {
+      map['decided_at'] = Variable<DateTime>(decidedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReviewsCompanion(')
+          ..write('inspectionId: $inspectionId, ')
+          ..write('decision: $decision, ')
+          ..write('reason: $reason, ')
+          ..write('decidedAt: $decidedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $DownloadsTable extends Downloads
     with TableInfo<$DownloadsTable, Download> {
   @override
@@ -4978,6 +5521,7 @@ abstract class _$PhoneDatabase extends GeneratedDatabase {
     this,
   );
   late final $ReceiptsTable receipts = $ReceiptsTable(this);
+  late final $ReviewsTable reviews = $ReviewsTable(this);
   late final $DownloadsTable downloads = $DownloadsTable(this);
   late final Index filesOfInspection = Index(
     'files_of_inspection',
@@ -4999,6 +5543,7 @@ abstract class _$PhoneDatabase extends GeneratedDatabase {
     evidenceFiles,
     evidenceContents,
     receipts,
+    reviews,
     downloads,
     filesOfInspection,
   ];
@@ -6962,6 +7507,8 @@ typedef $$AssignmentsTableCreateCompanionBuilder =
       required String equipmentId,
       required String technicianId,
       required String dueOn,
+      Value<String?> correctionOf,
+      Value<String?> reason,
       Value<int> rowid,
     });
 typedef $$AssignmentsTableUpdateCompanionBuilder =
@@ -6970,6 +7517,8 @@ typedef $$AssignmentsTableUpdateCompanionBuilder =
       Value<String> equipmentId,
       Value<String> technicianId,
       Value<String> dueOn,
+      Value<String?> correctionOf,
+      Value<String?> reason,
       Value<int> rowid,
     });
 
@@ -7016,6 +7565,16 @@ class $$AssignmentsTableFilterComposer
 
   ColumnFilters<String> get dueOn => $composableBuilder(
     column: $table.dueOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7067,6 +7626,16 @@ class $$AssignmentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$EquipmentTableTableOrderingComposer get equipmentId {
     final $$EquipmentTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7110,6 +7679,14 @@ class $$AssignmentsTableAnnotationComposer
 
   GeneratedColumn<String> get dueOn =>
       $composableBuilder(column: $table.dueOn, builder: (column) => column);
+
+  GeneratedColumn<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
 
   $$EquipmentTableTableAnnotationComposer get equipmentId {
     final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
@@ -7167,12 +7744,16 @@ class $$AssignmentsTableTableManager
                 Value<String> equipmentId = const Value.absent(),
                 Value<String> technicianId = const Value.absent(),
                 Value<String> dueOn = const Value.absent(),
+                Value<String?> correctionOf = const Value.absent(),
+                Value<String?> reason = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AssignmentsCompanion(
                 id: id,
                 equipmentId: equipmentId,
                 technicianId: technicianId,
                 dueOn: dueOn,
+                correctionOf: correctionOf,
+                reason: reason,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7181,12 +7762,16 @@ class $$AssignmentsTableTableManager
                 required String equipmentId,
                 required String technicianId,
                 required String dueOn,
+                Value<String?> correctionOf = const Value.absent(),
+                Value<String?> reason = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AssignmentsCompanion.insert(
                 id: id,
                 equipmentId: equipmentId,
                 technicianId: technicianId,
                 dueOn: dueOn,
+                correctionOf: correctionOf,
+                reason: reason,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7272,6 +7857,8 @@ typedef $$InspectionsTableCreateCompanionBuilder =
       Value<String?> signatureAbsence,
       Value<Uint8List?> seal,
       Value<Uint8List?> deviceKey,
+      Value<String?> correctionOf,
+      Value<String?> returnReason,
       Value<int> rowid,
     });
 typedef $$InspectionsTableUpdateCompanionBuilder =
@@ -7292,6 +7879,8 @@ typedef $$InspectionsTableUpdateCompanionBuilder =
       Value<String?> signatureAbsence,
       Value<Uint8List?> seal,
       Value<Uint8List?> deviceKey,
+      Value<String?> correctionOf,
+      Value<String?> returnReason,
       Value<int> rowid,
     });
 
@@ -7450,6 +8039,16 @@ class $$InspectionsTableFilterComposer
 
   ColumnFilters<Uint8List> get deviceKey => $composableBuilder(
     column: $table.deviceKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get returnReason => $composableBuilder(
+    column: $table.returnReason,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7629,6 +8228,16 @@ class $$InspectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get returnReason => $composableBuilder(
+    column: $table.returnReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$EquipmentTableTableOrderingComposer get equipmentId {
     final $$EquipmentTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7736,6 +8345,16 @@ class $$InspectionsTableAnnotationComposer
 
   GeneratedColumn<Uint8List> get deviceKey =>
       $composableBuilder(column: $table.deviceKey, builder: (column) => column);
+
+  GeneratedColumn<String> get correctionOf => $composableBuilder(
+    column: $table.correctionOf,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get returnReason => $composableBuilder(
+    column: $table.returnReason,
+    builder: (column) => column,
+  );
 
   $$EquipmentTableTableAnnotationComposer get equipmentId {
     final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
@@ -7884,6 +8503,8 @@ class $$InspectionsTableTableManager
                 Value<String?> signatureAbsence = const Value.absent(),
                 Value<Uint8List?> seal = const Value.absent(),
                 Value<Uint8List?> deviceKey = const Value.absent(),
+                Value<String?> correctionOf = const Value.absent(),
+                Value<String?> returnReason = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion(
                 id: id,
@@ -7902,6 +8523,8 @@ class $$InspectionsTableTableManager
                 signatureAbsence: signatureAbsence,
                 seal: seal,
                 deviceKey: deviceKey,
+                correctionOf: correctionOf,
+                returnReason: returnReason,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7922,6 +8545,8 @@ class $$InspectionsTableTableManager
                 Value<String?> signatureAbsence = const Value.absent(),
                 Value<Uint8List?> seal = const Value.absent(),
                 Value<Uint8List?> deviceKey = const Value.absent(),
+                Value<String?> correctionOf = const Value.absent(),
+                Value<String?> returnReason = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion.insert(
                 id: id,
@@ -7940,6 +8565,8 @@ class $$InspectionsTableTableManager
                 signatureAbsence: signatureAbsence,
                 seal: seal,
                 deviceKey: deviceKey,
+                correctionOf: correctionOf,
+                returnReason: returnReason,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9402,6 +10029,191 @@ typedef $$ReceiptsTableProcessedTableManager =
       Receipt,
       PrefetchHooks Function()
     >;
+typedef $$ReviewsTableCreateCompanionBuilder = ReviewsCompanion Function({
+  required String inspectionId,
+  required ReviewDecision decision,
+  Value<String?> reason,
+  required DateTime decidedAt,
+  Value<int> rowid,
+});
+typedef $$ReviewsTableUpdateCompanionBuilder = ReviewsCompanion Function({
+  Value<String> inspectionId,
+  Value<ReviewDecision> decision,
+  Value<String?> reason,
+  Value<DateTime> decidedAt,
+  Value<int> rowid,
+});
+
+class $$ReviewsTableFilterComposer
+    extends Composer<_$PhoneDatabase, $ReviewsTable> {
+  $$ReviewsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ReviewDecision, ReviewDecision, String>
+  get decision => $composableBuilder(
+    column: $table.decision,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ReviewsTableOrderingComposer
+    extends Composer<_$PhoneDatabase, $ReviewsTable> {
+  $$ReviewsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get decision => $composableBuilder(
+    column: $table.decision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reason => $composableBuilder(
+    column: $table.reason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get decidedAt => $composableBuilder(
+    column: $table.decidedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ReviewsTableAnnotationComposer
+    extends Composer<_$PhoneDatabase, $ReviewsTable> {
+  $$ReviewsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get inspectionId => $composableBuilder(
+    column: $table.inspectionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<ReviewDecision, String> get decision =>
+      $composableBuilder(column: $table.decision, builder: (column) => column);
+
+  GeneratedColumn<String> get reason =>
+      $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get decidedAt =>
+      $composableBuilder(column: $table.decidedAt, builder: (column) => column);
+}
+
+class $$ReviewsTableTableManager
+    extends
+        RootTableManager<
+          _$PhoneDatabase,
+          $ReviewsTable,
+          Review,
+          $$ReviewsTableFilterComposer,
+          $$ReviewsTableOrderingComposer,
+          $$ReviewsTableAnnotationComposer,
+          $$ReviewsTableCreateCompanionBuilder,
+          $$ReviewsTableUpdateCompanionBuilder,
+          (Review, BaseReferences<_$PhoneDatabase, $ReviewsTable, Review>),
+          Review,
+          PrefetchHooks Function()
+        > {
+  $$ReviewsTableTableManager(_$PhoneDatabase db, $ReviewsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ReviewsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ReviewsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ReviewsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> inspectionId = const Value.absent(),
+                Value<ReviewDecision> decision = const Value.absent(),
+                Value<String?> reason = const Value.absent(),
+                Value<DateTime> decidedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ReviewsCompanion(
+                inspectionId: inspectionId,
+                decision: decision,
+                reason: reason,
+                decidedAt: decidedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String inspectionId,
+                required ReviewDecision decision,
+                Value<String?> reason = const Value.absent(),
+                required DateTime decidedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ReviewsCompanion.insert(
+                inspectionId: inspectionId,
+                decision: decision,
+                reason: reason,
+                decidedAt: decidedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ReviewsTable, Review>(table),
+                  BaseReferences<_$PhoneDatabase, $ReviewsTable, Review>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ReviewsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$PhoneDatabase,
+      $ReviewsTable,
+      Review,
+      $$ReviewsTableFilterComposer,
+      $$ReviewsTableOrderingComposer,
+      $$ReviewsTableAnnotationComposer,
+      $$ReviewsTableCreateCompanionBuilder,
+      $$ReviewsTableUpdateCompanionBuilder,
+      (Review, BaseReferences<_$PhoneDatabase, $ReviewsTable, Review>),
+      Review,
+      PrefetchHooks Function()
+    >;
 typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   required String technicianId,
   required DateTime completedAt,
@@ -9598,6 +10410,8 @@ class $PhoneDatabaseManager {
       $$EvidenceContentsTableTableManager(_db, _db.evidenceContents);
   $$ReceiptsTableTableManager get receipts =>
       $$ReceiptsTableTableManager(_db, _db.receipts);
+  $$ReviewsTableTableManager get reviews =>
+      $$ReviewsTableTableManager(_db, _db.reviews);
   $$DownloadsTableTableManager get downloads =>
       $$DownloadsTableTableManager(_db, _db.downloads);
 }

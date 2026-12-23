@@ -11,6 +11,7 @@ import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/design/tag.dart';
 import 'package:inspecttrail/src/panel/panel_routes.dart';
 import 'package:inspecttrail/src/design/photo_print.dart';
+import 'package:inspecttrail/src/design/stamp.dart';
 import 'package:inspecttrail/src/panel/received.dart' show Flag;
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart' hide Image;
@@ -70,6 +71,12 @@ void main() {
   );
 
   Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+  final received = find.textContaining('Received').first;
+
+  Finder hung(String id) => find.byWidgetPredicate(
+    (widget) => widget is SizedBox && widget.key == ValueKey(id),
+  );
 
   group('board', () {
     testWidgets('a dropped tag changes technician and day, and can go back', (
@@ -506,7 +513,7 @@ void main() {
     ) async {
       final server = FakeCatalog()..receive(1);
       await openPanel(tester, catalog: server);
-      expect(find.text('Received'), findsOneWidget);
+      expect(find.text('Received, 1 to review'), findsOneWidget);
 
       server
         ..receive(3, failed: true, flags: ['reassigned'])
@@ -514,12 +521,11 @@ void main() {
       expect(find.text('EQ-000003'), findsOneWidget);
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
-      expect(find.text('Received, 1 new'), findsOneWidget);
+      expect(find.text('Received, 2 to review'), findsOneWidget);
       final waiting = server.assignments.length;
       expect(waiting, 8);
 
-      await tap(tester, find.text('Received, 1 new'));
-      expect(find.text('Received, 1 new'), findsNothing);
+      await tap(tester, received);
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('Was moved'), findsOneWidget);
       expect(find.text('EQ-000003'), findsOneWidget);
@@ -536,7 +542,7 @@ void main() {
       final server = FakeCatalog()
         ..receive(1, failed: true, flags: ['phone_clock_ahead', 'from_future']);
       await openPanel(tester, catalog: server);
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await tap(tester, find.text('EQ-000001'));
 
       expect(find.text('9.2 bar'), findsOneWidget);
@@ -557,7 +563,7 @@ void main() {
     }) async {
       server.receive(1, failed: true);
       await openPanel(tester, catalog: server, answer: answer);
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await tap(tester, find.text('EQ-000001'));
       return server;
     }
@@ -652,7 +658,7 @@ void main() {
         catalog: server,
         clock: () => today.add(const Duration(hours: 9)),
       );
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
 
       expect(find.text('Still arriving'), findsOneWidget);
       expect(find.text('1 file is missing.'), findsOneWidget);
@@ -669,13 +675,195 @@ void main() {
       expect(find.text('Still arriving'), findsNothing);
     });
 
+    testWidgets('approving takes the inspection out of the queue', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog()..receive(2));
+      await tap(tester, find.text('Approve'));
+      expect(find.textContaining('needs to be repaired'), findsOneWidget);
+      await tap(tester, find.text('Keep reviewing'));
+      expect(server.changes, isEmpty);
+
+      await tap(tester, find.text('Approve'));
+      await tap(tester, find.text('Approve inspection'));
+      expect(find.text('Received, 1 to review'), findsOneWidget);
+      expect(hung('i1'), findsNothing);
+      expect(find.text('Approve'), findsNothing);
+      expect(find.byType(Stamp), findsWidgets);
+      expect(find.textContaining('Carla Demo, today at 10:00'), findsOneWidget);
+
+      await tap(tester, find.text('Approved').first);
+      expect(hung('i1'), findsOneWidget);
+      expect(hung('i2'), findsNothing);
+      await tap(tester, find.text('All'));
+      expect(hung('i2'), findsOneWidget);
+    });
+
+    testWidgets('a double tap approves once', (tester) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Approve'));
+      final approve = find.text('Approve inspection');
+      await tester.tap(approve);
+      await tester.tap(approve, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(server.changes, hasLength(1));
+    });
+
+    testWidgets('returning asks for the reason and shows the correction', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Return'));
+      await tap(tester, find.text('Return inspection'));
+      expect(find.textContaining('Say what the technician'), findsOneWidget);
+      expect(server.changes, isEmpty);
+
+      await tester.enterText(
+        field('What to correct'),
+        'Photo is blurred\nTake it again',
+      );
+      await tap(tester, find.text('Return inspection'));
+      expect(server.lastChange, {
+        'reason': 'Photo is blurred Take it again',
+        'technicianId': 't1',
+        'dueOn': '2026-12-22',
+      });
+      expect(find.text('Returned for correction'), findsOneWidget);
+      expect(find.text('Photo is blurred Take it again'), findsOneWidget);
+      expect(find.textContaining('still has to correct it'), findsOneWidget);
+      expect(find.textContaining('Everything was reviewed'), findsOneWidget);
+
+      await tap(tester, find.text('Change correction'));
+      expect(find.text('Correction of EQ-000001'), findsOneWidget);
+      await tap(tester, find.text('Cancel correction'));
+      expect(find.text('The correction was cancelled.'), findsOneWidget);
+      await tap(tester, find.text('Ask again'));
+      expect(find.textContaining('still has to correct it'), findsOneWidget);
+
+      await tap(tester, find.text('Board'));
+      expect(find.text('Correction'), findsOneWidget);
+      expect(find.text('EQ-000001'), findsNWidgets(2));
+    });
+
+    testWidgets('a refused return keeps the typed reason', (tester) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Return'));
+      await tester.enterText(field('What to correct'), 'Wrong equipment');
+      server.nextChange = refusal(422, 'validation_failed');
+      await tap(tester, find.text('Return inspection'));
+      expect(find.text('Wrong equipment'), findsOneWidget);
+      expect(find.text('Received, 1 to review'), findsOneWidget);
+    });
+
+    testWidgets('someone who decided first is shown', (tester) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Approve'));
+      server.review('i1', 'returned', reason: 'No access', by: 'Bea Demo');
+      await tap(tester, find.text('Approve inspection'));
+      expect(find.text('Approve inspection'), findsNothing);
+      expect(find.text('No access'), findsOneWidget);
+      expect(find.textContaining('Bea Demo'), findsOneWidget);
+      expect(find.textContaining('to review'), findsNothing);
+    });
+
+    testWidgets('what others decide leaves the queue by itself', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog()..receive(2));
+      server
+        ..review('i1', 'approved', by: 'Bea Demo')
+        ..review('i2', 'approved', by: 'Bea Demo');
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(hung('i2'), findsNothing);
+      expect(find.textContaining('Everything was reviewed'), findsOneWidget);
+      expect(find.textContaining('Bea Demo'), findsOneWidget);
+      expect(find.text('Approve'), findsNothing);
+    });
+
+    testWidgets('evidence that changed can only be returned', (tester) async {
+      await openDetails(tester, FakeCatalog()..sealProblem = 'copy_changed');
+      expect(find.text('Approve'), findsNothing);
+      expect(find.text('Return'), findsOneWidget);
+      expect(find.text('Download report'), findsNothing);
+    });
+
+    testWidgets('a correction leads to what it corrects and back', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(2, correctionOf: 'i1');
+      await openDetails(tester, server);
+      server.review('i1', 'returned', reason: 'No access');
+      server.completed.add({
+        'id': 'a99',
+        'status': 'completed',
+        'dueOn': '2026-12-22',
+        'correctionOf': 'i1',
+      });
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+
+      await tap(tester, find.text('Open the correction'));
+      expect(find.textContaining('that was returned'), findsOneWidget);
+      await tap(tester, find.text('Open the returned one'));
+      expect(find.text('No access'), findsOneWidget);
+      expect(find.text('Correction'), findsOneWidget);
+    });
+
+    testWidgets('the report is downloaded', (tester) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Download report'));
+      expect(requestsFor(server, '/inspections/i1/report'), 1);
+      expect(find.text('Download report'), findsOneWidget);
+    });
+
+    testWidgets('a filter that did not load does not show another list', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(1);
+      var online = true;
+      await openPanel(
+        tester,
+        catalog: server,
+        answer: (request) => online
+            ? server.answer(request)
+            : throw http.ClientException('offline'),
+      );
+      await tap(tester, received);
+      online = false;
+      await tap(tester, find.text('Returned'));
+      expect(hung('i1'), findsNothing);
+      online = true;
+      await tap(tester, find.text('Try again'));
+      expect(find.textContaining('was returned yet'), findsOneWidget);
+    });
+
+    testWidgets('waiting for a lost phone stops and can come back', (
+      tester,
+    ) async {
+      final server = FakeCatalog()
+        ..arrive(1, since: today, blocked: true)
+        ..arrive(2, since: today.add(const Duration(hours: 8, minutes: 55)));
+      await openPanel(
+        tester,
+        catalog: server,
+        clock: () => today.add(const Duration(hours: 9)),
+      );
+      await tap(tester, received);
+      await tap(tester, find.text('Stop waiting'));
+      expect(find.text('EQ-000001'), findsNothing);
+      expect(find.text('EQ-000002'), findsOneWidget);
+      await tap(tester, find.text('Undo'));
+      expect(find.text('EQ-000001'), findsOneWidget);
+    });
+
     testWidgets('a new phone waits for the supervisor', (tester) async {
       final server = FakeCatalog();
       server.phones.last
         ..['revokedAt'] = '2026-12-22T12:00:00+00:00'
         ..['waitsForAcceptance'] = true;
       await openPanel(tester, catalog: server);
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await tap(tester, find.text('Phones'));
       expect(find.textContaining('waiting for you to accept'), findsOneWidget);
 
@@ -725,14 +913,14 @@ void main() {
       await tester.enterText(field('Email'), 'other@demo.test');
       await tester.enterText(field('Password'), password);
       await tap(tester, find.text('Sign in'));
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await tap(tester, find.text('EQ-000001'));
       expect(find.text('Refused: evidence_changed.'), findsOneWidget);
     });
 
     testWidgets('a lost phone is blocked and accepted again', (tester) async {
       final server = await openPanel(tester);
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await tap(tester, find.text('Phones'));
       expect(find.text('Google Pixel 7'), findsOneWidget);
       expect(find.textContaining('Registered 20 Dec'), findsOneWidget);
@@ -763,7 +951,7 @@ void main() {
         server.receive(i, at: today.subtract(Duration(hours: 70 - i)));
       }
       await openPanel(tester, catalog: server);
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       final more = find.text('Show older inspections');
       await tester.scrollUntilVisible(
         more,
@@ -810,7 +998,7 @@ void main() {
         kind: AppKind.panel,
         home: panelRoute,
       );
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       online = false;
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
@@ -821,6 +1009,45 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
       await tester.pumpAndSettle();
       expect(find.text('Updates by itself'), findsOneWidget);
+    });
+  });
+
+  group('a reload', () {
+    void reloadAt(WidgetTester tester, String location) {
+      tester.platformDispatcher.defaultRouteNameTestValue = location;
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    }
+
+    testWidgets('opens the same section', (tester) async {
+      reloadAt(tester, '/received');
+      await openPanel(tester, catalog: FakeCatalog()..receive(1));
+      expect(hung('i1'), findsOneWidget);
+    });
+
+    for (final address in ['/nowhere', '/opening?from=//evil.test']) {
+      testWidgets('of $address opens the board', (tester) async {
+        reloadAt(tester, address);
+        await openPanel(tester);
+        expect(find.text('Next seven days'), findsOneWidget);
+      });
+    }
+
+    testWidgets('without a session starts the next person at the board', (
+      tester,
+    ) async {
+      reloadAt(tester, '/received');
+      final signIn = FakeSignInService();
+      await openApp(
+        tester,
+        signIn: signIn,
+        server: FakeCatalog().answer,
+        kind: AppKind.panel,
+        home: panelRoute,
+      );
+      await tester.enterText(field('Email'), 'carla@demo.test');
+      await tester.enterText(field('Password'), password);
+      await tap(tester, find.text('Sign in'));
+      expect(find.text('Next seven days'), findsOneWidget);
     });
   });
 
@@ -850,7 +1077,7 @@ void main() {
     server.receive(3);
     await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
-    for (final label in ['Board', 'Received, 1 new', 'Equipment']) {
+    for (final label in ['Board', 'Received, 3 to review', 'Equipment']) {
       final tag = tester.getRect(find.text(label));
       expect(tag.left >= 0 && tag.right <= screen.width, isTrue, reason: label);
     }
@@ -859,7 +1086,7 @@ void main() {
       lessThanOrEqualTo(screen.width),
     );
 
-    await tap(tester, find.text('Received, 1 new'));
+    await tap(tester, received);
     expect(
       tester.getTopLeft(find.text('EQ-000003')).dy,
       tester.getTopLeft(find.text('EQ-000002')).dy,
@@ -878,10 +1105,21 @@ void main() {
       await openPanel(tester, catalog: server);
       await expectReadable(tester, 'board');
 
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       await expectReadable(tester, 'received');
       await tap(tester, find.text('EQ-000002'));
       await expectReadable(tester, 'received details');
+      await tap(tester, find.text('Return'));
+      await expectReadable(tester, 'return');
+      await tester.enterText(field('What to correct'), 'Blurred photo');
+      await tap(tester, find.text('Return inspection'));
+      await expectReadable(tester, 'returned');
+      await tap(tester, find.text('All'));
+      await tap(tester, find.text('EQ-000001'));
+      await tap(tester, find.text('Approve'));
+      await expectReadable(tester, 'approve');
+      await tap(tester, find.text('Approve inspection'));
+      await expectReadable(tester, 'approved');
       await tap(tester, find.text('Phones'));
       await expectReadable(tester, 'phones');
       await tap(tester, find.byTooltip('Close phones'));
@@ -919,7 +1157,7 @@ void main() {
       await openPanel(tester, catalog: server, size: size);
       expect(tester.takeException(), isNull);
 
-      await tap(tester, find.text('Received'));
+      await tap(tester, received);
       expect(tester.takeException(), isNull, reason: 'received');
       await tap(tester, find.text('Phones'));
       await tap(tester, find.text('Block').first);
@@ -928,7 +1166,22 @@ void main() {
       await tap(tester, find.text('EQ-000012'));
       expect(find.text('9.2 bar'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'received details');
+      await tap(tester, find.text('Approve'));
+      expect(tester.takeException(), isNull, reason: 'approve');
+      await tap(tester, find.text('Keep reviewing'));
+      await tap(tester, find.text('Return'));
+      await tester.enterText(
+        field('What to correct'),
+        'Photograph the gauge again from closer. ' * 12,
+      );
+      expect(tester.takeException(), isNull, reason: 'return');
+      await tap(tester, find.text('Return inspection'));
+      expect(find.text('Returned for correction'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'returned');
       await tap(tester, find.byTooltip('Close details'));
+      await tap(tester, find.text('Board'));
+      expect(find.text('Correction'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'board');
 
       for (final section in ['Equipment', 'Checklists']) {
         await tap(tester, find.text(section).first);

@@ -6,6 +6,7 @@ import '../../design/palette.dart';
 import '../../design/stamp.dart';
 import '../../design/theme.dart';
 import '../../item_kind.dart';
+import '../correction.dart';
 import '../equipment_label.dart';
 import '../evidence/evidence_photo.dart';
 import '../evidence/signature_screen.dart';
@@ -35,6 +36,8 @@ class ReviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final assessment = work.assessment;
     final result = work.inspection!.result;
+    final returned = work.review?.reason;
+    final reason = returned ?? work.returnReason;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
@@ -57,6 +60,7 @@ class ReviewPage extends StatelessWidget {
                     alignment: Alignment.topLeft,
                     child: _DeliveryNote(
                       inspection: work.inspection!,
+                      review: work.review,
                       today: today,
                     ),
                   ),
@@ -83,6 +87,15 @@ class ReviewPage extends StatelessWidget {
             ),
           ),
         ),
+        if (reason != null)
+          CorrectionSlip(
+            title: returned != null
+                ? 'Returned for correction'
+                : result == null
+                ? 'What to correct'
+                : 'This corrects',
+            reason: reason,
+          ),
         const SizedBox(height: 26),
         Center(
           child: ConstrainedBox(
@@ -123,9 +136,14 @@ class ReviewPage extends StatelessWidget {
 }
 
 class _DeliveryNote extends StatelessWidget {
-  const _DeliveryNote({required this.inspection, required this.today});
+  const _DeliveryNote({
+    required this.inspection,
+    required this.review,
+    required this.today,
+  });
 
   final Inspection inspection;
+  final Review? review;
   final DateTime today;
 
   @override
@@ -142,7 +160,11 @@ class _DeliveryNote extends StatelessWidget {
           ),
           Delivery.sent => Text(
             'Sent ${clockTime(today, inspection.sentAt!.toLocal())}. '
-            'Your supervisor can see it.',
+            '${switch (review) {
+              Review(decision: ReviewDecision.approved, :final decidedAt) => 'Approved ${clockTime(today, decidedAt.toLocal())}.',
+              Review(:final decidedAt) => 'Returned ${clockTime(today, decidedAt.toLocal())}.',
+              null => 'Your supervisor can see it.',
+            }}',
             style: style,
           ),
           Delivery.refused => Column(

@@ -101,7 +101,8 @@ public static class AssignmentEndpoints
         if (assignment is null) return Problems.NotFound();
         if (assignment.Status == AssignmentStatus.Open) return Results.Ok(assignment);
         if (assignment.Status == AssignmentStatus.Completed) return Closed();
-        if (!await db.Equipment.AnyAsync(e => e.Id == assignment.EquipmentId && e.Active, cancellation))
+        if (assignment.CorrectionOf is null &&
+            !await db.Equipment.AnyAsync(e => e.Id == assignment.EquipmentId && e.Active, cancellation))
             return Conflict("equipment_inactive", "This equipment is inactive. Activate it before assigning.");
         if (!await db.Users.AnyAsync(u => u.Id == assignment.TechnicianId && u.Active, cancellation))
             return Conflict("technician_inactive", "This technician no longer has access. Choose another one.");
@@ -137,7 +138,7 @@ public static class AssignmentEndpoints
         return Results.Ok(assignment);
     }
 
-    private static async Task CheckAsync(
+    public static async Task CheckAsync(
         Validation validation, Guid? technicianId, DateOnly? dueOn, InspectTrailDb db, TimeProvider time,
         CancellationToken cancellation)
     {

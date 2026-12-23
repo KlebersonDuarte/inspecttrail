@@ -5,6 +5,7 @@ import '../design/palette.dart';
 import '../design/security_seal.dart';
 import '../design/tag.dart';
 import '../design/theme.dart';
+import 'correction.dart';
 import 'inspection/rules.dart';
 import 'store/inspection_store.dart';
 import 'store/phone_database.dart';
@@ -111,6 +112,7 @@ class WorkStatus extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: small ? 4 : 6,
       children: [
+        if (work.correctionOf != null) CorrectionMark(small: small),
         if (dueOn != null)
           Text(
             dueText(today, dueOn),

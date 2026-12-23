@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api_client.dart';
+import '../dates.dart';
 import '../session/session.dart';
 import 'catalog.dart';
 import 'models.dart';
+import 'review.dart';
 
 const _interval = Duration(seconds: 30);
 
@@ -72,6 +74,7 @@ class ReceivedInspection {
       code = json['equipmentCode']! as String,
       name = json['equipmentName']! as String,
       site = json['siteName']! as String,
+      technicianId = json['technicianId']! as String,
       technician = json['technicianName']! as String,
       failed = json['result'] == 'failed',
       startedAt = _moment(json['startedAt']),
@@ -79,19 +82,29 @@ class ReceivedInspection {
       submittedAt = _moment(json['submittedAt']),
       flags = [
         for (final code in json['flags']! as List<Object?>) Flag.of(code),
-      ];
+      ],
+      correctionOf = json['correctionOf'] as String?,
+      review = switch (json['review']) {
+        final Json review => Review.fromJson(review),
+        _ => null,
+      };
 
   final String id;
   final String equipmentId;
   final String code;
   final String name;
   final String site;
+  final String technicianId;
   final String technician;
   final bool failed;
   final DateTime startedAt;
   final DateTime finishedAt;
   final DateTime submittedAt;
   final List<Flag> flags;
+
+  /// The returned inspection that this one answers.
+  final String? correctionOf;
+  final Review? review;
 
   static DateTime _moment(Object? text) =>
       DateTime.parse(text! as String).toLocal();
@@ -192,6 +205,10 @@ class InspectionDetails {
       signatureId: signature?['fileId'] as String?,
       signatureAbsence: document?['siteSignatureAbsence'] as String?,
       answers: document == null ? null : _answers(json, document),
+      correction: switch (json['correction']) {
+        final Json correction => Correction.fromJson(correction),
+        _ => null,
+      },
     );
   }
 
@@ -203,6 +220,7 @@ class InspectionDetails {
     required this.signatureId,
     required this.signatureAbsence,
     required this.answers,
+    required this.correction,
   });
 
   final ReceivedInspection summary;
@@ -215,6 +233,7 @@ class InspectionDetails {
   /// Every item of the checklist in its order. Missing when the document was
   /// damaged and cannot be read.
   final List<ReceivedAnswer>? answers;
+  final Correction? correction;
 
   static List<ReceivedAnswer> _answers(Json json, Json document) {
     final items = listOf(
@@ -244,29 +263,60 @@ class InspectionDetails {
 
 class ReceivedList {
   const ReceivedList({
+    required this.view,
     required this.items,
     required this.hasMore,
     this.arriving = const [],
-    this.unseen = 0,
+    this.toReview = 0,
     this.current = true,
   });
+
+  final ReviewView view;
 
   /// Newest first.
   final List<ReceivedInspection> items;
   final bool hasMore;
   final List<ArrivingInspection> arriving;
-  final int unseen;
+
+  /// How many wait for a decision, in every page.
+  final int toReview;
 
   /// False when the last update did not work.
   final bool current;
 
-  ReceivedList copyWith({int? unseen, bool? current}) => ReceivedList(
-    items: items,
-    hasMore: hasMore,
+  ReceivedList copyWith({
+    List<ReceivedInspection>? items,
+    bool? hasMore,
+    bool? current,
+  }) => ReceivedList(
+    view: view,
+    items: items ?? this.items,
+    hasMore: hasMore ?? this.hasMore,
     arriving: arriving,
-    unseen: unseen ?? this.unseen,
+    toReview: toReview,
     current: current ?? this.current,
   );
+
+  ReceivedList without(String id) => copyWith(
+    items: [
+      for (final item in items)
+        if (item.id != id) item,
+    ],
+  );
+}
+
+final reviewViewProvider = NotifierProvider<ReviewViewController, ReviewView>(
+  ReviewViewController.new,
+);
+
+class ReviewViewController extends Notifier<ReviewView> {
+  @override
+  ReviewView build() {
+    ref.watch(signedInUserProvider);
+    return ReviewView.waiting;
+  }
+
+  void show(ReviewView view) => state = view;
 }
 
 final receivedProvider =
@@ -279,48 +329,45 @@ final receivedProvider =
 class ReceivedController extends AsyncNotifier<ReceivedList> {
   bool _following = false;
 
+  /// A list that was already on its way still has them.
+  final _decided = <String>{};
+
+  ApiClient get _api => ref.read(apiClientProvider);
+
   @override
   Future<ReceivedList> build() {
+    final view = ref.watch(reviewViewProvider);
     if (ref.watch(signedInUserProvider) == null) {
-      return Future.value(const ReceivedList(items: [], hasMore: false));
+      return Future.value(
+        ReceivedList(view: view, items: const [], hasMore: false),
+      );
     }
     final timer = Timer.periodic(_interval, (_) => unawaited(follow()));
     final lifecycle = AppLifecycleListener(onShow: () => unawaited(follow()));
     ref
       ..onDispose(timer.cancel)
       ..onDispose(lifecycle.dispose);
-    return guardSession(ref, _newest);
+    return guardSession(ref, () => _newest(view));
   }
 
-  /// Puts what is new on top of the pages that are already open.
+  /// Reads the first page again and keeps the older ones that are open.
   Future<void> follow() async {
-    if (state.value == null || _following) return;
+    final view = ref.read(reviewViewProvider);
+    if (state.value?.view != view || _following) return;
     final user = ref.read(signedInUserProvider);
     _following = true;
     try {
-      final newest = await guardSession(ref, _newest);
-      if (!_isCurrent(user)) return;
+      final newest = await guardSession(ref, () => _newest(view));
+      if (!_isCurrent(user, view)) return;
       final before = state.requireValue;
       final known = {for (final item in before.items) item.id};
-      final arrived = newest.items
-          .where((item) => !known.contains(item.id))
-          .length;
-      final continues = arrived < newest.items.length || before.items.isEmpty;
-      final unseen = before.unseen + arrived;
-      state = AsyncData(
-        continues
-            ? _merge(
-                newest,
-                before,
-                before.items.isEmpty ? newest : before,
-              ).copyWith(unseen: unseen)
-            : newest.copyWith(unseen: unseen),
-      );
-      if (arrived > 0) {
-        await ref.read(catalogProvider.notifier).refreshQuietly();
-      }
+      final changed =
+          newest.toReview != before.toReview ||
+          newest.items.any((item) => !known.contains(item.id));
+      state = AsyncData(_joined(newest, before));
+      if (changed) await ref.read(catalogProvider.notifier).refreshQuietly();
     } on Exception {
-      if (_isCurrent(user)) {
+      if (_isCurrent(user, view)) {
         state = AsyncData(state.requireValue.copyWith(current: false));
       }
     } finally {
@@ -329,57 +376,119 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
   }
 
   Future<void> loadMore() async {
+    final view = ref.read(reviewViewProvider);
     final user = ref.read(signedInUserProvider);
-    final before = state.requireValue;
-    final next = before.items.length ~/ _pageSize + 1;
-    final older = await guardSession(ref, () => _page(next));
-    if (!_isCurrent(user)) return;
+    final last = state.requireValue.items.lastOrNull;
+    final older = await guardSession(ref, () => _page(view, after: last?.id));
+    if (!_isCurrent(user, view)) return;
     final latest = state.requireValue;
     state = AsyncData(
-      _merge(latest, older, older).copyWith(unseen: latest.unseen),
+      latest.copyWith(
+        items: _sorted([...latest.items, ...older.items]),
+        hasMore: older.hasMore,
+      ),
     );
   }
 
-  /// An answer for someone who already left is not shown to the next person.
-  bool _isCurrent(String? user) =>
-      ref.mounted && ref.read(signedInUserProvider) == user;
+  Future<void> approve(String id) => _decide(id, 'approve', const {});
 
-  void markSeen() {
-    if (state.value case ReceivedList(unseen: > 0) && final list) {
-      state = AsyncData(list.copyWith(unseen: 0));
+  /// Asks the technician for a correction.
+  Future<void> giveBack(
+    String id, {
+    required String reason,
+    required String technicianId,
+    required DateTime dueOn,
+  }) => _decide(id, 'return', {
+    'reason': reason,
+    'technicianId': technicianId,
+    'dueOn': isoDate(dueOn),
+  });
+
+  /// Also when it is refused, because then someone else decided before.
+  Future<void> _decide(String id, String decision, Json body) async {
+    var decided = false;
+    try {
+      await guardSession(
+        ref,
+        () => _api.post('/inspections/$id/$decision', body, (_) {}),
+      );
+      decided = true;
+    } on RefusedException catch (refusal) {
+      decided = refusal.code == 'already_reviewed';
+      rethrow;
+    } finally {
+      if (ref.mounted) {
+        ref.invalidate(receivedDetailsProvider(id));
+        if (state.value case final list?
+            when decided && list.view == ReviewView.waiting) {
+          _decided.add(id);
+          state = AsyncData(list.without(id));
+        }
+        unawaited(follow());
+      }
     }
   }
 
-  static const _pageSize = 50;
+  Future<void> stopWaiting(String id) => _changeWaiting(id, 'stop-waiting');
 
-  static ReceivedList _merge(
-    ReceivedList first,
-    ReceivedList second,
-    ReceivedList oldest,
-  ) {
-    final items = {
-      for (final item in [...second.items, ...first.items]) item.id: item,
-    }.values.toList()..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
-    return ReceivedList(
-      items: items,
-      hasMore: oldest.hasMore,
-      arriving: first.arriving,
-    );
+  Future<void> waitAgain(String id) => _changeWaiting(id, 'wait-again');
+
+  Future<void> _changeWaiting(String id, String change) async {
+    try {
+      await guardSession(
+        ref,
+        () => _api.post('/inspections/$id/$change', const {}, (_) {}),
+      );
+    } finally {
+      if (ref.mounted) await follow();
+    }
   }
 
-  Future<ReceivedList> _newest() async {
+  /// An answer for someone who already left is not shown to the next person.
+  bool _isCurrent(String? user, ReviewView view) =>
+      ref.mounted &&
+      ref.read(signedInUserProvider) == user &&
+      ref.read(reviewViewProvider) == view;
+
+  /// What the first page covers is replaced, so what left it disappears. Older
+  /// pages stay only when nothing can be missing between them.
+  static ReceivedList _joined(ReceivedList newest, ReceivedList before) {
+    if (!newest.hasMore) return newest;
+    final known = {for (final item in before.items) item.id};
+    if (!newest.items.any((item) => known.contains(item.id))) return newest;
+    final oldest = newest.items.last.submittedAt;
+    final older = [
+      for (final item in before.items)
+        if (item.submittedAt.isBefore(oldest)) item,
+    ];
+    return older.isEmpty
+        ? newest
+        : newest.copyWith(
+            items: _sorted([...newest.items, ...older]),
+            hasMore: before.hasMore,
+          );
+  }
+
+  static List<ReceivedInspection> _sorted(List<ReceivedInspection> items) =>
+      {for (final item in items) item.id: item}.values.toList()
+        ..sort((a, b) => b.submittedAt.compareTo(a.submittedAt));
+
+  Future<ReceivedList> _newest(ReviewView view) async {
     // In this order, one that completes meanwhile is in both and never in none.
-    final arriving = await ref
-        .read(apiClientProvider)
-        .get(
-          '/inspections/arriving',
-          (json) => listOf(json, ArrivingInspection.fromJson),
-        );
-    final page = await _page(1);
+    final arriving = await _api.get(
+      '/inspections/arriving',
+      (json) => listOf(json, ArrivingInspection.fromJson),
+    );
+    final page = await _page(view);
     final arrived = {for (final item in page.items) item.id};
     return ReceivedList(
-      items: page.items,
+      view: view,
+      items: [
+        for (final item in page.items)
+          if (!_decided.contains(item.id) || item.review != null) item,
+      ],
       hasMore: page.hasMore,
+      toReview: page.toReview,
       arriving: [
         for (final item in arriving)
           if (!arrived.contains(item.id)) item,
@@ -387,14 +496,18 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
     );
   }
 
-  Future<ReceivedList> _page(int number) =>
-      ref.read(apiClientProvider).get('/inspections?page=$number', (json) {
-        final page = json! as Json;
-        return ReceivedList(
-          items: listOf(page['items'], ReceivedInspection.fromJson),
-          hasMore: page['hasMore']! as bool,
-        );
-      });
+  Future<ReceivedList> _page(ReviewView view, {String? after}) {
+    final query = Uri(queryParameters: {'review': ?view.code, 'after': ?after});
+    return _api.get('/inspections?${query.query}', (json) {
+      final page = json! as Json;
+      return ReceivedList(
+        view: view,
+        items: listOf(page['items'], ReceivedInspection.fromJson),
+        hasMore: page['hasMore']! as bool,
+        toReview: page['toReview']! as int,
+      );
+    });
+  }
 }
 
 final receivedDetailsProvider = FutureProvider.autoDispose

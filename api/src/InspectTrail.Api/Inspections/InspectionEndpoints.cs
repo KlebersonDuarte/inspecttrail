@@ -14,12 +14,19 @@ public sealed record InspectionState(
     Guid Id, InspectionStatus Status, IEnumerable<FlagReason> Flags, IEnumerable<Guid> MissingFiles,
     SignedReceipt? Receipt);
 
-public sealed record ReceivedInspection(
-    Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
-    InspectionResult Result, DateTimeOffset StartedAt, DateTimeOffset FinishedAt, DateTimeOffset SubmittedAt,
-    IEnumerable<FlagReason> Flags);
+public sealed record InspectionReview(
+    ReviewDecision Decision, string? Reason, string SupervisorName, DateTimeOffset DecidedAt);
 
-public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore);
+public sealed record ReceivedInspection(
+    Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, Guid TechnicianId,
+    string TechnicianName, InspectionResult Result, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    DateTimeOffset SubmittedAt, IEnumerable<FlagReason> Flags, Guid? CorrectionOf, InspectionReview? Review);
+
+public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore, int ToReview);
+
+/// <summary>What happened after an inspection was returned.</summary>
+public sealed record InspectionCorrection(
+    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, DateOnly DueOn, Guid? InspectionId);
 
 /// <summary>The answers are on the server, but some photos did not arrive yet.</summary>
 public sealed record ArrivingInspection(
@@ -32,13 +39,15 @@ public sealed record InspectedItem(
 public sealed record InspectionSeal(long Receipt, string DocumentSha256, string? Problem);
 
 public sealed record InspectionDetails(
-    ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal);
+    ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal,
+    InspectionCorrection? Correction);
 
 public static class InspectionEndpoints
 {
     private const string SignatureHeader = "X-Signature";
     private const int MaximumSignature = 200;
     private const int PageSize = 50;
+    private const string ToReview = "waiting";
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
 
     public static void MapInspections(this IEndpointRouteBuilder api)
@@ -194,6 +203,7 @@ public static class InspectionEndpoints
                 inspection.Flags.Add(new InspectionFlag { InspectionId = id, Reason = reason });
             inspection.Status = InspectionStatus.Submitted;
             inspection.SubmittedAt = time.GetUtcNow();
+            inspection.AbandonedAt = null;
             await receipts.AppendAsync(inspection, device, cancellation);
             await db.SaveChangesAsync(cancellation);
             await transaction.CommitAsync(cancellation);
@@ -233,18 +243,42 @@ public static class InspectionEndpoints
         return flags;
     }
 
-    private static async Task<IResult> ListAsync(int? page, InspectTrailDb db, CancellationToken cancellation)
+    /// <summary>Continues after a known inspection, because the queue shrinks while it is being read.</summary>
+    private static async Task<IResult> ListAsync(
+        Guid? after, string? review, InspectTrailDb db, CancellationToken cancellation)
     {
-        var number = page ?? 1;
-        if (new Validation().Require(number is >= 1 and <= 1_000_000, "page", "Unknown page.").Problem is { } problem)
+        ReviewDecision? decision = review switch
+        {
+            "approved" => ReviewDecision.Approved,
+            "returned" => ReviewDecision.Returned,
+            _ => null
+        };
+        var last = after is null
+            ? null
+            : await db.Inspections.Where(i => i.Id == after).Select(i => i.SubmittedAt)
+                .SingleOrDefaultAsync(cancellation);
+        if (new Validation()
+                .Require(after is null || last is not null, "after", "Unknown inspection.")
+                .Require(review is null or ToReview || decision is not null, "review", "Unknown review.")
+                .Problem is { } problem)
             return problem;
 
-        var items = await Describe(db, db.Inspections
-                .Where(i => i.Status == InspectionStatus.Submitted)
-                .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id)
-                .Skip((number - 1) * PageSize).Take(PageSize + 1))
+        var submitted = db.Inspections.Where(i => i.Status == InspectionStatus.Submitted);
+        var waiting = submitted.Where(i => !db.Reviews.Any(r => r.InspectionId == i.Id));
+        var wanted = review switch
+        {
+            null => submitted,
+            ToReview => waiting,
+            _ => submitted.Where(i => db.Reviews.Any(r => r.InspectionId == i.Id && r.Decision == decision))
+        };
+        if (after is { } known)
+            wanted = wanted.Where(i =>
+                i.SubmittedAt < last || i.SubmittedAt == last && i.Id.CompareTo(known) > 0);
+        var items = await Describe(db, wanted
+                .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id).Take(PageSize + 1))
             .ToListAsync(cancellation);
-        return Results.Ok(new InspectionPage([.. items.Take(PageSize)], items.Count > PageSize));
+        return Results.Ok(new InspectionPage(
+            [.. items.Take(PageSize)], items.Count > PageSize, await waiting.CountAsync(cancellation)));
     }
 
     private static Task<List<ArrivingInspection>> ListArrivingAsync(
@@ -253,7 +287,7 @@ public static class InspectionEndpoints
         join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         join device in db.Devices on inspection.DeviceId equals device.Id
-        where inspection.Status == InspectionStatus.Receiving
+        where inspection.Status == InspectionStatus.Receiving && inspection.AbandonedAt == null
         orderby inspection.ReceivedAt descending, inspection.Id
         select new ArrivingInspection(
             inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
@@ -271,27 +305,47 @@ public static class InspectionEndpoints
             .SingleAsync(i => i.Id == id, cancellation);
         var seal = await seals.ReadAsync(id, cancellation);
         var isReadable = SealedDocument.Read(stored.Document) is not null;
-        var items = await db.Set<ChecklistItem>()
-            .Where(item => item.VersionId == stored.ChecklistVersionId).OrderBy(item => item.Position)
-            .Select(item => new InspectedItem(
-                item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
-            .ToListAsync(cancellation);
+        var items = await ReadItemsAsync(stored.ChecklistVersionId, db, cancellation);
         return Results.Ok(new InspectionDetails(
             summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
             new InspectionSeal(
                 seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
-                seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt))));
+                seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt)),
+            await FindCorrectionAsync(id, db, cancellation)));
     }
 
-    private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
+    public static Task<List<InspectedItem>> ReadItemsAsync(
+        Guid versionId, InspectTrailDb db, CancellationToken cancellation) =>
+        db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
+            .Select(item => new InspectedItem(
+                item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
+            .ToListAsync(cancellation);
+
+    public static Task<InspectionCorrection?> FindCorrectionAsync(
+        Guid id, InspectTrailDb db, CancellationToken cancellation) => (
+        from assignment in db.Assignments
+        join technician in db.Users on assignment.TechnicianId equals technician.Id
+        where assignment.CorrectionOf == id
+        select new InspectionCorrection(
+            assignment.Id, assignment.Status, technician.DisplayName, assignment.DueOn,
+            db.Inspections.Where(i => i.CorrectionOf == id && i.Status == InspectionStatus.Submitted)
+                .OrderBy(i => i.SubmittedAt).Select(i => (Guid?)i.Id).FirstOrDefault()))
+        .SingleOrDefaultAsync(cancellation);
+
+    public static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
         from inspection in inspections.AsNoTracking()
         join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         select new ReceivedInspection(
             inspection.Id, equipment.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName,
-            technician.DisplayName,
+            technician.Id, technician.DisplayName,
             inspection.Result, inspection.StartedAt, inspection.FinishedAt, inspection.SubmittedAt!.Value,
-            inspection.Flags.Select(f => f.Reason).ToList());
+            inspection.Flags.Select(f => f.Reason).ToList(), inspection.CorrectionOf, (
+                from review in db.Reviews
+                join supervisor in db.Users on review.SupervisorId equals supervisor.Id
+                where review.InspectionId == inspection.Id
+                select new InspectionReview(
+                    review.Decision, review.Reason, supervisor.DisplayName, review.DecidedAt)).SingleOrDefault());
 
     private static Inspection Register(
         SealedDocument document, string siteName, byte[] bytes, byte[] sha256, Guid deviceId, byte[] signature,
@@ -299,6 +353,7 @@ public static class InspectionEndpoints
         {
             Id = document.InspectionId,
             AssignmentId = document.AssignmentId,
+            CorrectionOf = document.CorrectionOf,
             EquipmentId = document.Equipment.Id,
             EquipmentName = document.Equipment.Name,
             SiteName = siteName,

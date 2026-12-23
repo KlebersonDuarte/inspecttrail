@@ -18,6 +18,7 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
     public DbSet<Checklist> Checklists => Set<Checklist>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<Inspection> Inspections => Set<Inspection>();
+    public DbSet<Review> Reviews => Set<Review>();
     public DbSet<Device> Devices => Set<Device>();
     public DbSet<Receipt> Receipts => Set<Receipt>();
 
@@ -92,7 +93,9 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
             assignment.HasOne<User>().WithMany().HasForeignKey(a => a.TechnicianId).OnDelete(DeleteBehavior.Restrict);
             assignment.HasIndex(a => a.EquipmentId, "ix_assignments_one_open").IsUnique()
-                .HasFilter("status = 'open'");
+                .HasFilter("status = 'open' AND correction_of IS NULL");
+            assignment.HasOne<Inspection>().WithOne().HasForeignKey<Assignment>(a => a.CorrectionOf)
+                .OnDelete(DeleteBehavior.Restrict);
             HasNames(assignment, a => a.Status, "assignments", "status");
         });
 
@@ -100,6 +103,8 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
         {
             inspection.Property(i => i.Id).ValueGeneratedNever();
             inspection.HasOne<Assignment>().WithMany().HasForeignKey(i => i.AssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            inspection.HasOne<Inspection>().WithMany().HasForeignKey(i => i.CorrectionOf)
                 .OnDelete(DeleteBehavior.Restrict);
             inspection.HasOne<Equipment>().WithMany().HasForeignKey(i => i.EquipmentId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -131,6 +136,18 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
             flag.HasOne<Inspection>().WithMany(i => i.Flags).HasForeignKey(f => f.InspectionId)
                 .OnDelete(DeleteBehavior.Restrict);
             HasNames(flag, f => f.Reason, "inspection_flags", "reason");
+        });
+
+        modelBuilder.Entity<Review>(review =>
+        {
+            review.HasKey(r => r.InspectionId);
+            review.HasOne<Inspection>().WithOne().HasForeignKey<Review>(r => r.InspectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+            review.HasOne<User>().WithMany().HasForeignKey(r => r.SupervisorId).OnDelete(DeleteBehavior.Restrict);
+            review.Property(r => r.Reason).HasMaxLength(500);
+            HasNames(review, r => r.Decision, "reviews", "decision");
+            review.ToTable("reviews", table => table.HasCheckConstraint(
+                "ck_reviews_reason", "(decision = 'returned') = (reason IS NOT NULL)"));
         });
 
         modelBuilder.Entity<Device>(device =>

@@ -62,6 +62,9 @@ public static class EvidenceEndpoints
             await storage.SaveAsync(id, fileId, content, cancellation);
             await db.Set<EvidenceFile>().Where(f => f.InspectionId == id && f.Id == fileId && f.StoredAt == null)
                 .ExecuteUpdateAsync(set => set.SetProperty(f => f.StoredAt, time.GetUtcNow()), cancellation);
+            await db.Inspections
+                .Where(i => i.Id == id && i.Status == InspectionStatus.Receiving && i.AbandonedAt != null)
+                .ExecuteUpdateAsync(set => set.SetProperty(i => i.AbandonedAt, (DateTimeOffset?)null), cancellation);
         }
 
         return Results.Ok(await InspectionEndpoints.ReadStateAsync(id, db, cancellation));
@@ -130,6 +133,6 @@ public static class EvidenceEndpoints
     public static bool Matches(EvidenceFile file, byte[] content) =>
         content.Length == file.Size && SHA256.HashData(content).AsSpan().SequenceEqual(file.Sha256);
 
-    private static IResult Changed() => Problems.Create(StatusCodes.Status409Conflict, "evidence_changed",
+    public static IResult Changed() => Problems.Create(StatusCodes.Status409Conflict, "evidence_changed",
         "This evidence is missing or was changed after it was received.");
 }
