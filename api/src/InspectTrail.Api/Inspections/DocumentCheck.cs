@@ -33,8 +33,8 @@ public static partial class DocumentCheck
             return new("assignment_unknown", "This assignment is not registered on the server.");
         if (assignment is not null && assignment.EquipmentId != equipment.Id)
             return new("assignment_mismatch", "The assignment does not belong to this equipment.");
-        if (document.CorrectionOf is not null)
-            return new("validation_failed", "This server does not receive corrections yet.");
+        if (document.CorrectionOf != assignment?.CorrectionOf)
+            return new("correction_mismatch", "This inspection does not answer the one that was returned.");
 
         var items = version.Items.ToDictionary(item => item.Id);
         var answered = new HashSet<Guid>();

@@ -14,12 +14,19 @@ public sealed record InspectionState(
     Guid Id, InspectionStatus Status, IEnumerable<FlagReason> Flags, IEnumerable<Guid> MissingFiles,
     SignedReceipt? Receipt);
 
-public sealed record ReceivedInspection(
-    Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
-    InspectionResult Result, DateTimeOffset StartedAt, DateTimeOffset FinishedAt, DateTimeOffset SubmittedAt,
-    IEnumerable<FlagReason> Flags);
+public sealed record InspectionReview(
+    ReviewDecision Decision, string? Reason, string SupervisorName, DateTimeOffset DecidedAt);
 
-public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore);
+public sealed record ReceivedInspection(
+    Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, Guid TechnicianId,
+    string TechnicianName, InspectionResult Result, DateTimeOffset StartedAt, DateTimeOffset FinishedAt,
+    DateTimeOffset SubmittedAt, IEnumerable<FlagReason> Flags, Guid? CorrectionOf, InspectionReview? Review);
+
+public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore, int ToReview);
+
+/// <summary>What happened after an inspection was returned.</summary>
+public sealed record InspectionCorrection(
+    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, DateOnly DueOn, Guid? InspectionId);
 
 /// <summary>The answers are on the server, but some photos did not arrive yet.</summary>
 public sealed record ArrivingInspection(
@@ -32,13 +39,15 @@ public sealed record InspectedItem(
 public sealed record InspectionSeal(long Receipt, string DocumentSha256, string? Problem);
 
 public sealed record InspectionDetails(
-    ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal);
+    ReceivedInspection Summary, JsonElement? Document, IEnumerable<InspectedItem> Items, InspectionSeal Seal,
+    InspectionCorrection? Correction);
 
 public static class InspectionEndpoints
 {
     private const string SignatureHeader = "X-Signature";
     private const int MaximumSignature = 200;
     private const int PageSize = 50;
+    private const string ToReview = "waiting";
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
 
     public static void MapInspections(this IEndpointRouteBuilder api)
@@ -194,6 +203,7 @@ public static class InspectionEndpoints
                 inspection.Flags.Add(new InspectionFlag { InspectionId = id, Reason = reason });
             inspection.Status = InspectionStatus.Submitted;
             inspection.SubmittedAt = time.GetUtcNow();
+            inspection.AbandonedAt = null;
             await receipts.AppendAsync(inspection, device, cancellation);
             await db.SaveChangesAsync(cancellation);
             await transaction.CommitAsync(cancellation);
@@ -233,18 +243,36 @@ public static class InspectionEndpoints
         return flags;
     }
 
-    private static async Task<IResult> ListAsync(int? page, InspectTrailDb db, CancellationToken cancellation)
+    private static async Task<IResult> ListAsync(
+        int? page, string? review, InspectTrailDb db, CancellationToken cancellation)
     {
         var number = page ?? 1;
-        if (new Validation().Require(number is >= 1 and <= 1_000_000, "page", "Unknown page.").Problem is { } problem)
+        ReviewDecision? decision = review switch
+        {
+            "approved" => ReviewDecision.Approved,
+            "returned" => ReviewDecision.Returned,
+            _ => null
+        };
+        if (new Validation()
+                .Require(number is >= 1 and <= 1_000_000, "page", "Unknown page.")
+                .Require(review is null or ToReview || decision is not null, "review", "Unknown review.")
+                .Problem is { } problem)
             return problem;
 
-        var items = await Describe(db, db.Inspections
-                .Where(i => i.Status == InspectionStatus.Submitted)
+        var submitted = db.Inspections.Where(i => i.Status == InspectionStatus.Submitted);
+        var waiting = submitted.Where(i => !db.Reviews.Any(r => r.InspectionId == i.Id));
+        var wanted = review switch
+        {
+            null => submitted,
+            ToReview => waiting,
+            _ => submitted.Where(i => db.Reviews.Any(r => r.InspectionId == i.Id && r.Decision == decision))
+        };
+        var items = await Describe(db, wanted
                 .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id)
                 .Skip((number - 1) * PageSize).Take(PageSize + 1))
             .ToListAsync(cancellation);
-        return Results.Ok(new InspectionPage([.. items.Take(PageSize)], items.Count > PageSize));
+        return Results.Ok(new InspectionPage(
+            [.. items.Take(PageSize)], items.Count > PageSize, await waiting.CountAsync(cancellation)));
     }
 
     private static Task<List<ArrivingInspection>> ListArrivingAsync(
@@ -253,7 +281,7 @@ public static class InspectionEndpoints
         join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         join device in db.Devices on inspection.DeviceId equals device.Id
-        where inspection.Status == InspectionStatus.Receiving
+        where inspection.Status == InspectionStatus.Receiving && inspection.AbandonedAt == null
         orderby inspection.ReceivedAt descending, inspection.Id
         select new ArrivingInspection(
             inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
@@ -280,8 +308,20 @@ public static class InspectionEndpoints
             summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
             new InspectionSeal(
                 seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
-                seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt))));
+                seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt)),
+            await FindCorrectionAsync(id, db, cancellation)));
     }
+
+    private static Task<InspectionCorrection?> FindCorrectionAsync(
+        Guid id, InspectTrailDb db, CancellationToken cancellation) => (
+        from assignment in db.Assignments
+        join technician in db.Users on assignment.TechnicianId equals technician.Id
+        where assignment.CorrectionOf == id
+        select new InspectionCorrection(
+            assignment.Id, assignment.Status, technician.DisplayName, assignment.DueOn,
+            db.Inspections.Where(i => i.CorrectionOf == id && i.Status == InspectionStatus.Submitted)
+                .OrderBy(i => i.SubmittedAt).Select(i => (Guid?)i.Id).FirstOrDefault()))
+        .SingleOrDefaultAsync(cancellation);
 
     private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
         from inspection in inspections.AsNoTracking()
@@ -289,9 +329,14 @@ public static class InspectionEndpoints
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         select new ReceivedInspection(
             inspection.Id, equipment.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName,
-            technician.DisplayName,
+            technician.Id, technician.DisplayName,
             inspection.Result, inspection.StartedAt, inspection.FinishedAt, inspection.SubmittedAt!.Value,
-            inspection.Flags.Select(f => f.Reason).ToList());
+            inspection.Flags.Select(f => f.Reason).ToList(), inspection.CorrectionOf, (
+                from review in db.Reviews
+                join supervisor in db.Users on review.SupervisorId equals supervisor.Id
+                where review.InspectionId == inspection.Id
+                select new InspectionReview(
+                    review.Decision, review.Reason, supervisor.DisplayName, review.DecidedAt)).SingleOrDefault());
 
     private static Inspection Register(
         SealedDocument document, string siteName, byte[] bytes, byte[] sha256, Guid deviceId, byte[] signature,
@@ -299,6 +344,7 @@ public static class InspectionEndpoints
         {
             Id = document.InspectionId,
             AssignmentId = document.AssignmentId,
+            CorrectionOf = document.CorrectionOf,
             EquipmentId = document.Equipment.Id,
             EquipmentName = document.Equipment.Name,
             SiteName = siteName,

@@ -62,6 +62,7 @@ api.MapChecklists();
 api.MapAssignments();
 api.MapSync();
 api.MapInspections();
+api.MapReviews();
 api.MapDevices();
 api.MapEvidence();
 app.MapServerKey();

@@ -275,7 +275,7 @@ public sealed class InspectionTests(ApiFixture fixture)
         { "unknown", "1", "document_unreadable" },
         { "startedAt", "\"yesterday\"", "document_unreadable" },
         { "result", "1", "document_unreadable" },
-        { "correctionOf", $"\"{Guid.NewGuid()}\"", "validation_failed" },
+        { "correctionOf", $"\"{Guid.NewGuid()}\"", "correction_mismatch" },
         { "siteSignatureAbsence", "null", "site_signature_missing" },
         { "siteSignatureAbsence", "\" \"", "site_signature_missing" },
         { "siteSignature", $$"""{"name":"Rui","fileId":"{{Guid.NewGuid()}}"}""", "site_signature_missing" },
