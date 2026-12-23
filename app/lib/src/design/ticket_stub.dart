@@ -65,6 +65,9 @@ class _TicketPainter extends CustomPainter {
 
   static const _hole = 2.6;
   static const _pitch = 9.0;
+  static final _outline = Paint()
+    ..style = PaintingStyle.stroke
+    ..color = const Color(0x4D0A2328);
 
   final double apart;
   final Color color;
@@ -97,6 +100,7 @@ class _TicketPainter extends CustomPainter {
       ..clipRect(Rect.fromLTRB(-20, -20, size.width, size.height + 20))
       ..drawShadow(body, const Color(0xFF0A2328), 2.5, false)
       ..drawPath(body, Paint()..color = TicketStub.paper)
+      ..drawPath(body, _outline)
       ..restore()
       ..save()
       ..translate(0, size.height)
@@ -106,6 +110,7 @@ class _TicketPainter extends CustomPainter {
     canvas
       ..drawShadow(stub, const Color(0xFF0A2328), 2.5, false)
       ..drawPath(stub, Paint()..color = color)
+      ..drawPath(stub, _outline)
       ..restore();
   }
 
