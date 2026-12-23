@@ -13,6 +13,12 @@
           "Microsoft.Extensions.Hosting": "10.0.16"
         }
       },
+      "PdfPig": {
+        "type": "Direct",
+        "requested": "[0.1.16, )",
+        "resolved": "0.1.16",
+        "contentHash": "qQcbsNMYVY+K5ELptax2S8thNMk0+rSQq3H/KdYj3LLcko8yTCz8y5KIvsKxIyAuTN0ZYNnfsZkM+0EvxTwHVA=="
+      },
       "Testcontainers.Azurite": {
         "type": "Direct",
         "requested": "[4.17.0, )",
@@ -678,6 +684,11 @@
           "System.Drawing.Common": "8.0.34"
         }
       },
+      "QuestPDF": {
+        "type": "Transitive",
+        "resolved": "2026.9.2",
+        "contentHash": "Nc7nvV/CmL/lonuw1mTQbiETfU7EZoM2kZ9YRgdbC5VivVjxsMHPJ18g4t5FMx/jUGh6XpJXFfW1rFWvAYOeTg=="
+      },
       "SharpZipLib": {
         "type": "Transitive",
         "resolved": "1.4.2",
@@ -837,7 +848,8 @@
           "FirebaseAdmin": "[3.7.1, )",
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
-          "QRCoder": "[1.10.0, )"
+          "QRCoder": "[1.10.0, )",
+          "QuestPDF": "[2026.9.2, )"
         }
       }
     }

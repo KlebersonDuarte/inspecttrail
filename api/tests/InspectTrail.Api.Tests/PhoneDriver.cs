@@ -95,8 +95,8 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         document["equipment"]!.AsObject().Remove("site");
     }
 
-    public Guid AddPhoto(JsonObject document, byte[]? photo = null) => AddFile(
-        document, (string)document["answers"]![0]!["itemId"]!, "photo", ImageCheck.Jpeg, photo ?? Sample("photo.jpg"));
+    public Guid AddPhoto(JsonObject document, byte[]? photo = null, int item = 0) => AddFile(
+        document, (string)document["answers"]![item]!["itemId"]!, "photo", ImageCheck.Jpeg, photo ?? Sample("photo.jpg"));
 
     public void SignAs(JsonObject document, string name, byte[]? drawing = null)
     {

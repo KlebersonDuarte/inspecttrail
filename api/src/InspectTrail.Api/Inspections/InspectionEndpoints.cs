@@ -299,11 +299,7 @@ public static class InspectionEndpoints
             .SingleAsync(i => i.Id == id, cancellation);
         var seal = await seals.ReadAsync(id, cancellation);
         var isReadable = SealedDocument.Read(stored.Document) is not null;
-        var items = await db.Set<ChecklistItem>()
-            .Where(item => item.VersionId == stored.ChecklistVersionId).OrderBy(item => item.Position)
-            .Select(item => new InspectedItem(
-                item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
-            .ToListAsync(cancellation);
+        var items = await ReadItemsAsync(stored.ChecklistVersionId, db, cancellation);
         return Results.Ok(new InspectionDetails(
             summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
             new InspectionSeal(
@@ -312,7 +308,14 @@ public static class InspectionEndpoints
             await FindCorrectionAsync(id, db, cancellation)));
     }
 
-    private static Task<InspectionCorrection?> FindCorrectionAsync(
+    public static Task<List<InspectedItem>> ReadItemsAsync(
+        Guid versionId, InspectTrailDb db, CancellationToken cancellation) =>
+        db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
+            .Select(item => new InspectedItem(
+                item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
+            .ToListAsync(cancellation);
+
+    public static Task<InspectionCorrection?> FindCorrectionAsync(
         Guid id, InspectTrailDb db, CancellationToken cancellation) => (
         from assignment in db.Assignments
         join technician in db.Users on assignment.TechnicianId equals technician.Id
@@ -323,7 +326,7 @@ public static class InspectionEndpoints
                 .OrderBy(i => i.SubmittedAt).Select(i => (Guid?)i.Id).FirstOrDefault()))
         .SingleOrDefaultAsync(cancellation);
 
-    private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
+    public static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
         from inspection in inspections.AsNoTracking()
         join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
         join technician in db.Users on inspection.TechnicianId equals technician.Id
