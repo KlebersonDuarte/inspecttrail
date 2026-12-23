@@ -14,7 +14,8 @@ public interface IPushSender
         IReadOnlyList<string> installations, PushMessage message, CancellationToken cancellation);
 }
 
-public sealed class FirebasePushSender(FirebaseMessaging firebase, ILogger<FirebasePushSender> logger) : IPushSender
+public sealed class FirebasePushSender(
+    FirebaseMessaging firebase, TimeProvider time, ILogger<FirebasePushSender> logger) : IPushSender
 {
     public const string Channel = "assignments";
 
@@ -29,10 +30,9 @@ public sealed class FirebasePushSender(FirebaseMessaging firebase, ILogger<Fireb
         return FirebaseMessaging.GetMessaging(app);
     }
 
-    public async Task<IReadOnlyList<string>> SendAsync(
-        IReadOnlyList<string> installations, PushMessage message, CancellationToken cancellation)
-    {
-        var answers = await firebase.SendEachForMulticastAsync(new MulticastMessage
+    /// <summary>Without a collapse key, only the last message waits for a phone that has no network.</summary>
+    public static MulticastMessage Compose(
+        IReadOnlyList<string> installations, PushMessage message, DateTimeOffset now) => new()
         {
             Fids = installations,
             Data = message.Data,
@@ -41,15 +41,28 @@ public sealed class FirebasePushSender(FirebaseMessaging firebase, ILogger<Fireb
             {
                 Priority = Priority.High,
                 TimeToLive = message.UsefulFor,
-                Notification = new AndroidNotification { ChannelId = Channel, Tag = message.Tag }
+                CollapseKey = message.Tag,
+                Notification = new AndroidNotification
+                {
+                    ChannelId = Channel,
+                    Tag = message.Tag,
+                    EventTimestamp = now.UtcDateTime
+                }
             }
-        }, cancellation);
+        };
+
+    public async Task<IReadOnlyList<string>> SendAsync(
+        IReadOnlyList<string> installations, PushMessage message, CancellationToken cancellation)
+    {
+        var answers = await firebase.SendEachForMulticastAsync(
+            Compose(installations, message, time.GetUtcNow()), cancellation);
 
         var gone = new List<string>();
         foreach (var (index, answer) in answers.Responses.Index())
         {
             if (answer.IsSuccess) continue;
-            logger.LogWarning("Notification not sent: {Reason}", answer.Exception?.MessagingErrorCode);
+            logger.LogWarning("Notification not sent: {Reason}, {Status}",
+                answer.Exception?.MessagingErrorCode, answer.Exception?.ErrorCode);
             if (answer.Exception?.MessagingErrorCode is MessagingErrorCode.Unregistered
                 or MessagingErrorCode.SenderIdMismatch)
                 gone.Add(installations[index]);
