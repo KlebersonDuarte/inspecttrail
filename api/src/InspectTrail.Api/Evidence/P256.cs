@@ -1,9 +1,10 @@
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace InspectTrail.Api.Evidence;
 
 /// <summary>Signatures in the format of the Android Keystore: ECDSA with SHA-256, encoded in DER.</summary>
-public static class P256
+public static partial class P256
 {
     private const int EncodedKeyLength = 91;
 
@@ -42,6 +43,11 @@ public static class P256
     private static bool IsInvalidKey(Exception e) => e is CryptographicException or PlatformNotSupportedException;
 
     public static string Fingerprint(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
+
+    [GeneratedRegex(@"\A[0-9a-f]{64}\z")]
+    private static partial Regex FingerprintText();
+
+    public static bool IsFingerprint(string text) => FingerprintText().IsMatch(text);
 
     private static ECDsa Import(byte[] key)
     {

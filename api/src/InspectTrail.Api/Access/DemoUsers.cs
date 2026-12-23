@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using FirebaseAdmin.Auth;
 using InspectTrail.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,10 @@ public static class DemoUsers
     private sealed record DemoUser(string Name, UserRole? Role)
     {
         public string Uid => $"demo-{Name.ToLowerInvariant()}";
+
+        // The same in every new database, so that a phone still finds the work it kept.
+        public Guid Id => new(SHA256.HashData(Encoding.UTF8.GetBytes(Uid)).AsSpan(0, 16));
+
         public string Email => $"{Name.ToLowerInvariant()}@demo.test";
     }
 
@@ -33,7 +39,7 @@ public static class DemoUsers
             if (demo.Role is not { } role || await db.Users.AnyAsync(u => u.FirebaseUid == demo.Uid)) continue;
             db.Users.Add(new User
             {
-                Id = Guid.CreateVersion7(),
+                Id = demo.Id,
                 FirebaseUid = demo.Uid,
                 DisplayName = $"{demo.Name} Demo",
                 Role = role

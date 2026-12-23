@@ -41,6 +41,7 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
             .Single(c => (string)c!["checklistId"]! == (string)equipment["checklistId"]!)!;
         var assignment = data["assignments"]!.AsArray()
             .SingleOrDefault(a => a!["equipmentId"]!.GetValue<Guid>() == equipmentId);
+        var site = data["sites"]!.AsArray().Single(s => (string)s!["id"]! == (string)equipment["siteId"]!)!;
         var now = DateTimeOffset.UtcNow;
         var answers = checklist["items"]!.AsArray().Select(item => (JsonNode)new JsonObject
         {
@@ -58,7 +59,7 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
         });
         return new JsonObject
         {
-            ["formatVersion"] = 2,
+            ["formatVersion"] = 3,
             ["inspectionId"] = Guid.NewGuid(),
             ["assignmentId"] = (string?)assignment?["id"],
             ["correctionOf"] = null,
@@ -66,7 +67,8 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
             {
                 ["id"] = equipmentId,
                 ["code"] = (string)equipment["code"]!,
-                ["name"] = (string)equipment["name"]!
+                ["name"] = (string)equipment["name"]!,
+                ["site"] = new JsonObject { ["id"] = (string)site["id"]!, ["name"] = (string)site["name"]! }
             },
             ["checklist"] = new JsonObject
             {
@@ -83,6 +85,13 @@ public sealed class PhoneDriver(User technician, HttpClient client) : IDisposabl
             ["siteSignatureAbsence"] = "The site was closed.",
             ["files"] = new JsonArray()
         };
+    }
+
+    /// <summary>What a phone sealed before the site was part of the document.</summary>
+    public static void RemoveSite(JsonObject document)
+    {
+        document["formatVersion"] = 2;
+        document["equipment"]!.AsObject().Remove("site");
     }
 
     public Guid AddPhoto(JsonObject document, byte[]? photo = null) => AddFile(

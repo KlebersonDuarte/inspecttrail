@@ -75,6 +75,20 @@ public sealed class ChecklistTests(ApiFixture fixture)
         await ProblemAssert.IsAsync(late, HttpStatusCode.Conflict, "version_already_published");
     }
 
+    [Theory]
+    [InlineData(40, HttpStatusCode.OK)]
+    [InlineData(41, HttpStatusCode.UnprocessableEntity)]
+    public async Task Items_that_ask_for_a_photo_fit_in_one_inspection(int amount, HttpStatusCode expected)
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        var checklist = await supervisor.ChecklistAsync(published: false);
+        var items = Enumerable.Range(1, amount).Select(i => CatalogDriver.PassFail($"Item {i}", photo: true));
+
+        using var response = await supervisor.PutAsync($"/checklists/{checklist}/draft", new { version = 1, items });
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task Empty_draft_is_not_published()
     {

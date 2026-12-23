@@ -1,6 +1,7 @@
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using InspectTrail.Api.Inspections;
 
 namespace InspectTrail.Api.Evidence;
 
@@ -47,6 +48,20 @@ public sealed class EvidenceStorage(BlobContainerClient container)
             catch (RequestFailedException e) when (e.Status == StatusCodes.Status404NotFound)
             {
                 return null;
+            }
+        }, cancellation);
+
+    public Task<bool> HasAsync(EvidenceFile file, CancellationToken cancellation) =>
+        GuardAsync(async () =>
+        {
+            try
+            {
+                var stored = await Find(file.InspectionId, file.Id).GetPropertiesAsync(cancellationToken: cancellation);
+                return stored.Value.ContentLength == file.Size;
+            }
+            catch (RequestFailedException e) when (e.Status == StatusCodes.Status404NotFound)
+            {
+                return false;
             }
         }, cancellation);
 

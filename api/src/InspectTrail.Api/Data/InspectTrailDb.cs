@@ -107,6 +107,8 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
                 .OnDelete(DeleteBehavior.Restrict);
             inspection.HasOne<User>().WithMany().HasForeignKey(i => i.TechnicianId).OnDelete(DeleteBehavior.Restrict);
             inspection.HasOne<Device>().WithMany().HasForeignKey(i => i.DeviceId).OnDelete(DeleteBehavior.Restrict);
+            inspection.Property(i => i.EquipmentName).HasMaxLength(100);
+            inspection.Property(i => i.SiteName).HasMaxLength(100);
             inspection.HasIndex(i => i.SubmittedAt);
             HasNames(inspection, i => i.Status, "inspections", "status");
             HasNames(inspection, i => i.Result, "inspections", "result");
@@ -151,6 +153,7 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
 
         modelBuilder.Entity<Receipt>(receipt =>
         {
+            receipt.ToTable("receipts", table => table.HasCheckConstraint("ck_receipts_sequence", "sequence > 0"));
             receipt.HasKey(r => r.Sequence);
             receipt.Property(r => r.Sequence).ValueGeneratedNever();
             receipt.Property(r => r.KeyId).HasMaxLength(64);

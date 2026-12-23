@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using InspectTrail.Api.Evidence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InspectTrail.Api.Tests;
 
@@ -54,6 +55,45 @@ public sealed class EvidenceTests(ApiFixture fixture)
         Assert.Empty(last.GetProperty("missingFiles").EnumerateArray());
 
         Assert.Empty(await ana.SendAsync(document));
+    }
+
+    [Fact]
+    public async Task Photo_lost_by_the_storage_is_asked_for_again_before_the_receipt()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        var photo = ana.AddPhoto(document);
+        await CatalogDriver.OkAsync(ana.StoreAsync(document));
+        await CatalogDriver.OkAsync(ana.StoreFileAsync(document, photo));
+        await fixture.DeleteStoredFileAsync(Id(document), photo);
+
+        using (var early = await ana.CompleteAsync(document))
+            await ProblemAssert.IsAsync(early, HttpStatusCode.Conflict, "files_missing");
+        var repeated = await CatalogDriver.OkAsync(ana.StoreAsync(document));
+
+        Assert.Equal([photo], repeated.GetProperty("missingFiles").EnumerateArray().Select(id => id.GetGuid()));
+        Assert.Empty(await ana.SendAsync(document));
+        Assert.Empty(await ProblemsAsync(document));
+    }
+
+    [Fact]
+    public async Task Inspection_waiting_for_photos_is_shown_to_the_supervisor()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync("Boiler"), failed: true);
+        var first = ana.AddPhoto(document);
+        ana.AddPhoto(document);
+        await CatalogDriver.OkAsync(ana.StoreAsync(document));
+        await CatalogDriver.OkAsync(ana.StoreFileAsync(document, first));
+
+        var arriving = await FindArrivingAsync(supervisor, document);
+        Assert.Equal(("Boiler", "failed", 1, false), (
+            arriving!.Value.GetProperty("equipmentName").GetString(), arriving.Value.GetProperty("result").GetString(),
+            arriving.Value.GetProperty("missingFiles").GetInt32(), arriving.Value.GetProperty("phoneBlocked").GetBoolean()));
+        await ana.SendAsync(document);
+        Assert.Null(await FindArrivingAsync(supervisor, document));
     }
 
     [Fact]
@@ -176,7 +216,7 @@ public sealed class EvidenceTests(ApiFixture fixture)
     }
 
     public static TheoryData<string> BrokenPhotos =>
-        ["location", "comment", "text", "cut", "extra", "png", "empty-after-start", "no-size", "huge"];
+        ["location", "comment", "header", "thumbnail", "text", "cut", "extra", "png", "empty-after-start", "no-size", "huge"];
 
     [Theory]
     [MemberData(nameof(BrokenPhotos))]
@@ -189,6 +229,8 @@ public sealed class EvidenceTests(ApiFixture fixture)
         byte[] content = problem switch
         {
             "location" => [0xFF, 0xD8, 0xFF, 0xE1, 0, 8, .. "Exif\0\0"u8, .. photo[2..]],
+            "header" => [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, .. "GPS -23.5,-46."u8, .. photo[2..]],
+            "thumbnail" => [0xFF, 0xD8, 0xFF, 0xE0, 0, 19, .. "JFIF\0"u8, 1, 1, 0, 0, 1, 0, 1, 1, 1, .. "Rui"u8, .. photo[2..]],
             "comment" => [0xFF, 0xD8, 0xFF, 0xFE, 0, 5, .. "Rui"u8, .. photo[2..]],
             "text" => [.. "<svg onload='alert(1)'>"u8],
             "cut" => photo[..^2],
@@ -205,7 +247,7 @@ public sealed class EvidenceTests(ApiFixture fixture)
         using var response = await ana.StoreFileAsync(document, id);
 
         await ProblemAssert.IsAsync(response, HttpStatusCode.UnprocessableEntity,
-            problem is "location" or "comment" ? "metadata_present" : "unsupported_file");
+            problem is "location" or "comment" or "header" or "thumbnail" ? "metadata_present" : "unsupported_file");
         using var completed = await ana.CompleteAsync(document);
         await ProblemAssert.IsAsync(completed, HttpStatusCode.Conflict, "files_missing");
     }
@@ -322,6 +364,38 @@ public sealed class EvidenceTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task New_key_of_someone_with_a_blocked_phone_waits_for_the_supervisor()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        using var cleared = new PhoneDriver(ana.Technician, fixture.ClientFor(ana.Technician.FirebaseUid));
+        var blocked = Assert.Single(await DevicesAsync(supervisor, ana)).GetProperty("id").GetGuid();
+        await CatalogDriver.OkAsync(supervisor.PostAsync($"/devices/{blocked}/revoke"));
+
+        await CatalogDriver.OkAsync(cleared.RegisterAsync());
+
+        var document = await cleared.InspectAsync(await supervisor.EquipmentAsync());
+        using (var refused = await cleared.StoreAsync(document))
+            await ProblemAssert.IsAsync(refused, HttpStatusCode.Forbidden, "device_revoked");
+        var waiting = Assert.Single(await DevicesAsync(supervisor, ana), d => d.GetProperty("waitsForAcceptance").GetBoolean());
+        await CatalogDriver.OkAsync(supervisor.PostAsync($"/devices/{waiting.GetProperty("id").GetGuid()}/restore"));
+        await CatalogDriver.OkAsync(cleared.RegisterAsync());
+        Assert.Empty(await cleared.SendAsync(document));
+    }
+
+    [Fact]
+    public async Task Keys_cannot_be_registered_without_end()
+    {
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        for (var i = 0; i < 9; i++) await CatalogDriver.OkAsync(ana.RegisterAsync(NewKey()));
+
+        using var refused = await ana.RegisterAsync(NewKey());
+
+        await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "too_many_devices");
+        await CatalogDriver.OkAsync(ana.RegisterAsync());
+    }
+
+    [Fact]
     public async Task Each_role_reaches_only_its_part_of_the_evidence()
     {
         using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
@@ -332,6 +406,7 @@ public sealed class EvidenceTests(ApiFixture fixture)
         foreach (var attempt in new[]
                  {
                      technician.GetAsync($"/inspections/{id}/package"), technician.GetAsync("/devices"),
+                     technician.GetAsync("/inspections/arriving"), technician.PostAsync($"/assignments/{id}/reopen"),
                      technician.GetAsync($"/inspections/{id}/files/{id}"), technician.PostAsync($"/devices/{id}/revoke"),
                      supervisor.PostAsync("/devices"), supervisor.PutAsync($"/inspections/{id}/files/{id}", new { })
                  })
@@ -422,6 +497,12 @@ public sealed class EvidenceTests(ApiFixture fixture)
     [InlineData("UPDATE inspection_answers SET note = 'x' WHERE inspection_id = @p0", "copy_changed")]
     [InlineData("UPDATE inspections SET result = 'failed' WHERE id = @p0", "copy_changed")]
     [InlineData("INSERT INTO inspection_flags VALUES (@p0, 'reassigned')", "copy_changed")]
+    [InlineData("UPDATE inspections SET submitted_at = submitted_at - interval '1 day' WHERE id = @p0", "copy_changed")]
+    [InlineData("UPDATE inspections SET received_at = received_at - interval '1 day' WHERE id = @p0", "copy_changed")]
+    [InlineData("UPDATE inspections SET site_name = 'x' WHERE id = @p0", "copy_changed")]
+    [InlineData("UPDATE inspections SET equipment_name = 'x' WHERE id = @p0", "copy_changed")]
+    [InlineData("UPDATE inspections SET document = 'x' WHERE id = @p0", "document_changed")]
+    [InlineData("DELETE FROM evidence_files WHERE inspection_id = @p0", "file_changed")]
     [InlineData("UPDATE evidence_files SET sha256 = '\\x00' WHERE inspection_id = @p0", "file_changed")]
     [InlineData("UPDATE evidence_files SET id = gen_random_uuid() WHERE inspection_id = @p0", "file_changed")]
     public async Task Change_made_directly_in_the_database_is_found(string sql, string problem)
@@ -436,9 +517,56 @@ public sealed class EvidenceTests(ApiFixture fixture)
         await fixture.TamperAsync(sql, Id(document));
 
         Assert.Contains(problem, await ProblemsAsync(document));
+        var details = await supervisor.ReadAsync($"/inspections/{Id(document)}");
+        Assert.Equal(problem, details.GetProperty("seal").GetProperty("problem").GetString());
         if (problem == "copy_changed") return;
         using var package = await supervisor.GetAsync($"/inspections/{Id(document)}/package");
         await ProblemAssert.IsAsync(package, HttpStatusCode.Conflict, "evidence_changed");
+    }
+
+    [Fact]
+    public async Task Photo_replaced_together_with_its_row_is_found()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        var photo = ana.AddPhoto(document);
+        await ana.SendAsync(document);
+        byte[] other = [.. PhoneDriver.Sample("photo.jpg")[..^3], 1, 0xFF, 0xD9];
+        await fixture.Api.Services.GetRequiredService<EvidenceStorage>()
+            .SaveAsync(Id(document), photo, other, Cancellation);
+        await fixture.TamperAsync("UPDATE evidence_files SET sha256 = @p1, size = @p2 WHERE inspection_id = @p0",
+            Id(document), SHA256.HashData(other), other.Length);
+
+        foreach (var path in new[] { $"files/{photo}", "package" })
+        {
+            using var refused = await supervisor.GetAsync($"/inspections/{Id(document)}/{path}");
+            await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "evidence_changed");
+        }
+
+        Assert.Contains("file_changed", await ProblemsAsync(document));
+    }
+
+    [Fact]
+    public async Task Receipt_moved_out_of_the_chain_is_found()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        await ana.SendAsync(document);
+        await fixture.TamperAsync("ALTER TABLE receipts DROP CONSTRAINT ck_receipts_sequence");
+        var sequence = 0L;
+        await fixture.InDatabaseAsync(async db => sequence = await db.Receipts
+            .Where(r => r.InspectionId == Id(document)).Select(r => r.Sequence).SingleAsync(Cancellation));
+        await fixture.TamperAsync("UPDATE receipts SET sequence = 0 WHERE inspection_id = @p0", Id(document));
+        try
+        {
+            Assert.Contains("chain_broken", await ProblemsAsync(document));
+        }
+        finally
+        {
+            await fixture.TamperAsync("UPDATE receipts SET sequence = @p1 WHERE inspection_id = @p0", Id(document), sequence);
+        }
     }
 
     [Fact]
@@ -489,6 +617,20 @@ public sealed class EvidenceTests(ApiFixture fixture)
         await using var api = fixture.CreateApi(serverKeyFile: "missing.pem");
         Assert.Throws<InvalidOperationException>(() => api.CreateClient());
     }
+
+    private static byte[] NewKey()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return key.ExportSubjectPublicKeyInfo();
+    }
+
+    private static async Task<List<JsonElement>> DevicesAsync(CatalogDriver supervisor, PhoneDriver phone) =>
+        [.. (await supervisor.ReadAsync("/devices")).EnumerateArray()
+            .Where(d => d.GetProperty("technicianId").GetGuid() == phone.Technician.Id)];
+
+    private static async Task<JsonElement?> FindArrivingAsync(CatalogDriver supervisor, JsonObject document) =>
+        (await supervisor.ReadAsync("/inspections/arriving")).EnumerateArray().Cast<JsonElement?>()
+            .SingleOrDefault(i => i!.Value.GetProperty("id").GetGuid() == Id(document));
 
     private async Task<string[]> ProblemsAsync(JsonObject document) =>
         [.. (await StoreCheck.ExamineAsync(fixture.Api.Services, Cancellation)).Problems

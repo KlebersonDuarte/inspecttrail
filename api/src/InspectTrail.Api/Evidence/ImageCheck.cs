@@ -54,7 +54,10 @@ public static class ImageCheck
                     if (end + 2 == image.Length && image[end + 1] == 0xD9)
                         return hasSize ? null : ImageProblem.NotSupported;
                     break;
-                case 0xE0 or 0xDB or 0xC4 or 0xDD:
+                case 0xE0:
+                    if (!IsPlainHeader(image[(position + 4)..end])) return ImageProblem.HasMetadata;
+                    break;
+                case 0xDB or 0xC4 or 0xDD:
                     break;
                 case 0xFE or (> 0xE0 and <= 0xEF):
                     return ImageProblem.HasMetadata;
@@ -67,6 +70,10 @@ public static class ImageCheck
 
         return ImageProblem.NotSupported;
     }
+
+    /// <summary>Version, density and no thumbnail.</summary>
+    private static bool IsPlainHeader(ReadOnlySpan<byte> content) =>
+        content.Length == 14 && content.StartsWith("JFIF\0"u8) && content[12] == 0 && content[13] == 0;
 
     private static int SkipPixels(ReadOnlySpan<byte> image, int position)
     {
