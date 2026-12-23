@@ -32,6 +32,44 @@ class FakeCatalog {
   final requests = <http.Request>[];
   http.Response? nextChange;
 
+  /// Documents by inspection, and the ones that were completed.
+  final documents = <String, List<int>>{};
+  final submitted = <String>[];
+
+  /// What the panel lists, newest first.
+  final received = <Json>[];
+
+  void receive(
+    int number, {
+    String technician = 'Ana Demo',
+    bool failed = false,
+    List<String> flags = const [],
+    DateTime? at,
+    String? name,
+  }) {
+    final equipment = this.equipment[(number - 1) % this.equipment.length];
+    final moment = at ?? today.add(Duration(hours: 9, minutes: number));
+    received.insert(0, {
+      'id': 'i$number',
+      'equipmentId': equipment['id'],
+      'equipmentCode': equipment['code'],
+      'equipmentName': name ?? equipment['name'],
+      'siteName': _find(sites, equipment['siteId'])['name'],
+      'technicianName': technician,
+      'result': failed ? 'failed' : 'passed',
+      'startedAt': moment
+          .subtract(const Duration(minutes: 40))
+          .toUtc()
+          .toIso8601String(),
+      'finishedAt': moment
+          .subtract(const Duration(minutes: 31))
+          .toUtc()
+          .toIso8601String(),
+      'submittedAt': moment.toUtc().toIso8601String(),
+      'flags': flags,
+    });
+  }
+
   final sites = <Json>[
     _site('s1', 'Harbor Warehouse', '12 Quay Street, dock B'),
     _site('s2', 'Northside Clinic', '480 Alder Avenue'),
@@ -189,6 +227,14 @@ class FakeCatalog {
     };
   }
 
+  Json document(String id) => jsonDecode(utf8.decode(documents[id]!)) as Json;
+
+  Json _inspection(String id) => {
+    'id': id,
+    'status': submitted.contains(id) ? 'submitted' : 'receiving',
+    'flags': const <String>[],
+  };
+
   static Json _find(List<Json> records, Object? id) =>
       records.singleWhere((record) => record['id'] == id);
 
@@ -257,7 +303,92 @@ class FakeCatalog {
       case ('GET', ['assignments']):
         return _json(assignments);
       case ('GET', ['sync']):
-        return _json(_phoneData());
+        final data = _json(_phoneData());
+        final version = '"${Object.hashAll(data.bodyBytes)}"';
+        return request.headers['If-None-Match'] == version
+            ? http.Response('', 304)
+            : http.Response.bytes(
+                data.bodyBytes,
+                200,
+                headers: {'etag': version},
+              );
+      case ('GET', ['inspections']):
+        final start =
+            (int.parse(request.url.queryParameters['page']!) - 1) * 50;
+        return _json({
+          'items': received.skip(start).take(50).toList(),
+          'hasMore': received.length > start + 50,
+        });
+      case ('GET', ['inspections', final id]):
+        return _json({
+          'summary': _find(received, id),
+          'document': {
+            'checklist': {'versionId': 'c1-v1', 'number': 1},
+            'answers': [
+              {
+                'itemId': 'q1',
+                'prompt': 'Pressure',
+                'value': '9.2',
+                'notApplicable': false,
+                'note': 'Gauge moves slowly',
+                'failed': true,
+              },
+              {
+                'itemId': 'q2',
+                'prompt': 'Pin and tamper seal are in place',
+                'value': 'pass',
+                'notApplicable': false,
+                'note': '',
+                'failed': false,
+              },
+              {
+                'itemId': 'q3',
+                'prompt': 'Serial number on the cylinder',
+                'value': null,
+                'notApplicable': true,
+                'note': 'Plate is missing',
+                'failed': false,
+              },
+            ],
+          },
+          'items': [
+            {
+              'id': 'q1',
+              'kind': 'number',
+              'minimum': 10,
+              'maximum': 14.5,
+              'unit': 'bar',
+            },
+            {
+              'id': 'q2',
+              'kind': 'pass_fail',
+              'minimum': null,
+              'maximum': null,
+              'unit': null,
+            },
+            {
+              'id': 'q3',
+              'kind': 'text',
+              'minimum': null,
+              'maximum': null,
+              'unit': null,
+            },
+          ],
+        });
+      case ('PUT', ['inspections', final id]):
+        final stored = documents.putIfAbsent(id, () => request.bodyBytes);
+        return utf8.decode(stored) == utf8.decode(request.bodyBytes)
+            ? _json(_inspection(id))
+            : _json({
+                'code': 'inspection_content_differs',
+                'detail': 'The server already has this inspection.',
+              }, 409);
+      case ('POST', ['inspections', final id, 'complete']):
+        if (!submitted.contains(id)) submitted.add(id);
+        assignments.removeWhere(
+          (item) => item['id'] == document(id)['assignmentId'],
+        );
+        return _json(_inspection(id));
       case ('POST', ['sites']):
         sites.add({'id': 's${sites.length + 1}', ...body});
         return _json(sites.last, 201);

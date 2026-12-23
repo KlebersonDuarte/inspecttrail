@@ -2402,6 +2402,47 @@ class $InspectionsTable extends Inspections
     requiredDuringInsert: false,
   ).withConverter<InspectionResult?>($InspectionsTable.$converterresultn);
   @override
+  late final GeneratedColumnWithTypeConverter<Delivery, String> delivery =
+      GeneratedColumn<String>(
+        'delivery',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('waiting'),
+      ).withConverter<Delivery>($InspectionsTable.$converterdelivery);
+  static const VerificationMeta _documentMeta = const VerificationMeta(
+    'document',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> document = GeneratedColumn<Uint8List>(
+    'document',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _refusalMeta = const VerificationMeta(
+    'refusal',
+  );
+  @override
+  late final GeneratedColumn<String> refusal = GeneratedColumn<String>(
+    'refusal',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sentAtMeta = const VerificationMeta('sentAt');
+  @override
+  late final GeneratedColumn<DateTime> sentAt = GeneratedColumn<DateTime>(
+    'sent_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     technicianId,
@@ -2411,6 +2452,10 @@ class $InspectionsTable extends Inspections
     startedAt,
     finishedAt,
     result,
+    delivery,
+    document,
+    refusal,
+    sentAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2482,6 +2527,24 @@ class $InspectionsTable extends Inspections
         finishedAt.isAcceptableOrUnknown(data['finished_at']!, _finishedAtMeta),
       );
     }
+    if (data.containsKey('document')) {
+      context.handle(
+        _documentMeta,
+        document.isAcceptableOrUnknown(data['document']!, _documentMeta),
+      );
+    }
+    if (data.containsKey('refusal')) {
+      context.handle(
+        _refusalMeta,
+        refusal.isAcceptableOrUnknown(data['refusal']!, _refusalMeta),
+      );
+    }
+    if (data.containsKey('sent_at')) {
+      context.handle(
+        _sentAtMeta,
+        sentAt.isAcceptableOrUnknown(data['sent_at']!, _sentAtMeta),
+      );
+    }
     return context;
   }
 
@@ -2525,6 +2588,24 @@ class $InspectionsTable extends Inspections
           data['${effectivePrefix}result'],
         ),
       ),
+      delivery: $InspectionsTable.$converterdelivery.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}delivery'],
+        )!,
+      ),
+      document: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}document'],
+      ),
+      refusal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}refusal'],
+      ),
+      sentAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}sent_at'],
+      ),
     );
   }
 
@@ -2537,6 +2618,8 @@ class $InspectionsTable extends Inspections
       const EnumNameConverter<InspectionResult>(InspectionResult.values);
   static JsonTypeConverter2<InspectionResult?, String?, String?>
   $converterresultn = JsonTypeConverter2.asNullable($converterresult);
+  static JsonTypeConverter2<Delivery, String, String> $converterdelivery =
+      const EnumNameConverter<Delivery>(Delivery.values);
 }
 
 class Inspection extends DataClass implements Insertable<Inspection> {
@@ -2548,6 +2631,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
   final DateTime startedAt;
   final DateTime? finishedAt;
   final InspectionResult? result;
+  final Delivery delivery;
+  final Uint8List? document;
+  final String? refusal;
+  final DateTime? sentAt;
   const Inspection({
     required this.id,
     required this.technicianId,
@@ -2557,6 +2644,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     required this.startedAt,
     this.finishedAt,
     this.result,
+    required this.delivery,
+    this.document,
+    this.refusal,
+    this.sentAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2577,6 +2668,20 @@ class Inspection extends DataClass implements Insertable<Inspection> {
         $InspectionsTable.$converterresultn.toSql(result),
       );
     }
+    {
+      map['delivery'] = Variable<String>(
+        $InspectionsTable.$converterdelivery.toSql(delivery),
+      );
+    }
+    if (!nullToAbsent || document != null) {
+      map['document'] = Variable<Uint8List>(document);
+    }
+    if (!nullToAbsent || refusal != null) {
+      map['refusal'] = Variable<String>(refusal);
+    }
+    if (!nullToAbsent || sentAt != null) {
+      map['sent_at'] = Variable<DateTime>(sentAt);
+    }
     return map;
   }
 
@@ -2596,6 +2701,16 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       result: result == null && nullToAbsent
           ? const Value.absent()
           : Value(result),
+      delivery: Value(delivery),
+      document: document == null && nullToAbsent
+          ? const Value.absent()
+          : Value(document),
+      refusal: refusal == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refusal),
+      sentAt: sentAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sentAt),
     );
   }
 
@@ -2615,6 +2730,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       result: $InspectionsTable.$converterresultn.fromJson(
         serializer.fromJson<String?>(json['result']),
       ),
+      delivery: $InspectionsTable.$converterdelivery.fromJson(
+        serializer.fromJson<String>(json['delivery']),
+      ),
+      document: serializer.fromJson<Uint8List?>(json['document']),
+      refusal: serializer.fromJson<String?>(json['refusal']),
+      sentAt: serializer.fromJson<DateTime?>(json['sentAt']),
     );
   }
   @override
@@ -2631,6 +2752,12 @@ class Inspection extends DataClass implements Insertable<Inspection> {
       'result': serializer.toJson<String?>(
         $InspectionsTable.$converterresultn.toJson(result),
       ),
+      'delivery': serializer.toJson<String>(
+        $InspectionsTable.$converterdelivery.toJson(delivery),
+      ),
+      'document': serializer.toJson<Uint8List?>(document),
+      'refusal': serializer.toJson<String?>(refusal),
+      'sentAt': serializer.toJson<DateTime?>(sentAt),
     };
   }
 
@@ -2643,6 +2770,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     DateTime? startedAt,
     Value<DateTime?> finishedAt = const Value.absent(),
     Value<InspectionResult?> result = const Value.absent(),
+    Delivery? delivery,
+    Value<Uint8List?> document = const Value.absent(),
+    Value<String?> refusal = const Value.absent(),
+    Value<DateTime?> sentAt = const Value.absent(),
   }) => Inspection(
     id: id ?? this.id,
     technicianId: technicianId ?? this.technicianId,
@@ -2652,6 +2783,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     startedAt: startedAt ?? this.startedAt,
     finishedAt: finishedAt.present ? finishedAt.value : this.finishedAt,
     result: result.present ? result.value : this.result,
+    delivery: delivery ?? this.delivery,
+    document: document.present ? document.value : this.document,
+    refusal: refusal.present ? refusal.value : this.refusal,
+    sentAt: sentAt.present ? sentAt.value : this.sentAt,
   );
   Inspection copyWithCompanion(InspectionsCompanion data) {
     return Inspection(
@@ -2671,6 +2806,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           ? data.finishedAt.value
           : this.finishedAt,
       result: data.result.present ? data.result.value : this.result,
+      delivery: data.delivery.present ? data.delivery.value : this.delivery,
+      document: data.document.present ? data.document.value : this.document,
+      refusal: data.refusal.present ? data.refusal.value : this.refusal,
+      sentAt: data.sentAt.present ? data.sentAt.value : this.sentAt,
     );
   }
 
@@ -2684,7 +2823,11 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           ..write('assignmentId: $assignmentId, ')
           ..write('startedAt: $startedAt, ')
           ..write('finishedAt: $finishedAt, ')
-          ..write('result: $result')
+          ..write('result: $result, ')
+          ..write('delivery: $delivery, ')
+          ..write('document: $document, ')
+          ..write('refusal: $refusal, ')
+          ..write('sentAt: $sentAt')
           ..write(')'))
         .toString();
   }
@@ -2699,6 +2842,10 @@ class Inspection extends DataClass implements Insertable<Inspection> {
     startedAt,
     finishedAt,
     result,
+    delivery,
+    $driftBlobEquality.hash(document),
+    refusal,
+    sentAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -2711,7 +2858,11 @@ class Inspection extends DataClass implements Insertable<Inspection> {
           other.assignmentId == this.assignmentId &&
           other.startedAt == this.startedAt &&
           other.finishedAt == this.finishedAt &&
-          other.result == this.result);
+          other.result == this.result &&
+          other.delivery == this.delivery &&
+          $driftBlobEquality.equals(other.document, this.document) &&
+          other.refusal == this.refusal &&
+          other.sentAt == this.sentAt);
 }
 
 class InspectionsCompanion extends UpdateCompanion<Inspection> {
@@ -2723,6 +2874,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
   final Value<DateTime> startedAt;
   final Value<DateTime?> finishedAt;
   final Value<InspectionResult?> result;
+  final Value<Delivery> delivery;
+  final Value<Uint8List?> document;
+  final Value<String?> refusal;
+  final Value<DateTime?> sentAt;
   final Value<int> rowid;
   const InspectionsCompanion({
     this.id = const Value.absent(),
@@ -2733,6 +2888,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     this.startedAt = const Value.absent(),
     this.finishedAt = const Value.absent(),
     this.result = const Value.absent(),
+    this.delivery = const Value.absent(),
+    this.document = const Value.absent(),
+    this.refusal = const Value.absent(),
+    this.sentAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InspectionsCompanion.insert({
@@ -2744,6 +2903,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     required DateTime startedAt,
     this.finishedAt = const Value.absent(),
     this.result = const Value.absent(),
+    this.delivery = const Value.absent(),
+    this.document = const Value.absent(),
+    this.refusal = const Value.absent(),
+    this.sentAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        technicianId = Value(technicianId),
@@ -2759,6 +2922,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Expression<DateTime>? startedAt,
     Expression<DateTime>? finishedAt,
     Expression<String>? result,
+    Expression<String>? delivery,
+    Expression<Uint8List>? document,
+    Expression<String>? refusal,
+    Expression<DateTime>? sentAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2770,6 +2937,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       if (startedAt != null) 'started_at': startedAt,
       if (finishedAt != null) 'finished_at': finishedAt,
       if (result != null) 'result': result,
+      if (delivery != null) 'delivery': delivery,
+      if (document != null) 'document': document,
+      if (refusal != null) 'refusal': refusal,
+      if (sentAt != null) 'sent_at': sentAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2783,6 +2954,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
     Value<DateTime>? startedAt,
     Value<DateTime?>? finishedAt,
     Value<InspectionResult?>? result,
+    Value<Delivery>? delivery,
+    Value<Uint8List?>? document,
+    Value<String?>? refusal,
+    Value<DateTime?>? sentAt,
     Value<int>? rowid,
   }) {
     return InspectionsCompanion(
@@ -2794,6 +2969,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
       startedAt: startedAt ?? this.startedAt,
       finishedAt: finishedAt ?? this.finishedAt,
       result: result ?? this.result,
+      delivery: delivery ?? this.delivery,
+      document: document ?? this.document,
+      refusal: refusal ?? this.refusal,
+      sentAt: sentAt ?? this.sentAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2827,6 +3006,20 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
         $InspectionsTable.$converterresultn.toSql(result.value),
       );
     }
+    if (delivery.present) {
+      map['delivery'] = Variable<String>(
+        $InspectionsTable.$converterdelivery.toSql(delivery.value),
+      );
+    }
+    if (document.present) {
+      map['document'] = Variable<Uint8List>(document.value);
+    }
+    if (refusal.present) {
+      map['refusal'] = Variable<String>(refusal.value);
+    }
+    if (sentAt.present) {
+      map['sent_at'] = Variable<DateTime>(sentAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2844,6 +3037,10 @@ class InspectionsCompanion extends UpdateCompanion<Inspection> {
           ..write('startedAt: $startedAt, ')
           ..write('finishedAt: $finishedAt, ')
           ..write('result: $result, ')
+          ..write('delivery: $delivery, ')
+          ..write('document: $document, ')
+          ..write('refusal: $refusal, ')
+          ..write('sentAt: $sentAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3252,8 +3449,19 @@ class $DownloadsTable extends Downloads
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
   @override
-  List<GeneratedColumn> get $columns => [technicianId, completedAt];
+  late final GeneratedColumn<String> version = GeneratedColumn<String>(
+    'version',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [technicianId, completedAt, version];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3288,6 +3496,12 @@ class $DownloadsTable extends Downloads
     } else if (isInserting) {
       context.missing(_completedAtMeta);
     }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
     return context;
   }
 
@@ -3305,6 +3519,10 @@ class $DownloadsTable extends Downloads
         DriftSqlType.dateTime,
         data['${effectivePrefix}completed_at'],
       )!,
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}version'],
+      ),
     );
   }
 
@@ -3317,12 +3535,20 @@ class $DownloadsTable extends Downloads
 class Download extends DataClass implements Insertable<Download> {
   final String technicianId;
   final DateTime completedAt;
-  const Download({required this.technicianId, required this.completedAt});
+  final String? version;
+  const Download({
+    required this.technicianId,
+    required this.completedAt,
+    this.version,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['technician_id'] = Variable<String>(technicianId);
     map['completed_at'] = Variable<DateTime>(completedAt);
+    if (!nullToAbsent || version != null) {
+      map['version'] = Variable<String>(version);
+    }
     return map;
   }
 
@@ -3330,6 +3556,9 @@ class Download extends DataClass implements Insertable<Download> {
     return DownloadsCompanion(
       technicianId: Value(technicianId),
       completedAt: Value(completedAt),
+      version: version == null && nullToAbsent
+          ? const Value.absent()
+          : Value(version),
     );
   }
 
@@ -3341,6 +3570,7 @@ class Download extends DataClass implements Insertable<Download> {
     return Download(
       technicianId: serializer.fromJson<String>(json['technicianId']),
       completedAt: serializer.fromJson<DateTime>(json['completedAt']),
+      version: serializer.fromJson<String?>(json['version']),
     );
   }
   @override
@@ -3349,12 +3579,18 @@ class Download extends DataClass implements Insertable<Download> {
     return <String, dynamic>{
       'technicianId': serializer.toJson<String>(technicianId),
       'completedAt': serializer.toJson<DateTime>(completedAt),
+      'version': serializer.toJson<String?>(version),
     };
   }
 
-  Download copyWith({String? technicianId, DateTime? completedAt}) => Download(
+  Download copyWith({
+    String? technicianId,
+    DateTime? completedAt,
+    Value<String?> version = const Value.absent(),
+  }) => Download(
     technicianId: technicianId ?? this.technicianId,
     completedAt: completedAt ?? this.completedAt,
+    version: version.present ? version.value : this.version,
   );
   Download copyWithCompanion(DownloadsCompanion data) {
     return Download(
@@ -3364,6 +3600,7 @@ class Download extends DataClass implements Insertable<Download> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      version: data.version.present ? data.version.value : this.version,
     );
   }
 
@@ -3371,44 +3608,51 @@ class Download extends DataClass implements Insertable<Download> {
   String toString() {
     return (StringBuffer('Download(')
           ..write('technicianId: $technicianId, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('version: $version')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(technicianId, completedAt);
+  int get hashCode => Object.hash(technicianId, completedAt, version);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Download &&
           other.technicianId == this.technicianId &&
-          other.completedAt == this.completedAt);
+          other.completedAt == this.completedAt &&
+          other.version == this.version);
 }
 
 class DownloadsCompanion extends UpdateCompanion<Download> {
   final Value<String> technicianId;
   final Value<DateTime> completedAt;
+  final Value<String?> version;
   final Value<int> rowid;
   const DownloadsCompanion({
     this.technicianId = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.version = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   DownloadsCompanion.insert({
     required String technicianId,
     required DateTime completedAt,
+    this.version = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : technicianId = Value(technicianId),
        completedAt = Value(completedAt);
   static Insertable<Download> custom({
     Expression<String>? technicianId,
     Expression<DateTime>? completedAt,
+    Expression<String>? version,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (technicianId != null) 'technician_id': technicianId,
       if (completedAt != null) 'completed_at': completedAt,
+      if (version != null) 'version': version,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3416,11 +3660,13 @@ class DownloadsCompanion extends UpdateCompanion<Download> {
   DownloadsCompanion copyWith({
     Value<String>? technicianId,
     Value<DateTime>? completedAt,
+    Value<String?>? version,
     Value<int>? rowid,
   }) {
     return DownloadsCompanion(
       technicianId: technicianId ?? this.technicianId,
       completedAt: completedAt ?? this.completedAt,
+      version: version ?? this.version,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3434,6 +3680,9 @@ class DownloadsCompanion extends UpdateCompanion<Download> {
     if (completedAt.present) {
       map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
+    if (version.present) {
+      map['version'] = Variable<String>(version.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3445,6 +3694,7 @@ class DownloadsCompanion extends UpdateCompanion<Download> {
     return (StringBuffer('DownloadsCompanion(')
           ..write('technicianId: $technicianId, ')
           ..write('completedAt: $completedAt, ')
+          ..write('version: $version, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5727,6 +5977,10 @@ typedef $$InspectionsTableCreateCompanionBuilder =
       required DateTime startedAt,
       Value<DateTime?> finishedAt,
       Value<InspectionResult?> result,
+      Value<Delivery> delivery,
+      Value<Uint8List?> document,
+      Value<String?> refusal,
+      Value<DateTime?> sentAt,
       Value<int> rowid,
     });
 typedef $$InspectionsTableUpdateCompanionBuilder =
@@ -5739,6 +5993,10 @@ typedef $$InspectionsTableUpdateCompanionBuilder =
       Value<DateTime> startedAt,
       Value<DateTime?> finishedAt,
       Value<InspectionResult?> result,
+      Value<Delivery> delivery,
+      Value<Uint8List?> document,
+      Value<String?> refusal,
+      Value<DateTime?> sentAt,
       Value<int> rowid,
     });
 
@@ -5839,6 +6097,27 @@ class $$InspectionsTableFilterComposer
   get result => $composableBuilder(
     column: $table.result,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Delivery, Delivery, String> get delivery =>
+      $composableBuilder(
+        column: $table.delivery,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<Uint8List> get document => $composableBuilder(
+    column: $table.document,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get refusal => $composableBuilder(
+    column: $table.refusal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get sentAt => $composableBuilder(
+    column: $table.sentAt,
+    builder: (column) => ColumnFilters(column),
   );
 
   $$EquipmentTableTableFilterComposer get equipmentId {
@@ -5952,6 +6231,26 @@ class $$InspectionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get delivery => $composableBuilder(
+    column: $table.delivery,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get document => $composableBuilder(
+    column: $table.document,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get refusal => $composableBuilder(
+    column: $table.refusal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get sentAt => $composableBuilder(
+    column: $table.sentAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$EquipmentTableTableOrderingComposer get equipmentId {
     final $$EquipmentTableTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6031,6 +6330,18 @@ class $$InspectionsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<InspectionResult?, String> get result =>
       $composableBuilder(column: $table.result, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Delivery, String> get delivery =>
+      $composableBuilder(column: $table.delivery, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get document =>
+      $composableBuilder(column: $table.document, builder: (column) => column);
+
+  GeneratedColumn<String> get refusal =>
+      $composableBuilder(column: $table.refusal, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get sentAt =>
+      $composableBuilder(column: $table.sentAt, builder: (column) => column);
 
   $$EquipmentTableTableAnnotationComposer get equipmentId {
     final $$EquipmentTableTableAnnotationComposer composer = $composerBuilder(
@@ -6145,6 +6456,10 @@ class $$InspectionsTableTableManager
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> finishedAt = const Value.absent(),
                 Value<InspectionResult?> result = const Value.absent(),
+                Value<Delivery> delivery = const Value.absent(),
+                Value<Uint8List?> document = const Value.absent(),
+                Value<String?> refusal = const Value.absent(),
+                Value<DateTime?> sentAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion(
                 id: id,
@@ -6155,6 +6470,10 @@ class $$InspectionsTableTableManager
                 startedAt: startedAt,
                 finishedAt: finishedAt,
                 result: result,
+                delivery: delivery,
+                document: document,
+                refusal: refusal,
+                sentAt: sentAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6167,6 +6486,10 @@ class $$InspectionsTableTableManager
                 required DateTime startedAt,
                 Value<DateTime?> finishedAt = const Value.absent(),
                 Value<InspectionResult?> result = const Value.absent(),
+                Value<Delivery> delivery = const Value.absent(),
+                Value<Uint8List?> document = const Value.absent(),
+                Value<String?> refusal = const Value.absent(),
+                Value<DateTime?> sentAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InspectionsCompanion.insert(
                 id: id,
@@ -6177,6 +6500,10 @@ class $$InspectionsTableTableManager
                 startedAt: startedAt,
                 finishedAt: finishedAt,
                 result: result,
+                delivery: delivery,
+                document: document,
+                refusal: refusal,
+                sentAt: sentAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6684,11 +7011,13 @@ typedef $$AnswersTableProcessedTableManager =
 typedef $$DownloadsTableCreateCompanionBuilder = DownloadsCompanion Function({
   required String technicianId,
   required DateTime completedAt,
+  Value<String?> version,
   Value<int> rowid,
 });
 typedef $$DownloadsTableUpdateCompanionBuilder = DownloadsCompanion Function({
   Value<String> technicianId,
   Value<DateTime> completedAt,
+  Value<String?> version,
   Value<int> rowid,
 });
 
@@ -6708,6 +7037,11 @@ class $$DownloadsTableFilterComposer
 
   ColumnFilters<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get version => $composableBuilder(
+    column: $table.version,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6730,6 +7064,11 @@ class $$DownloadsTableOrderingComposer
     column: $table.completedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$DownloadsTableAnnotationComposer
@@ -6750,6 +7089,9 @@ class $$DownloadsTableAnnotationComposer
     column: $table.completedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
 }
 
 class $$DownloadsTableTableManager
@@ -6785,20 +7127,24 @@ class $$DownloadsTableTableManager
               ({
                 Value<String> technicianId = const Value.absent(),
                 Value<DateTime> completedAt = const Value.absent(),
+                Value<String?> version = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion(
                 technicianId: technicianId,
                 completedAt: completedAt,
+                version: version,
                 rowid: rowid,
               ),
           createCompanionCallback:
               ({
                 required String technicianId,
                 required DateTime completedAt,
+                Value<String?> version = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => DownloadsCompanion.insert(
                 technicianId: technicianId,
                 completedAt: completedAt,
+                version: version,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

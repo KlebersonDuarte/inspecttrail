@@ -224,7 +224,7 @@ class _SiteWall extends ConsumerWidget {
                 for (final (index, item) in equipment.indexed)
                   SizedBox(
                     key: ValueKey(item.id),
-                    width: 172 * MediaQuery.textScalerOf(context).scale(1),
+                    width: wallTagWidth(context, 172),
                     child: Arriving(
                       index: index,
                       child: HangingTag(
@@ -286,7 +286,7 @@ class _Due extends StatelessWidget {
               12.5,
               weight: late ? 720 : 520,
               height: 1.2,
-              color: late ? const Color(0xFF8E1A0C) : Palette.tagInk,
+              color: late ? Palette.tagStamp : Palette.tagInk,
             ),
           ),
         ),

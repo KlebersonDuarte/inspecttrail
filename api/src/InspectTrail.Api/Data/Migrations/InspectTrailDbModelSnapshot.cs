@@ -304,6 +304,150 @@ namespace InspectTrail.Api.Data.Migrations
                     b.ToTable("checklist_versions", (string)null);
                 });
 
+            modelBuilder.Entity("InspectTrail.Api.Inspections.Inspection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<Guid>("ChecklistVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("checklist_version_id");
+
+                    b.Property<byte[]>("Document")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("document");
+
+                    b.Property<byte[]>("DocumentSha256")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("document_sha256");
+
+                    b.Property<Guid>("EquipmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("equipment_id");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("result");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<Guid>("TechnicianId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("technician_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_inspections");
+
+                    b.HasIndex("AssignmentId")
+                        .HasDatabaseName("ix_inspections_assignment_id");
+
+                    b.HasIndex("ChecklistVersionId")
+                        .HasDatabaseName("ix_inspections_checklist_version_id");
+
+                    b.HasIndex("EquipmentId")
+                        .HasDatabaseName("ix_inspections_equipment_id");
+
+                    b.HasIndex("SubmittedAt")
+                        .HasDatabaseName("ix_inspections_submitted_at");
+
+                    b.HasIndex("TechnicianId")
+                        .HasDatabaseName("ix_inspections_technician_id");
+
+                    b.ToTable("inspections", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inspections_result", "result IN ('passed', 'failed')");
+
+                            t.HasCheckConstraint("ck_inspections_status", "status IN ('receiving', 'submitted')");
+                        });
+                });
+
+            modelBuilder.Entity("InspectTrail.Api.Inspections.InspectionAnswer", b =>
+                {
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("item_id");
+
+                    b.Property<bool>("Failed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("failed");
+
+                    b.Property<bool>("NotApplicable")
+                        .HasColumnType("boolean")
+                        .HasColumnName("not_applicable");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("value");
+
+                    b.HasKey("InspectionId", "ItemId")
+                        .HasName("pk_inspection_answers");
+
+                    b.HasIndex("ItemId")
+                        .HasDatabaseName("ix_inspection_answers_item_id");
+
+                    b.ToTable("inspection_answers", (string)null);
+                });
+
+            modelBuilder.Entity("InspectTrail.Api.Inspections.InspectionFlag", b =>
+                {
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("InspectionId", "Reason")
+                        .HasName("pk_inspection_flags");
+
+                    b.ToTable("inspection_flags", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_inspection_flags_reason", "reason IN ('duplicate_assignment', 'cancelled_assignment', 'reassigned', 'outdated_checklist', 'inactive_equipment', 'phone_clock_ahead', 'phone_clock_changed')");
+                        });
+                });
+
             modelBuilder.Entity("InspectTrail.Api.Assignments.Assignment", b =>
                 {
                     b.HasOne("InspectTrail.Api.Catalog.Equipment", null)
@@ -358,6 +502,63 @@ namespace InspectTrail.Api.Data.Migrations
                         .HasConstraintName("fk_checklist_versions_checklists_checklist_id");
                 });
 
+            modelBuilder.Entity("InspectTrail.Api.Inspections.Inspection", b =>
+                {
+                    b.HasOne("InspectTrail.Api.Assignments.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_inspections_assignments_assignment_id");
+
+                    b.HasOne("InspectTrail.Api.Checklists.ChecklistVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ChecklistVersionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspections_checklist_versions_checklist_version_id");
+
+                    b.HasOne("InspectTrail.Api.Catalog.Equipment", null)
+                        .WithMany()
+                        .HasForeignKey("EquipmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspections_equipment_equipment_id");
+
+                    b.HasOne("InspectTrail.Api.Access.User", null)
+                        .WithMany()
+                        .HasForeignKey("TechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspections_users_technician_id");
+                });
+
+            modelBuilder.Entity("InspectTrail.Api.Inspections.InspectionAnswer", b =>
+                {
+                    b.HasOne("InspectTrail.Api.Inspections.Inspection", null)
+                        .WithMany("Answers")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspection_answers_inspections_inspection_id");
+
+                    b.HasOne("InspectTrail.Api.Checklists.ChecklistItem", null)
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspection_answers_checklist_items_item_id");
+                });
+
+            modelBuilder.Entity("InspectTrail.Api.Inspections.InspectionFlag", b =>
+                {
+                    b.HasOne("InspectTrail.Api.Inspections.Inspection", null)
+                        .WithMany("Flags")
+                        .HasForeignKey("InspectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_inspection_flags_inspections_inspection_id");
+                });
+
             modelBuilder.Entity("InspectTrail.Api.Checklists.Checklist", b =>
                 {
                     b.Navigation("Versions");
@@ -366,6 +567,13 @@ namespace InspectTrail.Api.Data.Migrations
             modelBuilder.Entity("InspectTrail.Api.Checklists.ChecklistVersion", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("InspectTrail.Api.Inspections.Inspection", b =>
+                {
+                    b.Navigation("Answers");
+
+                    b.Navigation("Flags");
                 });
 #pragma warning restore 612, 618
         }

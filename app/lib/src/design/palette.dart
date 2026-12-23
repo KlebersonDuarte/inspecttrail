@@ -20,15 +20,19 @@ class Palette extends ThemeExtension<Palette> {
   static const tag = Color(0xFFFFC93C);
   static const tagInk = Color(0xFF0A2328);
   static const idleTag = Color(0xFFC3D0CE);
+
+  /// Red and green dark enough to read on every tag.
+  static const tagStamp = Color(0xFF8E1A0C);
+  static const tagPass = Color(0xFF0A4F3C);
   static const metal = Color(0xFF9FB3B2);
 
   static const tapes = [
     Color(0xFF1F5FD0),
-    Color(0xFFE3650B),
-    Color(0xFF2B8A4B),
+    Color(0xFFBF5008),
+    Color(0xFF277E45),
     Color(0xFF7446B8),
     Color(0xFFC8336B),
-    Color(0xFF1C86A8),
+    Color(0xFF187695),
   ];
 
   static const light = Palette(

@@ -82,6 +82,9 @@ class Assignments extends Table {
 
 enum InspectionResult { passed, failed }
 
+/// Where a finished inspection is on its way to the server.
+enum Delivery { waiting, sent, refused }
+
 /// A draft until it has a finish time. The assignment is not a foreign key,
 /// because it can be cancelled while the inspection goes on.
 class Inspections extends Table {
@@ -93,6 +96,11 @@ class Inspections extends Table {
   DateTimeColumn get startedAt => dateTime()();
   DateTimeColumn get finishedAt => dateTime().nullable()();
   TextColumn get result => textEnum<InspectionResult>().nullable()();
+  TextColumn get delivery =>
+      textEnum<Delivery>().withDefault(const Constant('waiting'))();
+  BlobColumn get document => blob().nullable()();
+  TextColumn get refusal => text().nullable()();
+  DateTimeColumn get sentAt => dateTime().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -114,6 +122,7 @@ class Answers extends Table {
 class Downloads extends Table {
   TextColumn get technicianId => text()();
   DateTimeColumn get completedAt => dateTime()();
+  TextColumn get version => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {technicianId};
@@ -137,7 +146,7 @@ class PhoneDatabase extends _$PhoneDatabase {
     : super(executor ?? driftDatabase(name: 'inspecttrail'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -148,6 +157,15 @@ class PhoneDatabase extends _$PhoneDatabase {
         'ON inspections (technician_id, equipment_id) '
         'WHERE finished_at IS NULL',
       );
+    },
+    onUpgrade: (migrator, from, to) async {
+      if (from < 2) {
+        await migrator.addColumn(inspections, inspections.delivery);
+        await migrator.addColumn(inspections, inspections.document);
+        await migrator.addColumn(inspections, inspections.refusal);
+        await migrator.addColumn(inspections, inspections.sentAt);
+        await migrator.addColumn(downloads, downloads.version);
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

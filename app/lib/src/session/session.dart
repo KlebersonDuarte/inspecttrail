@@ -120,11 +120,16 @@ final signedInUserProvider = Provider<String?>(
 );
 
 /// Leaves the application when the server no longer accepts this person.
+///
+/// A late answer to the previous person does not take the current one out.
 Future<T> guardSession<T>(Ref ref, Future<T> Function() request) async {
+  final user = ref.read(signedInUserProvider);
   try {
     return await request();
   } on SessionException catch (e) {
-    if (!e.problem.isTemporary) {
+    if (!e.problem.isTemporary &&
+        ref.mounted &&
+        ref.read(signedInUserProvider) == user) {
       await ref.read(sessionProvider.notifier).end(e.problem);
     }
     rethrow;

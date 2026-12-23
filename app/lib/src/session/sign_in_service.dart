@@ -6,7 +6,7 @@ import 'session_problem.dart';
 abstract interface class SignInService {
   Future<bool> hasAccount();
   Future<void> signIn(String email, String password);
-  Future<String> token();
+  Future<String> token({bool refresh = false});
   Future<void> signOut();
 }
 
@@ -30,8 +30,8 @@ class FirebaseSignInService implements SignInService {
   );
 
   @override
-  Future<String> token() => _translate(() async {
-    final token = await _firebase.currentUser?.getIdToken();
+  Future<String> token({bool refresh = false}) => _translate(() async {
+    final token = await _firebase.currentUser?.getIdToken(refresh);
     return token ?? (throw const SessionException(SessionProblem.expired));
   });
 

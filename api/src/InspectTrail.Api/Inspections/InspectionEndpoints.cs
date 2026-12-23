@@ -1,0 +1,232 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using InspectTrail.Api.Access;
+using InspectTrail.Api.Assignments;
+using InspectTrail.Api.Checklists;
+using InspectTrail.Api.Data;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace InspectTrail.Api.Inspections;
+
+public sealed record InspectionState(Guid Id, InspectionStatus Status, IEnumerable<FlagReason> Flags);
+
+public sealed record ReceivedInspection(
+    Guid Id, Guid EquipmentId, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
+    InspectionResult Result, DateTimeOffset StartedAt, DateTimeOffset FinishedAt, DateTimeOffset SubmittedAt,
+    IEnumerable<FlagReason> Flags);
+
+public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore);
+public sealed record InspectedItem(Guid Id, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
+
+public sealed record InspectionDetails(
+    ReceivedInspection Summary, JsonElement Document, IEnumerable<InspectedItem> Items);
+
+public static class InspectionEndpoints
+{
+    private const int PageSize = 50;
+    private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
+
+    public static void MapInspections(this IEndpointRouteBuilder api)
+    {
+        var inspections = api.MapGroup("/inspections");
+        inspections.MapPut("/{id:guid}", StoreAsync).RequireAuthorization(AccessSetup.Technician);
+        inspections.MapPost("/{id:guid}/complete", CompleteAsync).RequireAuthorization(AccessSetup.Technician);
+        inspections.MapGet("/", ListAsync).RequireAuthorization(AccessSetup.Supervisor);
+        inspections.MapGet("/{id:guid}", ReadAsync).RequireAuthorization(AccessSetup.Supervisor);
+    }
+
+    private static async Task<IResult> StoreAsync(
+        Guid id, HttpRequest request, CurrentUser current, InspectTrailDb db, TimeProvider time,
+        CancellationToken cancellation)
+    {
+        if (await ReadBodyAsync(request.Body, cancellation) is not { } bytes)
+            return Problems.Create(StatusCodes.Status413PayloadTooLarge, "document_too_large",
+                "This inspection is larger than the server accepts.");
+
+        var sha256 = SHA256.HashData(bytes);
+        if (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation) is { } stored) return stored;
+
+        if (SealedDocument.Read(bytes) is not { } document || document.InspectionId != id)
+            return Refuse(new("document_unreadable", "The server could not read this inspection."));
+        if (document.FormatVersion != SealedDocument.SupportedVersion)
+            return Refuse(new("unsupported_format", "This version of the app is not accepted by the server."));
+        if (document.TechnicianId != current.User.Id)
+            return Problems.Create(StatusCodes.Status403Forbidden, "technician_mismatch",
+                "This inspection belongs to another technician.");
+
+        var equipment = await db.Equipment.AsNoTracking()
+            .SingleOrDefaultAsync(e => e.Id == document.Equipment.Id, cancellation);
+        var version = await db.Set<ChecklistVersion>().AsNoTracking().Include(v => v.Items.OrderBy(i => i.Position))
+            .SingleOrDefaultAsync(v => v.Id == document.Checklist.VersionId, cancellation);
+        var assignment = await db.Assignments.AsNoTracking()
+            .SingleOrDefaultAsync(a => a.Id == document.AssignmentId, cancellation);
+        if (DocumentCheck.Find(document, equipment, version, assignment) is { } refusal) return Refuse(refusal);
+
+        db.Inspections.Add(Register(document, bytes, sha256, time.GetUtcNow()));
+        try
+        {
+            await db.SaveChangesAsync(cancellation);
+        }
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation
+        })
+        {
+            return (await FindStoredAsync(id, sha256, current.User.Id, db, cancellation))!;
+        }
+
+        return Results.Ok(new InspectionState(id, InspectionStatus.Receiving, []));
+    }
+
+    private static async Task<IResult?> FindStoredAsync(
+        Guid id, byte[] sha256, Guid technicianId, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var stored = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
+            .Select(i => new { i.TechnicianId, i.DocumentSha256, i.Status, Flags = i.Flags.Select(f => f.Reason) })
+            .SingleOrDefaultAsync(cancellation);
+        if (stored is null) return null;
+        if (stored.TechnicianId != technicianId) return Problems.NotFound();
+        return stored.DocumentSha256.AsSpan().SequenceEqual(sha256)
+            ? Results.Ok(new InspectionState(id, stored.Status, stored.Flags.Order()))
+            : Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
+                "The server already has this inspection with other answers.");
+    }
+
+    private static async Task<IResult> CompleteAsync(
+        Guid id, CurrentUser current, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
+        var inspection = await db.Inspections
+            .FromSql($"SELECT * FROM inspections WHERE id = {id} FOR UPDATE")
+            .SingleOrDefaultAsync(cancellation);
+        if (inspection is null || inspection.TechnicianId != current.User.Id) return Problems.NotFound();
+        await db.Entry(inspection).Collection(i => i.Flags).LoadAsync(cancellation);
+
+        if (inspection.Status == InspectionStatus.Receiving)
+        {
+            foreach (var reason in await CloseAssignmentAsync(inspection, db, cancellation))
+                inspection.Flags.Add(new InspectionFlag { InspectionId = id, Reason = reason });
+            inspection.Status = InspectionStatus.Submitted;
+            inspection.SubmittedAt = time.GetUtcNow();
+            await db.SaveChangesAsync(cancellation);
+            await transaction.CommitAsync(cancellation);
+        }
+
+        return Results.Ok(new InspectionState(id, inspection.Status, inspection.Flags.Select(f => f.Reason).Order()));
+    }
+
+    /// <summary>Completes the assignment when this inspection is the first, and reports everything unusual.</summary>
+    private static async Task<List<FlagReason>> CloseAssignmentAsync(
+        Inspection inspection, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var flags = new List<FlagReason>();
+        if (inspection.AssignmentId is { } assignmentId)
+        {
+            var assignment = await db.Assignments
+                .FromSql($"SELECT * FROM assignments WHERE id = {assignmentId} FOR UPDATE")
+                .SingleAsync(cancellation);
+            var reassigned = assignment.TechnicianId != inspection.TechnicianId;
+            if (reassigned) flags.Add(FlagReason.Reassigned);
+            if (assignment.Status == AssignmentStatus.Completed) flags.Add(FlagReason.DuplicateAssignment);
+            if (assignment.Status == AssignmentStatus.Cancelled) flags.Add(FlagReason.CancelledAssignment);
+            if (assignment.Status == AssignmentStatus.Open && !reassigned)
+                assignment.Status = AssignmentStatus.Completed;
+        }
+
+        var equipment = await db.Equipment.AsNoTracking()
+            .SingleAsync(e => e.Id == inspection.EquipmentId, cancellation);
+        var newest = await db.Set<ChecklistVersion>()
+            .Where(v => v.ChecklistId == equipment.ChecklistId && v.PublishedAt != null)
+            .OrderByDescending(v => v.Number).Select(v => (Guid?)v.Id)
+            .FirstOrDefaultAsync(cancellation);
+        if (newest != inspection.ChecklistVersionId) flags.Add(FlagReason.OutdatedChecklist);
+        if (!equipment.Active) flags.Add(FlagReason.InactiveEquipment);
+        if (inspection.FinishedAt > inspection.ReceivedAt + ClockTolerance) flags.Add(FlagReason.PhoneClockAhead);
+        if (inspection.FinishedAt < inspection.StartedAt) flags.Add(FlagReason.PhoneClockChanged);
+        return flags;
+    }
+
+    private static async Task<IResult> ListAsync(int? page, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var number = page ?? 1;
+        if (new Validation().Require(number is >= 1 and <= 1_000_000, "page", "Unknown page.").Problem is { } problem)
+            return problem;
+
+        var items = await Describe(db, db.Inspections
+                .Where(i => i.Status == InspectionStatus.Submitted)
+                .OrderByDescending(i => i.SubmittedAt).ThenBy(i => i.Id)
+                .Skip((number - 1) * PageSize).Take(PageSize + 1))
+            .ToListAsync(cancellation);
+        return Results.Ok(new InspectionPage([.. items.Take(PageSize)], items.Count > PageSize));
+    }
+
+    private static async Task<IResult> ReadAsync(Guid id, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var summary = await Describe(db, db.Inspections
+            .Where(i => i.Id == id && i.Status == InspectionStatus.Submitted)).SingleOrDefaultAsync(cancellation);
+        if (summary is null) return Problems.NotFound();
+        var stored = await db.Inspections.Where(i => i.Id == id)
+            .Select(i => new { i.Document, i.ChecklistVersionId }).SingleAsync(cancellation);
+        var items = await db.Set<ChecklistItem>()
+            .Where(item => item.VersionId == stored.ChecklistVersionId).OrderBy(item => item.Position)
+            .Select(item => new InspectedItem(item.Id, item.Kind, item.Minimum, item.Maximum, item.Unit))
+            .ToListAsync(cancellation);
+        return Results.Ok(new InspectionDetails(
+            summary, JsonSerializer.Deserialize<JsonElement>(stored.Document), items));
+    }
+
+    private static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>
+        from inspection in inspections.AsNoTracking()
+        join equipment in db.Equipment on inspection.EquipmentId equals equipment.Id
+        join site in db.Sites on equipment.SiteId equals site.Id
+        join technician in db.Users on inspection.TechnicianId equals technician.Id
+        select new ReceivedInspection(
+            inspection.Id, equipment.Id, equipment.Code, equipment.Name, site.Name, technician.DisplayName,
+            inspection.Result, inspection.StartedAt, inspection.FinishedAt, inspection.SubmittedAt!.Value,
+            inspection.Flags.Select(f => f.Reason).ToList());
+
+    private static Inspection Register(
+        SealedDocument document, byte[] bytes, byte[] sha256, DateTimeOffset receivedAt) => new()
+        {
+            Id = document.InspectionId,
+            AssignmentId = document.AssignmentId,
+            EquipmentId = document.Equipment.Id,
+            ChecklistVersionId = document.Checklist.VersionId,
+            TechnicianId = document.TechnicianId,
+            Document = bytes,
+            DocumentSha256 = sha256,
+            Result = document.Result,
+            StartedAt = document.StartedAt.ToUniversalTime(),
+            FinishedAt = document.FinishedAt.ToUniversalTime(),
+            ReceivedAt = receivedAt,
+            Answers =
+            [
+                .. document.Answers.Select(answer => new InspectionAnswer
+                {
+                    InspectionId = document.InspectionId,
+                    ItemId = answer!.ItemId,
+                    Value = answer.Value,
+                    NotApplicable = answer.NotApplicable,
+                    Note = answer.Note,
+                    Failed = answer.Failed
+                })
+            ]
+        };
+
+    private static async Task<byte[]?> ReadBodyAsync(Stream body, CancellationToken cancellation)
+    {
+        using var content = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        while (await body.ReadAsync(buffer, cancellation) is > 0 and var read)
+        {
+            if (content.Length + read > SealedDocument.MaximumBytes) return null;
+            content.Write(buffer, 0, read);
+        }
+
+        return content.ToArray();
+    }
+
+    private static IResult Refuse(Refusal refusal) =>
+        Problems.Create(StatusCodes.Status422UnprocessableEntity, refusal.Code, refusal.Detail);
+}

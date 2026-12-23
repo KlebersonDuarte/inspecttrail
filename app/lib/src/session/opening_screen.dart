@@ -20,7 +20,7 @@ class OpeningScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Rail(height: 14),
+            const Rail.edgeToEdge(height: 14),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(28, 0, 28, 28),

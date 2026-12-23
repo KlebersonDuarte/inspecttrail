@@ -54,7 +54,7 @@ class PhonePage extends StatelessWidget {
                 ],
               ),
             ),
-            const Rail(height: 12),
+            const Rail.edgeToEdge(height: 12),
             Expanded(child: body),
           ],
         ),
@@ -83,7 +83,7 @@ class BottomShelf extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Rail(height: 8),
+            const Rail.edgeToEdge(height: 8),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               child: Center(

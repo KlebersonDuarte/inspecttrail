@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../dates.dart';
 import '../../design/motion.dart';
 import '../../design/palette.dart';
 import '../../design/stamp.dart';
@@ -14,12 +15,14 @@ import 'rules.dart';
 class ReviewPage extends StatelessWidget {
   const ReviewPage({
     required this.work,
+    required this.today,
     this.onSelect,
     this.slams = false,
     super.key,
   });
 
   final WorkItem work;
+  final DateTime today;
   final ValueChanged<int>? onSelect;
   final bool slams;
 
@@ -44,9 +47,12 @@ class ReviewPage extends StatelessWidget {
                 AnswerHoles(outcomes: assessment.outcomes),
                 const SizedBox(height: 14),
                 if (result != null) ...[
-                  Text(
-                    'Kept on this phone, waiting to be sent.',
-                    style: archivo(16.5, weight: 600, height: 1.3),
+                  Revealing(
+                    alignment: Alignment.topLeft,
+                    child: _DeliveryNote(
+                      inspection: work.inspection!,
+                      today: today,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Align(
@@ -56,8 +62,8 @@ class ReviewPage extends StatelessWidget {
                           ? 'Failed'
                           : 'Passed',
                       color: result == InspectionResult.failed
-                          ? Palette.light.stamp
-                          : Palette.light.pass,
+                          ? Palette.tagStamp
+                          : Palette.tagPass,
                       size: 32,
                       slams: slams,
                     ),
@@ -94,6 +100,50 @@ class ReviewPage extends StatelessWidget {
       1 => 'Ready to finish. 1 item failed.',
       final failures => 'Ready to finish. $failures items failed.',
     };
+  }
+}
+
+class _DeliveryNote extends StatelessWidget {
+  const _DeliveryNote({required this.inspection, required this.today});
+
+  final Inspection inspection;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = archivo(16.5, weight: 600, height: 1.3);
+    return SizedBox(
+      width: double.infinity,
+      child: Semantics(
+        liveRegion: true,
+        child: switch (inspection.delivery) {
+          Delivery.waiting => Text(
+            'Kept on this phone, waiting to be sent.',
+            style: style,
+          ),
+          Delivery.sent => Text(
+            'Sent ${clockTime(today, inspection.sentAt!.toLocal())}. '
+            'Your supervisor can see it.',
+            style: style,
+          ),
+          Delivery.refused => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Text(
+                'The server did not accept this inspection.',
+                style: style.copyWith(color: Palette.tagStamp),
+              ),
+              Text(
+                '${inspection.refusal} It stays on this phone. '
+                'Show it to your supervisor.',
+                style: archivo(15.5, height: 1.35),
+              ),
+            ],
+          ),
+        },
+      ),
+    );
   }
 }
 

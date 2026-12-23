@@ -59,7 +59,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     constraints: BoxConstraints(minHeight: area.maxHeight),
                     child: Column(
                       children: [
-                        const Rail(height: 14),
+                        const Rail.edgeToEdge(height: 14),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                           child: wide
@@ -236,7 +236,7 @@ class _SignInFormState extends ConsumerState<_SignInForm> {
                       style: archivo(
                         14.5,
                         weight: 620,
-                        color: const Color(0xFF8E1A0C),
+                        color: Palette.tagStamp,
                       ),
                     ),
                   ),

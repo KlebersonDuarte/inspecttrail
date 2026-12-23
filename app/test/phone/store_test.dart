@@ -97,7 +97,7 @@ void main() {
 
       await complete(draft);
       await inspections.finish(draft, now);
-      expect((await work()).finished.single.inspection?.assignmentId, 'a-e1');
+      expect((await work()).waiting.single.inspection?.assignmentId, 'a-e1');
     },
   );
 
@@ -113,7 +113,7 @@ void main() {
       await inspections.finish(draft, now);
       final after = await work();
       expect(after.open, isEmpty);
-      expect(after.finished.single.inspection?.assignmentId, 'a-e1');
+      expect(after.waiting.single.inspection?.assignmentId, 'a-e1');
     },
   );
 
@@ -138,7 +138,7 @@ void main() {
     );
     await expectLater(inspections.discard(draft), throwsStateError);
     await expectLater(inspections.finish(draft, now), throwsStateError);
-    expect((await work()).finished.single.assessment.failures, 0);
+    expect((await work()).waiting.single.assessment.failures, 0);
   });
 
   test('the same equipment can be inspected again after finishing', () async {
@@ -150,7 +150,7 @@ void main() {
 
     expect(second, isNot(first));
     expect((await work()).open, hasLength(1));
-    expect((await work()).finished, hasLength(1));
+    expect((await work()).waiting, hasLength(1));
   });
 
   test('a discarded draft gives the assignment back', () async {

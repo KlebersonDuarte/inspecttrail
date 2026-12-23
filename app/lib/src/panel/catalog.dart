@@ -66,6 +66,8 @@ final catalogProvider = AsyncNotifierProvider<CatalogController, Catalog>(
 );
 
 class CatalogController extends AsyncNotifier<Catalog> {
+  int _turn = 0;
+
   ApiClient get _api => ref.read(apiClientProvider);
 
   @override
@@ -74,8 +76,12 @@ class CatalogController extends AsyncNotifier<Catalog> {
     return guardSession(ref, _load);
   }
 
-  Future<void> refresh() async =>
-      state = AsyncData(await guardSession(ref, _load));
+  /// An older list that arrives late does not replace a newer one.
+  Future<void> refresh() async {
+    final turn = ++_turn;
+    final read = await guardSession(ref, _load);
+    if (ref.mounted && turn == _turn) state = AsyncData(read);
+  }
 
   Future<void> assign(
     Equipment equipment,
@@ -96,6 +102,7 @@ class CatalogController extends AsyncNotifier<Catalog> {
     DateTime dueOn,
   ) async {
     final before = state.requireValue;
+    _turn++;
     state = AsyncData(
       before.withAssignments([
         for (final other in before.assignments)
@@ -158,14 +165,14 @@ class CatalogController extends AsyncNotifier<Catalog> {
         try {
           result = await request();
         } on RefusedException {
-          unawaited(_refreshQuietly());
+          unawaited(refreshQuietly());
           rethrow;
         }
-        await _refreshQuietly();
+        await refreshQuietly();
         return result;
       });
 
-  Future<void> _refreshQuietly() async {
+  Future<void> refreshQuietly() async {
     try {
       await refresh();
     } on Exception {
@@ -265,7 +272,7 @@ class ChecklistController extends AsyncNotifier<Checklist> {
 
   Future<void> _change(Future<Checklist> Function() request) async {
     state = AsyncData(await guardSession(ref, request));
-    await ref.read(catalogProvider.notifier)._refreshQuietly();
+    await ref.read(catalogProvider.notifier).refreshQuietly();
   }
 
   static Checklist _parse(Object? json) => Checklist.fromJson(json! as Json);

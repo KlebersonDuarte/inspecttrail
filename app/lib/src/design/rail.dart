@@ -3,35 +3,46 @@ import 'package:material_ui/material_ui.dart';
 import 'palette.dart';
 
 class Rail extends StatelessWidget {
-  const Rail({this.height = 10, super.key});
+  const Rail({this.height = 10, super.key}) : _beyond = 0;
+
+  /// Continues under the camera cutout of a phone lying down.
+  const Rail.edgeToEdge({this.height = 10, super.key}) : _beyond = 120;
 
   final double height;
+  final double _beyond;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     height: height,
     width: double.infinity,
-    child: const CustomPaint(painter: _RailPainter()),
+    child: CustomPaint(painter: _RailPainter(_beyond)),
   );
 }
 
 class _RailPainter extends CustomPainter {
-  const _RailPainter();
+  const _RailPainter(this.beyond);
+
+  final double beyond;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bar = Offset.zero & size;
+    final bar = Rect.fromLTRB(-beyond, 0, size.width + beyond, size.height);
     canvas
       ..drawRect(bar, Paint()..color = const Color(0xFF7F9797))
       ..drawRect(
-        Rect.fromLTWH(0, 0, size.width, size.height * 0.3),
+        Rect.fromLTWH(bar.left, 0, bar.width, size.height * 0.3),
         Paint()..color = const Color(0xFFC6D4D3),
       )
       ..drawRect(
-        Rect.fromLTWH(0, size.height * 0.78, size.width, size.height * 0.22),
+        Rect.fromLTWH(
+          bar.left,
+          size.height * 0.78,
+          bar.width,
+          size.height * 0.22,
+        ),
         Paint()..color = const Color(0xFF506868),
       );
-    for (var x = 18.0; x < size.width; x += 148) {
+    for (var x = beyond > 0 ? 18.0 - 148 : 18.0; x < bar.right; x += 148) {
       final center = Offset(x, size.height * 0.5);
       canvas
         ..drawCircle(
@@ -48,7 +59,19 @@ class _RailPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RailPainter old) => false;
+  bool shouldRepaint(_RailPainter old) => old.beyond != beyond;
+}
+
+/// Cuts what scrolls away and leaves the sides for [Rail.edgeToEdge].
+class SideOverflow extends CustomClipper<Rect> {
+  const SideOverflow();
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(-120, 0, size.width + 120, size.height);
+
+  @override
+  bool shouldReclip(SideOverflow old) => false;
 }
 
 /// A factory wall: enamel above, darker paint below.

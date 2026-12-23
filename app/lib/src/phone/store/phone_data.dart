@@ -75,49 +75,70 @@ class DownloadStore {
   final PhoneDatabase _db;
 
   /// Replaces the catalog, but keeps whatever an inspection still uses.
-  Future<void> apply(PhoneData data, DateTime now) => _db.transaction(() async {
-    await _db.delete(_db.assignments).go();
-    await _db
-        .update(_db.equipmentTable)
-        .write(const EquipmentTableCompanion(available: Value(false)));
-    await _db
-        .update(_db.checklistVersions)
-        .write(const ChecklistVersionsCompanion(current: Value(false)));
-    await _db.batch(
-      (batch) => batch
-        ..insertAllOnConflictUpdate(_db.sites, data.sites)
-        ..insertAllOnConflictUpdate(_db.equipmentTable, data.equipment)
-        ..insertAllOnConflictUpdate(_db.checklistVersions, data.versions)
-        ..insertAll(
-          _db.checklistItems,
-          data.items,
-          mode: InsertMode.insertOrIgnore,
-        )
-        ..insertAll(_db.assignments, data.assignments),
-    );
-    await _db.customUpdate(
-      'DELETE FROM equipment WHERE NOT available '
-      'AND id NOT IN (SELECT equipment_id FROM inspections)',
-      updates: {_db.equipmentTable},
-      updateKind: UpdateKind.delete,
-    );
-    await _db.customUpdate(
-      'DELETE FROM checklist_versions WHERE NOT current '
-      'AND id NOT IN (SELECT version_id FROM inspections)',
-      updates: {_db.checklistVersions, _db.checklistItems},
-      updateKind: UpdateKind.delete,
-    );
-    await _db.customUpdate(
-      'DELETE FROM sites WHERE id NOT IN (SELECT site_id FROM equipment)',
-      updates: {_db.sites},
-      updateKind: UpdateKind.delete,
-    );
-    await _db
-        .into(_db.downloads)
-        .insertOnConflictUpdate(
-          Download(technicianId: data.technicianId, completedAt: now),
+  Future<void> apply(PhoneData data, DateTime now, {String? version}) =>
+      _db.transaction(() async {
+        await _db.delete(_db.assignments).go();
+        await _db
+            .update(_db.equipmentTable)
+            .write(const EquipmentTableCompanion(available: Value(false)));
+        await _db
+            .update(_db.checklistVersions)
+            .write(const ChecklistVersionsCompanion(current: Value(false)));
+        await _db.batch(
+          (batch) => batch
+            ..insertAllOnConflictUpdate(_db.sites, data.sites)
+            ..insertAllOnConflictUpdate(_db.equipmentTable, data.equipment)
+            ..insertAllOnConflictUpdate(_db.checklistVersions, data.versions)
+            ..insertAll(
+              _db.checklistItems,
+              data.items,
+              mode: InsertMode.insertOrIgnore,
+            )
+            ..insertAll(_db.assignments, data.assignments),
         );
-  });
+        await _db.customUpdate(
+          'DELETE FROM equipment WHERE NOT available '
+          'AND id NOT IN (SELECT equipment_id FROM inspections)',
+          updates: {_db.equipmentTable},
+          updateKind: UpdateKind.delete,
+        );
+        await _db.customUpdate(
+          'DELETE FROM checklist_versions WHERE NOT current '
+          'AND id NOT IN (SELECT version_id FROM inspections)',
+          updates: {_db.checklistVersions, _db.checklistItems},
+          updateKind: UpdateKind.delete,
+        );
+        await _db.customUpdate(
+          'DELETE FROM sites WHERE id NOT IN (SELECT site_id FROM equipment)',
+          updates: {_db.sites},
+          updateKind: UpdateKind.delete,
+        );
+        // The lists of other people left the phone, so their versions do too.
+        await _db
+            .update(_db.downloads)
+            .write(const DownloadsCompanion(version: Value(null)));
+        await _db
+            .into(_db.downloads)
+            .insertOnConflictUpdate(
+              Download(
+                technicianId: data.technicianId,
+                completedAt: now,
+                version: version,
+              ),
+            );
+      });
+
+  Future<String?> versionOf(String technicianId) async =>
+      (await (_db.select(_db.downloads)
+                ..where((row) => row.technicianId.equals(technicianId)))
+              .getSingleOrNull())
+          ?.version;
+
+  /// The server answered that nothing changed.
+  Future<void> confirm(String technicianId, DateTime now) =>
+      (_db.update(_db.downloads)
+            ..where((row) => row.technicianId.equals(technicianId)))
+          .write(DownloadsCompanion(completedAt: Value(now)));
 
   Stream<DateTime?> watchLast(String technicianId) =>
       (_db.select(_db.downloads)

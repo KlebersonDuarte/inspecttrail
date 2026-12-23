@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../inspection/document.dart';
 import '../inspection/rules.dart';
 import 'phone_database.dart';
 
@@ -25,6 +26,16 @@ class WorkItem {
   final Inspection? inspection;
   final Map<String, Answer> answers;
 
+  WorkItem withInspection(Inspection inspection) => WorkItem(
+    equipment: equipment,
+    site: site,
+    version: version,
+    items: items,
+    assignment: assignment,
+    inspection: inspection,
+    answers: answers,
+  );
+
   Assessment get assessment => Assessment(items, answers);
 
   bool get canStart => equipment.available && items.isNotEmpty;
@@ -41,18 +52,29 @@ class Work {
         for (final item in items)
           if (item.inspection?.finishedAt == null) item,
       ]..sort(_byUrgency),
-      finished = [
-        for (final item in items)
-          if (item.inspection?.finishedAt != null) item,
-      ]..sort(_newestFirst);
+      waiting = _finished(items, Delivery.waiting),
+      refused = _finished(items, Delivery.refused);
 
   final List<WorkItem> open;
-  final List<WorkItem> finished;
+  final List<WorkItem> waiting;
+  final List<WorkItem> refused;
 
   Iterable<WorkItem> get drafts =>
       open.where((item) => item.inspection != null);
 
-  bool get isEmpty => open.isEmpty && finished.isEmpty;
+  int get unsent => waiting.length + refused.length + drafts.length;
+
+  bool get isEmpty => open.isEmpty && waiting.isEmpty && refused.isEmpty;
+
+  static List<WorkItem> _finished(
+    Iterable<WorkItem> items,
+    Delivery delivery,
+  ) => [
+    for (final item in items)
+      if (item.inspection case Inspection(finishedAt: _?, delivery: final own)
+          when own == delivery)
+        item,
+  ]..sort(_newestFirst);
 
   /// What was already started comes first, so an interruption is easy to resume.
   static int _byUrgency(WorkItem a, WorkItem b) {
@@ -116,6 +138,7 @@ class InspectionStore {
           versionId: item.version!.id,
           assignmentId: item.assignment?.id,
           startedAt: now,
+          delivery: Delivery.waiting,
         );
         await _db.into(_db.inspections).insert(inspection);
         return inspection.id;
@@ -137,39 +160,63 @@ class InspectionStore {
         if (!assessment.isComplete) {
           throw StateError('The inspection still has unanswered items.');
         }
-        await (_db.update(
-          _db.inspections,
-        )..where((row) => row.id.equals(id))).write(
-          InspectionsCompanion(
-            finishedAt: Value(now),
-            result: Value(assessment.result),
-            assignmentId: Value(
-              (await _assignmentOf(inspection))?.id ?? inspection.assignmentId,
-            ),
+        final finished = inspection.copyWith(
+          finishedAt: Value(now),
+          result: Value(assessment.result),
+          assignmentId: Value(
+            (await _assignmentOf(inspection))?.id ?? inspection.assignmentId,
           ),
         );
+        await _db
+            .update(_db.inspections)
+            .replace(
+              finished.copyWith(
+                document: Value(writeDocument(item.withInspection(finished))),
+              ),
+            );
         return assessment.result;
       });
+
+  /// An inspection finished before the phone could send has no document yet.
+  Future<Uint8List> documentOf(String id) => _db.transaction(() async {
+    final inspection = await _inspection(id);
+    if (inspection.document case final document?) return document;
+    final item = await _describe(
+      inspection.equipmentId,
+      inspection: inspection,
+    );
+    final document = writeDocument(item!);
+    await (_db.update(_db.inspections)..where((row) => row.id.equals(id)))
+        .write(InspectionsCompanion(document: Value(document)));
+    return document;
+  });
 
   Future<void> discard(String id) => _db.transaction(() async {
     await _requireDraft(id);
     await (_db.delete(_db.inspections)..where((row) => row.id.equals(id))).go();
   });
 
+  Future<Inspection> _inspection(String id) => (_db.select(
+    _db.inspections,
+  )..where((row) => row.id.equals(id))).getSingle();
+
   Future<Inspection> _requireDraft(String id) async {
-    final inspection = await (_db.select(
-      _db.inspections,
-    )..where((row) => row.id.equals(id))).getSingle();
+    final inspection = await _inspection(id);
     if (inspection.finishedAt != null) {
       throw StateError('A finished inspection does not change.');
     }
     return inspection;
   }
 
+  /// A sent inspection does not hide its assignment, which can come back.
   Future<Work> _loadWork(String technicianId) async {
-    final inspections = await (_db.select(
-      _db.inspections,
-    )..where((row) => row.technicianId.equals(technicianId))).get();
+    final inspections =
+        await (_db.select(_db.inspections)..where(
+              (row) =>
+                  row.technicianId.equals(technicianId) &
+                  row.delivery.equalsValue(Delivery.sent).not(),
+            ))
+            .get();
     final assignments = await (_db.select(
       _db.assignments,
     )..where((row) => row.technicianId.equals(technicianId))).get();
