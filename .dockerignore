@@ -9,6 +9,7 @@
 !app/web
 !app/assets
 !app/config
+!samples
 !sign-in-emulator
 !verifier/Cargo.*
 !verifier/src

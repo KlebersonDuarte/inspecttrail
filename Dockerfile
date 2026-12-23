@@ -17,6 +17,7 @@ RUN flutter pub get --enforce-lockfile
 COPY app/ ./
 
 FROM app AS app-check
+COPY samples/ /samples/
 RUN dart format --output=none --set-exit-if-changed lib test \
  && flutter analyze \
  && flutter test

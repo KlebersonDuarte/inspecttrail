@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,7 +98,7 @@ class ReceivedInspection {
 }
 
 class ReceivedAnswer {
-  ReceivedAnswer(Json json, Json? item)
+  ReceivedAnswer(Json json, Json? item, this.photos)
     : prompt = json['prompt']! as String,
       value = json['value'] as String?,
       unit = item?['unit'] as String?,
@@ -117,6 +118,23 @@ class ReceivedAnswer {
   final String note;
   final bool notApplicable;
   final bool failed;
+  final List<String> photos;
+}
+
+/// What the server found when it checked the seal again.
+class Seal {
+  Seal.fromJson(Json json)
+    : receipt = json['receipt']! as int,
+      problem = switch (json['problem']) {
+        null => null,
+        'receipt_missing' => 'The server lost the receipt of this inspection.',
+        'server_key_unknown' =>
+          'The receipt was signed with a key that this server does not use.',
+        _ => 'The stored inspection no longer matches its seal.',
+      };
+
+  final int receipt;
+  final String? problem;
 }
 
 class InspectionDetails {
@@ -124,10 +142,23 @@ class InspectionDetails {
     : summary = ReceivedInspection.fromJson(json['summary']! as Json),
       checklistVersion =
           ((json['document']! as Json)['checklist']! as Json)['number']! as int,
+      seal = Seal.fromJson(json['seal']! as Json),
+      signer =
+          ((json['document']! as Json)['siteSignature'] as Json?)?['name']
+              as String?,
+      signatureId =
+          ((json['document']! as Json)['siteSignature'] as Json?)?['fileId']
+              as String?,
+      signatureAbsence =
+          (json['document']! as Json)['siteSignatureAbsence'] as String?,
       answers = _answers(json);
 
   final ReceivedInspection summary;
   final int checklistVersion;
+  final Seal seal;
+  final String? signer;
+  final String? signatureId;
+  final String? signatureAbsence;
   final List<ReceivedAnswer> answers;
 
   static List<ReceivedAnswer> _answers(Json json) {
@@ -135,9 +166,18 @@ class InspectionDetails {
       for (final item in listOf(json['items'], (item) => item))
         item['id']: item,
     };
+    final document = json['document']! as Json;
+    final photos = <Object?, List<String>>{};
+    for (final file in listOf(document['files'], (file) => file)) {
+      photos.putIfAbsent(file['itemId'], () => []).add(file['id']! as String);
+    }
     return listOf(
-      (json['document']! as Json)['answers'],
-      (answer) => ReceivedAnswer(answer, items[answer['itemId']]),
+      document['answers'],
+      (answer) => ReceivedAnswer(
+        answer,
+        items[answer['itemId']],
+        photos[answer['itemId']] ?? const [],
+      ),
     );
   }
 }
@@ -280,6 +320,19 @@ final receivedDetailsProvider = FutureProvider.autoDispose
               '/inspections/$id',
               (json) => InspectionDetails.fromJson(json! as Json),
             ),
+      ),
+      retry: (_, _) => null,
+    );
+
+typedef ReceivedFile = ({String inspectionId, String fileId});
+
+final receivedFileProvider = FutureProvider.autoDispose
+    .family<Uint8List, ReceivedFile>(
+      (ref, file) => guardSession(
+        ref,
+        () => ref
+            .read(apiClientProvider)
+            .bytes('/inspections/${file.inspectionId}/files/${file.fileId}'),
       ),
       retry: (_, _) => null,
     );

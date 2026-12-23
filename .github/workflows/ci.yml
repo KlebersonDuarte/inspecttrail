@@ -66,6 +66,21 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 3
 
+  verifier:
+    name: Verifier
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: rust:1.100.1-slim-trixie
+    defaults:
+      run:
+        working-directory: verifier
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
   environment:
     name: Complete environment
     runs-on: ubuntu-latest
@@ -73,6 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: docker build --target verify -t inspecttrail-verify .
       - run: ./scripts/smoke.sh
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:

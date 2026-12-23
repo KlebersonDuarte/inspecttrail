@@ -96,24 +96,28 @@ class _SignatureScreenState extends ConsumerState<SignatureScreen> {
           final person = _person(work);
           final paper = _paper();
           return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: wide ? 980 : 560),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 24,
-                        children: [
-                          Expanded(flex: 4, child: person),
-                          Expanded(flex: 5, child: paper),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: 18,
-                        children: [person, paper],
-                      ),
+                child: Container(
+                  color: Palette.of(context).sheet,
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 24,
+                          children: [
+                            Expanded(flex: 4, child: person),
+                            Expanded(flex: 5, child: paper),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          spacing: 18,
+                          children: [person, paper],
+                        ),
+                ),
               ),
             ),
           );

@@ -16,8 +16,8 @@ Under construction, in parts.
 | 2 | Sites, equipment, checklists and assignments | Ready |
 | 3 | Offline inspection | Ready |
 | 4 | Synchronization and conflicts | Ready |
-| 5 | Photos, signature, seal and independent verifier in Rust | Next |
-| 6 | Review and PDF report | Planned |
+| 5 | Photos, signature, seal and independent verifier in Rust | Ready |
+| 6 | Review and PDF report | Next |
 | 7 | SupportFlow tickets and notifications | Planned |
 | 8 | Final tests and release | Planned |
 
@@ -30,6 +30,8 @@ flowchart LR
     Phone & Panel --> SignIn[Firebase Authentication]
     Phone --> Local[(SQLite<br/>on the phone)]
     API[API<br/>C#, ASP.NET Core] --> DB[(PostgreSQL)]
+    API --> Files[(Azure Blob Storage<br/>Azurite here)]
+    API -- evidence package --> Verifier[Verifier<br/>Rust, terminal and browser]
     API -. checks tokens .-> SignIn
 ```
 
@@ -40,6 +42,8 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Hangs inspections on a board by dragging a tag to a technician and a day. Every drag also has a button.
 - Registers sites and equipment, and prints a label with a QR code for each one.
 - Follows what arrives from the field, with a flag on anything unusual: done twice, moved to someone else, older checklist, wrong phone clock.
+- Sees the photos, the signature and whether the seal is still whole, and downloads the proof.
+- Blocks a lost phone, so that nothing it seals is accepted.
 - Writes checklists in versions. A published version never changes: the API refuses it, and so does a PostgreSQL trigger.
 
 ## What a technician does
@@ -47,7 +51,9 @@ Firebase proves who the person is. PostgreSQL decides the role and whether the a
 - Opens the app without internet and sees the inspections of the last download, the most urgent first.
 - Points the camera at the QR code of the equipment, or types the number of a damaged label.
 - Answers one question at a time. Every key is saved on the phone, so a dead battery loses nothing.
-- Finishes the inspection, which is sent as soon as a connection works. A refused one stays on the phone with the reason.
+- Takes photos inside the app. A failure can require one, and the location and other hidden data never leave the phone.
+- Hands the phone to someone from the site, who sees the result and signs. Changing an answer after that drops the signature.
+- Finishes the inspection, which is sealed with a key that cannot leave the phone and sent as soon as a connection works. A refused one stays on the phone with the reason.
 
 The interface comes from the inspection tags that hang on real equipment: the tag is an equipment, the rail holds the work of one technician, and the colored tape marks the site.
 
@@ -61,6 +67,34 @@ The interface comes from the inspection tags that hang on real equipment: the ta
 | Only a refusal with a known code is final | Hotel networks and proxies also answer 200, 401 and 404 | The phone may repeat a request that will never work |
 | A finished inspection keeps the checklist version it started with | A new version cannot change the meaning of answers already given | Old versions stay on the phone while an inspection uses them |
 | The rules that approve an answer live in one Dart file without interface | The same rule decides the color, the button and the result | The API repeats them when it receives the inspection |
+
+| The phone signs the inspection with a P-256 key of the Android Keystore | The server, and whoever runs it, cannot write an inspection in the name of a technician | A lost phone loses what was not sent |
+| Every receipt of the server includes the hash of the one before | Deleting or replacing an old inspection breaks the chain | Receipts are written one at a time |
+| Photos wait in the phone database, not in files | An answer, its photo and the seal are saved together or not at all | A larger database, up to 40 photos for each inspection |
+| The verifier is another program, in another language | It shares no code with the server it checks | The format is written twice, and one sealed package tests both |
+
+## Check the evidence
+
+The panel downloads a proof for each inspection: the sealed document, the photos, both signatures and the receipt. The verifier says what matches and exits with an error when something does not.
+
+- In a browser, open <http://127.0.0.1:5080/verify>. The file is read inside the browser and is not sent.
+- In a terminal:
+
+```powershell
+docker build --target verify -t inspecttrail-verify .
+curl.exe -o server.pem http://127.0.0.1:5080/.well-known/inspecttrail-key.pem
+docker run --rm -v "${PWD}:/work:ro" inspecttrail-verify --server-key /work/server.pem /work/evidence.zip
+```
+
+Keep `server.pem` from a moment you trusted. A server that replaces its key and its receipts cannot be caught by a key it hands out later.
+
+To check everything the server stores, including photos that disappeared:
+
+```powershell
+docker compose exec api dotnet InspectTrail.Api.dll verify-store
+```
+
+The seal proves that nothing changed after the inspection was finished. It does not prove that the photo shows the right equipment, nor who held the finger that signed.
 
 ## Run it
 
@@ -99,9 +133,10 @@ adb install app-debug.apk
 | Command | Where | What it proves |
 |---|---|---|
 | `dotnet test --solution InspectTrail.slnx` | `api` | Roles, versions, simultaneous requests and database permissions, on a real PostgreSQL |
-| `flutter test` | `app` | Sign-in, board, forms, checklist versions, lost connection, a complete offline inspection, repeated and interrupted sending, update from an older phone database, small and large screens, large text |
+| `cargo test` | `verifier` | Packages from the real server, and every way of changing one: answer, photo, signature, receipt, key and archive |
+| `flutter test` | `app` | Photos, signature and seal, sign-in, board, forms, checklist versions, lost connection, a complete offline inspection, repeated and interrupted sending, update from an older phone database, small and large screens, large text |
 | `docker build --target app-check .` | root | The same app checks, without installing Flutter |
-| `flutter test test_system` | `app` | The code of the phone against the running API: 20 offline inspections arrive exactly once while requests are lost and the API restarts |
+| `flutter test test_system` | `app` | The code of the phone against the running API: 20 sealed offline inspections, with photos, arrive exactly once while requests are lost and the API restarts |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 
 The last two leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.

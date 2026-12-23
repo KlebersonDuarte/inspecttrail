@@ -9,6 +9,7 @@ import 'package:inspecttrail/src/design/broken_view.dart';
 import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/design/tag.dart';
 import 'package:inspecttrail/src/panel/panel_routes.dart';
+import 'package:inspecttrail/src/design/photo_print.dart';
 import 'package:inspecttrail/src/panel/received.dart' show Flag;
 import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
@@ -498,6 +499,113 @@ void main() {
       expect(find.text('9.2 bar'), findsNothing);
     });
 
+    Future<FakeCatalog> openDetails(
+      WidgetTester tester,
+      FakeCatalog server,
+    ) async {
+      server.receive(1, failed: true);
+      await openPanel(tester, catalog: server);
+      await tap(tester, find.text('Received'));
+      await tap(tester, find.text('EQ-000001'));
+      return server;
+    }
+
+    int requestsFor(FakeCatalog server, String path) => server.requests
+        .where((request) => request.url.path.endsWith(path))
+        .length;
+
+    testWidgets('evidence shows the photos, who signed and the seal', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+
+      expect(find.text('No. 000012'), findsOneWidget);
+      expect(find.text('The seal is whole'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Photo \d$')), findsNWidgets(2));
+      expect(find.text('Rosa Demo'), findsOneWidget);
+      expect(find.bySemanticsLabel('Signature'), findsOneWidget);
+
+      await tap(tester, find.bySemanticsLabel('Photo 2'));
+      expect(find.text('Remove photo'), findsNothing);
+      await tap(tester, find.text('Close'));
+      await tap(tester, find.text('Download proof'));
+      expect(requestsFor(server, '/inspections/i1/package'), 1);
+      expect(find.text('Download proof'), findsOneWidget);
+    });
+
+    testWidgets('a broken seal warns and offers no proof', (tester) async {
+      await openDetails(
+        tester,
+        FakeCatalog()
+          ..sealProblem = 'document_changed'
+          ..signedBy = null,
+      );
+      expect(find.text('The seal is broken'), findsOneWidget);
+      expect(find.textContaining('Do not rely on it'), findsOneWidget);
+      expect(find.text('Download proof'), findsNothing);
+      expect(find.text('Nobody signed. Site is closed'), findsOneWidget);
+    });
+
+    testWidgets('a photo that did not load can be asked again', (tester) async {
+      final server = await openDetails(
+        tester,
+        FakeCatalog()..lostFiles.addAll(['photo-2', 'signature']),
+      );
+      expect(find.text('Refused: evidence_changed.'), findsOneWidget);
+      expect(find.textContaining('Rosa Demo\nRefused'), findsOneWidget);
+
+      server.lostFiles.clear();
+      await tap(
+        tester,
+        find.bySemanticsLabel('Photo 2 did not load. Try again'),
+      );
+      expect(find.text('Refused: evidence_changed.'), findsNothing);
+      await tap(tester, find.text('Try again'));
+      expect(find.text('Rosa Demo'), findsOneWidget);
+      expect(requestsFor(server, 'files/photo-1'), 1);
+    });
+
+    testWidgets('photos leave the panel with the person', (tester) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.byTooltip('Sign out'));
+      expect(find.byType(PhotoPrint), findsNothing);
+
+      server.lostFiles.addAll(['photo-1', 'photo-2']);
+      await tester.enterText(field('Email'), 'other@demo.test');
+      await tester.enterText(field('Password'), password);
+      await tap(tester, find.text('Sign in'));
+      await tap(tester, find.text('Received'));
+      await tap(tester, find.text('EQ-000001'));
+      expect(find.text('Refused: evidence_changed.'), findsOneWidget);
+    });
+
+    testWidgets('a lost phone is blocked and accepted again', (tester) async {
+      final server = await openPanel(tester);
+      await tap(tester, find.text('Received'));
+      await tap(tester, find.text('Phones'));
+      expect(find.text('Google Pixel 7'), findsOneWidget);
+      expect(find.textContaining('Registered 20 Dec'), findsOneWidget);
+
+      await tap(tester, find.text('Block').first);
+      await tap(tester, find.text('Keep it'));
+      expect(server.changes, isEmpty);
+      await tap(tester, find.text('Block').first);
+      await tap(tester, find.text('Block phone'));
+      expect(find.text('Blocked'), findsOneWidget);
+      await tap(tester, find.text('Accept again'));
+      expect(find.text('Blocked'), findsNothing);
+      expect(server.changes.map((request) => request.url.path), [
+        '/api/v1/devices/d1/revoke',
+        '/api/v1/devices/d1/restore',
+      ]);
+
+      server.nextChange = refusal(500, 'broken');
+      await tap(tester, find.text('Block').first);
+      await tap(tester, find.text('Block phone'));
+      expect(find.text('Blocked'), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
+
     testWidgets('older inspections load after the first fifty', (tester) async {
       final server = FakeCatalog();
       for (var i = 1; i <= 70; i++) {
@@ -623,6 +731,9 @@ void main() {
       await expectReadable(tester, 'received');
       await tap(tester, find.text('EQ-000002'));
       await expectReadable(tester, 'received details');
+      await tap(tester, find.text('Phones'));
+      await expectReadable(tester, 'phones');
+      await tap(tester, find.byTooltip('Close phones'));
       for (final section in ['Equipment', 'Checklists']) {
         await tap(tester, find.text(section).first);
         await expectReadable(tester, section);
@@ -659,6 +770,10 @@ void main() {
 
       await tap(tester, find.text('Received'));
       expect(tester.takeException(), isNull, reason: 'received');
+      await tap(tester, find.text('Phones'));
+      await tap(tester, find.text('Block').first);
+      expect(tester.takeException(), isNull, reason: 'phones');
+      await tap(tester, find.byTooltip('Close phones'));
       await tap(tester, find.text('EQ-000012'));
       expect(find.text('9.2 bar'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'received details');

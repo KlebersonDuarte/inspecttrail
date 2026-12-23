@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'motion.dart';
 import 'palette.dart';
 
+double photoTilt(int index) => const [-2.5, 1.8, -1.2, 2.6, -1.8][index % 5];
+
 /// A paper print held by a steel clip, that develops when it is new.
 class PhotoPrint extends StatelessWidget {
   const PhotoPrint({

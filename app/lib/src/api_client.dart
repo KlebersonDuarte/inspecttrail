@@ -32,6 +32,8 @@ class ApiClient {
     this.timeout = const Duration(seconds: 15),
   });
 
+  static const _waitForFile = Duration(minutes: 1);
+
   final Uri baseUrl;
   final http.Client client;
   final Future<String> Function({bool refresh}) token;
@@ -89,6 +91,9 @@ class ApiClient {
   Future<String> text(String path) async =>
       utf8.decode((await _request('GET', path, null)).bodyBytes);
 
+  Future<Uint8List> bytes(String path) async =>
+      (await _request('GET', path, null, timeout: _waitForFile)).bodyBytes;
+
   Future<T> _send<T>(
     String method,
     String path,
@@ -121,7 +126,8 @@ class ApiClient {
     );
 
     var response = await attempt(refresh: false);
-    if (_problemFor(response) == SessionProblem.expired) {
+    if (response.statusCode == 401 &&
+        _problemFor(response) == SessionProblem.expired) {
       response = await attempt(refresh: true);
     }
     if (response.statusCode case 200 || 201) return response;

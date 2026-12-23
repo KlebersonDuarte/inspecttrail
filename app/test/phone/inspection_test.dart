@@ -11,6 +11,7 @@ import 'package:inspecttrail/src/phone/store/inspection_store.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../contrast.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
 
@@ -234,6 +235,32 @@ void main() {
       await tap(tester, shelf('Review answers'));
       expect(shelf('Collect signature'), findsOneWidget);
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('evidence is readable in the ${brightness.name} theme', (
+        tester,
+      ) async {
+        tester.platformDispatcher
+          ..platformBrightnessTestValue = brightness
+          ..textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await openQuestion(tester);
+        await tap(tester, find.text('Take a photo'));
+        await tap(tester, shutter());
+        await expectReadable(tester, 'camera');
+        await tap(tester, find.text('Done'));
+        await tester.ensureVisible(find.text('Take another photo'));
+        await tester.pumpAndSettle();
+        await expectReadable(tester, 'question with a photo');
+        await tap(tester, shelf('Review answers'));
+        await tap(tester, shelf('Collect signature'));
+        await tap(tester, shelf('Confirm signature'));
+        await expectReadable(tester, 'signature');
+        await tester.ensureVisible(find.text('Nobody can sign'));
+        await tester.pumpAndSettle();
+        await expectReadable(tester, 'end of the signature');
+      });
+    }
 
     testWidgets('nobody to sign needs a reason', (tester) async {
       await openQuestion(tester);

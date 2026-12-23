@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -40,6 +41,29 @@ class FakeCatalog {
   /// Keys of the phones, and the files that arrived.
   final devices = <String>{};
   final files = <String, List<int>>{};
+
+  /// What the panel reads about the evidence.
+  String? signedBy = 'Rosa Demo';
+  String? sealProblem;
+  final lostFiles = <String>{};
+  final phones = <Json>[
+    for (final (id, name, model, used) in const [
+      ('d1', 'Ana Demo', 'Google Pixel 7', '2026-12-22T11:20:00+00:00'),
+      ('d2', 'Bruno Demo', 'Samsung Galaxy A54', null),
+    ])
+      {
+        'id': id,
+        'technicianId': 't1',
+        'technicianName': name,
+        'model': model,
+        'registeredAt': '2026-12-20T12:00:00+00:00',
+        'lastUsedAt': used,
+        'revokedAt': null,
+      },
+  ];
+  static final photo = File('../samples/photo.jpg').readAsBytesSync();
+  static final drawing = File('../samples/site-signature.png')
+      .readAsBytesSync();
 
   /// What the panel lists, newest first.
   final received = <Json>[];
@@ -358,8 +382,25 @@ class FakeCatalog {
       case ('GET', ['inspections', final id]):
         return _json({
           'summary': _find(received, id),
+          'seal': {
+            'receipt': 12,
+            'documentSha256': 'ab' * 32,
+            'problem': sealProblem,
+          },
           'document': {
             'checklist': {'versionId': 'c1-v1', 'number': 1},
+            'files': [
+              for (final (file, item) in const [
+                ('photo-1', 'q1'),
+                ('photo-2', 'q1'),
+                ('signature', null),
+              ])
+                {'id': file, 'itemId': item},
+            ],
+            'siteSignature': signedBy == null
+                ? null
+                : {'name': signedBy, 'fileId': 'signature'},
+            'siteSignatureAbsence': signedBy == null ? 'Site is closed' : null,
             'answers': [
               {
                 'itemId': 'q1',
@@ -411,6 +452,24 @@ class FakeCatalog {
             },
           ],
         });
+      case ('GET', ['inspections', _, 'files', final file]):
+        return switch (lostFiles.contains(file)) {
+          true => _refused(409, 'evidence_changed'),
+          false => http.Response.bytes(
+            file == 'signature' ? drawing : photo,
+            200,
+          ),
+        };
+      case ('GET', ['inspections', _, 'package']):
+        return http.Response.bytes([80, 75, 3, 4], 200);
+      case ('GET', ['devices']):
+        return _json(phones);
+      case ('POST', ['devices', final id, final change]):
+        final phone = _find(phones, id);
+        phone['revokedAt'] = change == 'revoke'
+            ? '2026-12-22T12:00:00+00:00'
+            : null;
+        return _json(phone);
       case ('POST', ['devices']):
         final key = base64Decode(body['publicKey']! as String);
         devices.add(sha256.convert(key).toString());

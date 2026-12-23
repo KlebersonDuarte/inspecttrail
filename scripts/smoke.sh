@@ -134,6 +134,9 @@ answer=$(verify changed.zip || true)
 contains "independent verifier refuses a changed answer" CHANGED "$answer"
 contains "and names what changed" "FAILED  The answers" "$answer"
 
+contains "every stored seal is whole" "0 problems" \
+  "$(MSYS_NO_PATHCONV=1 ${COMPOSE:-docker compose} exec -T api dotnet InspectTrail.Api.dll verify-store 2>&1 | tail -1)"
+
 check "supervisor does not download phone data" 403 "$(status "$(call /api/v1/sync "${as_carla[@]}")")"
 check "inspection is cancelled" 200 "$(status "$(send POST "/assignments/$assignment/cancel" '{}')")"
 send PATCH "/equipment/$equipment" '{"active":false}' >/dev/null
