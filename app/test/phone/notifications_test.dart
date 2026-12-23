@@ -81,7 +81,7 @@ Json list(List<Json> assignments) => {
 };
 
 void main() {
-  const question = 'New inspections can arrive as notifications';
+  const question = 'Notifications are off';
   const second = (
     assignmentId: 'a-e2',
     title: 'New inspection for you',

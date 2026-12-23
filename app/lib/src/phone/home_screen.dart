@@ -291,7 +291,7 @@ class _NotificationLine extends ConsumerWidget {
                 spacing: 12,
                 children: [
                   Text(
-                    'New inspections can arrive as notifications',
+                    'Notifications are off',
                     style: archivo(14.5, color: palette.softInk),
                   ),
                   TextButton(
