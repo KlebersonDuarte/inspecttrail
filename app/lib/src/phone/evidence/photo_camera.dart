@@ -171,7 +171,7 @@ class _PhotoCameraState extends State<_PhotoCamera> {
             Align(
               alignment: Alignment.topRight,
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(28),
                 child: IconButton.filled(
                   tooltip: _lit ? 'Turn the light off' : 'Turn the light on',
                   style: IconButton.styleFrom(

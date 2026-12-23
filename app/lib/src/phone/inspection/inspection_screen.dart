@@ -32,6 +32,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   PageController? _pages;
   int _page = 0;
   bool _turning = false;
+  Timer? _arrival;
   bool _finishing = false;
   bool _justFinished = false;
 
@@ -39,6 +40,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
 
   @override
   void dispose() {
+    _arrival?.cancel();
     _pages?.dispose();
     super.dispose();
   }
@@ -63,6 +65,20 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       curve: Curves.easeOutCubic,
     );
     _turning = false;
+  }
+
+  void _advance(int page) {
+    _arrival = Timer(const Duration(milliseconds: 1200), () {});
+    unawaited(_show(page));
+  }
+
+  /// Whoever is used to tapping the button also taps it after the page turned
+  /// by itself, and would skip a question without seeing it.
+  void _next(WorkItem work) {
+    final unseen =
+        (_arrival?.isActive ?? false) &&
+        work.assessment.outcomes[_page] == Outcome.unanswered;
+    if (!unseen) _show(_page + 1);
   }
 
   void _notify(String text) => ScaffoldMessenger.of(context)
@@ -235,7 +251,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
                     label: _page == total - 1
                         ? 'Review answers'
                         : 'Next question',
-                    onPressed: () => _show(_page + 1),
+                    onPressed: () => _next(work),
                   ),
           ),
         ],
@@ -313,7 +329,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
       onRemovePhoto: _removePhoto,
       onChanged: _save,
       onAdvance: () {
-        if (mounted && _page == index) _show(index + 1);
+        if (mounted && _page == index) _advance(index + 1);
       },
     );
   }
