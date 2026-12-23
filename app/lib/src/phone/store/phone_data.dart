@@ -19,13 +19,27 @@ class PhoneData {
           ).indexed)
             _item(checklist['versionId']! as String, position, item),
       ],
-      assignments = listOf(
-        json['assignments'],
-        (item) => Assignment(
-          id: item['id']! as String,
-          equipmentId: item['equipmentId']! as String,
-          technicianId: json['technicianId']! as String,
-          dueOn: item['dueOn']! as String,
+      assignments = [
+        for (final list in ['assignments', 'corrections'])
+          ...listOf(
+            json[list] ?? const <Object>[],
+            (item) => Assignment(
+              id: item['id']! as String,
+              equipmentId: item['equipmentId']! as String,
+              technicianId: json['technicianId']! as String,
+              dueOn: item['dueOn']! as String,
+              correctionOf: item['correctionOf'] as String?,
+              reason: item['reason'] as String?,
+            ),
+          ),
+      ],
+      reviews = listOf(
+        json['reviews'] ?? const <Object>[],
+        (item) => Review(
+          inspectionId: item['inspectionId']! as String,
+          decision: ReviewDecision.values.byName(item['decision']! as String),
+          reason: item['reason'] as String?,
+          decidedAt: DateTime.parse(item['decidedAt']! as String),
         ),
       );
 
@@ -35,6 +49,7 @@ class PhoneData {
   final List<ChecklistVersion> versions;
   final List<ChecklistItem> items;
   final List<Assignment> assignments;
+  final List<Review> reviews;
 
   static Equipment _equipment(Json json) => Equipment(
     id: json['id']! as String,
@@ -78,6 +93,7 @@ class DownloadStore {
   Future<void> apply(PhoneData data, DateTime now, {String? version}) =>
       _db.transaction(() async {
         await _db.delete(_db.assignments).go();
+        await _db.delete(_db.reviews).go();
         await _db
             .update(_db.equipmentTable)
             .write(const EquipmentTableCompanion(available: Value(false)));
@@ -94,7 +110,8 @@ class DownloadStore {
               data.items,
               mode: InsertMode.insertOrIgnore,
             )
-            ..insertAll(_db.assignments, data.assignments),
+            ..insertAll(_db.assignments, data.assignments)
+            ..insertAll(_db.reviews, data.reviews),
         );
         await _db.customUpdate(
           'DELETE FROM equipment WHERE NOT available '

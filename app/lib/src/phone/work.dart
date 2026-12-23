@@ -38,13 +38,17 @@ final workProvider = StreamProvider<Work>(
   retry: (_, _) => null,
 );
 
-final equipmentProvider = StreamProvider.autoDispose.family<WorkItem?, String>(
-  (ref, id) => switch (ref.watch(signedInUserProvider)) {
-    null => const Stream.empty(),
-    final user => ref.watch(inspectionStoreProvider).watchEquipment(id, user),
-  },
-  retry: (_, _) => null,
-);
+final equipmentProvider = StreamProvider.autoDispose
+    .family<WorkItem?, ({String id, String? assignmentId})>(
+      (ref, shown) => switch (ref.watch(signedInUserProvider)) {
+        null => const Stream.empty(),
+        final user =>
+          ref
+              .watch(inspectionStoreProvider)
+              .watchEquipment(shown.id, user, assignmentId: shown.assignmentId),
+      },
+      retry: (_, _) => null,
+    );
 
 final inspectionProvider = StreamProvider.autoDispose.family<WorkItem?, String>(
   (ref, id) => switch (ref.watch(signedInUserProvider)) {

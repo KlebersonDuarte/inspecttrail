@@ -75,6 +75,8 @@ class Assignments extends Table {
   TextColumn get equipmentId => text().references(EquipmentTable, #id)();
   TextColumn get technicianId => text()();
   TextColumn get dueOn => text()();
+  TextColumn get correctionOf => text().nullable()();
+  TextColumn get reason => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -105,6 +107,10 @@ class Inspections extends Table {
   TextColumn get signatureAbsence => text().nullable()();
   BlobColumn get seal => blob().nullable()();
   BlobColumn get deviceKey => blob().nullable()();
+  TextColumn get correctionOf => text().nullable()();
+
+  /// Stays with the draft when the correction is cancelled.
+  TextColumn get returnReason => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -162,6 +168,19 @@ class Receipts extends Table {
   Set<Column<Object>> get primaryKey => {inspectionId};
 }
 
+enum ReviewDecision { approved, returned }
+
+/// What the supervisor decided about the inspections sent from here.
+class Reviews extends Table {
+  TextColumn get inspectionId => text()();
+  TextColumn get decision => textEnum<ReviewDecision>()();
+  TextColumn get reason => text().nullable()();
+  DateTimeColumn get decidedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {inspectionId};
+}
+
 class Downloads extends Table {
   TextColumn get technicianId => text()();
   DateTimeColumn get completedAt => dateTime()();
@@ -184,6 +203,7 @@ class Downloads extends Table {
     EvidenceFiles,
     EvidenceContents,
     Receipts,
+    Reviews,
     Downloads,
   ],
 )
@@ -192,17 +212,13 @@ class PhoneDatabase extends _$PhoneDatabase {
     : super(executor ?? driftDatabase(name: 'inspecttrail'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (migrator) => _wholly(schemaVersion, () async {
       await migrator.createAll();
-      await customStatement(
-        'CREATE UNIQUE INDEX one_draft_per_equipment '
-        'ON inspections (technician_id, equipment_id) '
-        'WHERE finished_at IS NULL',
-      );
+      await _allowOneDraft();
     }),
     onUpgrade: (migrator, from, to) => _wholly(to, () async {
       if (from < 2) {
@@ -222,8 +238,25 @@ class PhoneDatabase extends _$PhoneDatabase {
         await migrator.createTable(evidenceContents);
         await migrator.createTable(receipts);
       }
+      if (from < 4) {
+        await migrator.addColumn(assignments, assignments.correctionOf);
+        await migrator.addColumn(assignments, assignments.reason);
+        await migrator.addColumn(inspections, inspections.correctionOf);
+        await migrator.addColumn(inspections, inspections.returnReason);
+        await migrator.createTable(reviews);
+        await customStatement('DROP INDEX IF EXISTS one_draft_per_equipment');
+        await _allowOneDraft();
+        // The last list may already have what the old version did not read.
+        await customStatement('UPDATE downloads SET version = NULL');
+      }
     }),
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+  );
+
+  Future<void> _allowOneDraft() => customStatement(
+    'CREATE UNIQUE INDEX one_draft_per_equipment '
+    "ON inspections (technician_id, equipment_id, COALESCE(correction_of, '')) "
+    'WHERE finished_at IS NULL',
   );
 
   /// The version is saved with the change, so that an interrupted one starts

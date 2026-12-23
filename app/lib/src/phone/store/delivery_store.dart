@@ -10,6 +10,7 @@ class SentInspection {
     required this.name,
     required this.result,
     required this.sentAt,
+    this.review,
   });
 
   final String id;
@@ -17,6 +18,7 @@ class SentInspection {
   final String name;
   final InspectionResult result;
   final DateTime sentAt;
+  final Review? review;
 }
 
 /// What happened to each finished inspection after it left the phone.
@@ -116,6 +118,10 @@ class DeliveryStore {
               _db.equipmentTable,
               _db.equipmentTable.id.equalsExp(_db.inspections.equipmentId),
             ),
+            leftOuterJoin(
+              _db.reviews,
+              _db.reviews.inspectionId.equalsExp(_db.inspections.id),
+            ),
           ])
           ..where(
             _db.inspections.technicianId.equals(technicianId) &
@@ -131,6 +137,7 @@ class DeliveryStore {
         name: equipment.name,
         result: inspection.result!,
         sentAt: inspection.sentAt!.toLocal(),
+        review: row.readTableOrNull(_db.reviews),
       );
     }).watch();
   }

@@ -8,6 +8,7 @@ import '../design/palette.dart';
 import '../design/theme.dart';
 import '../session/session.dart';
 import '../today.dart';
+import 'correction.dart';
 import 'equipment_label.dart';
 import 'inspection/limits.dart';
 import 'phone_page.dart';
@@ -16,9 +17,12 @@ import 'store/phone_database.dart';
 import 'work.dart';
 
 class EquipmentScreen extends ConsumerStatefulWidget {
-  const EquipmentScreen(this.id, {super.key});
+  const EquipmentScreen(this.id, {this.assignmentId, super.key});
 
   final String id;
+
+  /// Chosen on the list. A tag that was scanned opens the most urgent work.
+  final String? assignmentId;
 
   @override
   ConsumerState<EquipmentScreen> createState() => _EquipmentScreenState();
@@ -27,7 +31,7 @@ class EquipmentScreen extends ConsumerStatefulWidget {
 class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
   bool _starting = false;
 
-  Future<void> _start() async {
+  Future<void> _start(WorkItem work) async {
     setState(() => _starting = true);
     try {
       final id = await ref
@@ -36,6 +40,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
             widget.id,
             ref.read(signedInUserProvider)!,
             ref.read(clockProvider)(),
+            assignmentId: work.assignment?.id,
           );
       if (mounted) context.pushReplacement('/inspection/$id');
     } on Object {
@@ -66,7 +71,9 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(equipmentProvider(widget.id));
+    final state = ref.watch(
+      equipmentProvider((id: widget.id, assignmentId: widget.assignmentId)),
+    );
     final work = state.value;
     if (work == null) {
       return PhonePage(
@@ -85,7 +92,11 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
     final started = work.inspection != null;
     final previous = work.previous;
     final done = previous != null && work.assignment == null;
-    final start = _starting || !(started || work.canStart) ? null : _start;
+    final start = _starting || !(started || work.canStart)
+        ? null
+        : () => _start(work);
+    final reason = work.returnReason;
+    final task = work.correctionOf == null ? 'inspection' : 'correction';
     final today = ref.watch(todayProvider);
     void openPrevious() => context.push('/inspection/${previous!.id}');
     return PhonePage(
@@ -96,7 +107,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
               onPressed: openPrevious,
             )
           : ShelfButton(
-              label: started ? 'Continue inspection' : 'Start inspection',
+              label: started ? 'Continue $task' : 'Start $task',
               onPressed: start,
             ),
       body: ListView(
@@ -109,7 +120,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
                 work: work,
                 children: [
                   WorkStatus(work: work, today: today),
-                  if (previous != null)
+                  if (previous != null && reason == null)
                     Text(
                       _finishedText(previous, today),
                       style: archivo(15.5, weight: 600, height: 1.3),
@@ -123,6 +134,7 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
               ),
             ),
           ),
+          if (reason != null) CorrectionSlip(reason: reason),
           if (previous != null)
             Padding(
               padding: const EdgeInsets.only(top: 22),
@@ -134,7 +146,11 @@ class _EquipmentScreenState extends ConsumerState<EquipmentScreen> {
                       )
                     : TextButton(
                         onPressed: openPrevious,
-                        child: const Text('See the finished inspection'),
+                        child: Text(
+                          reason == null
+                              ? 'See the finished inspection'
+                              : 'See the returned inspection',
+                        ),
                       ),
               ),
             ),

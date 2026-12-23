@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/motion.dart';
 import '../../design/palette.dart';
 import '../../today.dart';
+import '../correction.dart';
 import '../evidence/photo_screen.dart';
 import '../phone_page.dart';
 import '../store/inspection_store.dart';
@@ -258,6 +259,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
     final total = work.items.length;
     final assessment = work.assessment;
     final reviewing = _page == total;
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PhonePage(
       title: work.equipment.code,
       leading: IconButton(
@@ -313,6 +315,14 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
                     )
                   : _question(work, index),
             ),
+          ),
+          Revealing(
+            child: switch (work.returnReason) {
+              final reason? when !reviewing && !typing => CorrectionBanner(
+                reason,
+              ),
+              _ => null,
+            },
           ),
           PunchStrip(
             outcomes: assessment.outcomes,

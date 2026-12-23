@@ -13,7 +13,7 @@ class ReturnSlip extends StatelessWidget {
     super.key,
   });
 
-  static const _paper = Color(0xFFF7FAFA);
+  static const paper = Color(0xFFF7FAFA);
 
   final String title;
   final String reason;
@@ -93,7 +93,7 @@ class _SlipPainter extends CustomPainter {
     paper.close();
     canvas
       ..drawShadow(paper, const Color(0xFF0A2328), 3, false)
-      ..drawPath(paper, Paint()..color = ReturnSlip._paper)
+      ..drawPath(paper, Paint()..color = ReturnSlip.paper)
       ..drawLine(
         const Offset(22, 0),
         Offset(22, size.height - 6),

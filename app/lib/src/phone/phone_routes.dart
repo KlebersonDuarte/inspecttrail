@@ -18,7 +18,10 @@ final phoneRoute = GoRoute(
     GoRoute(path: 'scan', builder: (_, _) => const ScanScreen()),
     GoRoute(
       path: 'equipment/:id',
-      builder: (_, state) => EquipmentScreen(state.pathParameters['id']!),
+      builder: (_, state) => EquipmentScreen(
+        state.pathParameters['id']!,
+        assignmentId: state.uri.queryParameters['assignment'],
+      ),
     ),
     GoRoute(
       path: 'inspection/:id',

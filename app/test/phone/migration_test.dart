@@ -7,6 +7,7 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inspecttrail/src/phone/store/delivery_store.dart';
 import 'package:inspecttrail/src/phone/store/inspection_store.dart';
+import 'package:inspecttrail/src/phone/store/phone_data.dart';
 import 'package:inspecttrail/src/phone/store/phone_database.dart';
 
 import 'phone_fixture.dart';
@@ -45,7 +46,7 @@ void main() {
       await interrupted.close();
 
       final database = PhoneDatabase(schema.newConnection());
-      await verifier.migrateAndValidate(database, 3);
+      await verifier.migrateAndValidate(database, 4);
       final kept = await database.select(database.inspections).get();
       expect(kept.single.id, 'draft', reason: 'stopped at command $step');
       await database.close();
@@ -108,6 +109,41 @@ void main() {
     await database.close();
   });
 
+  test('the list is asked again after the update', () async {
+    final verifier = SchemaVerifier(GeneratedHelper());
+    final schema = await verifier.schemaAt(3);
+    schema.rawDatabase.execute('''
+      $catalog
+      CREATE UNIQUE INDEX one_draft_per_equipment
+        ON inspections (technician_id, equipment_id) WHERE finished_at IS NULL;
+      INSERT INTO assignments VALUES ('a1', 'e1', 'ana', '2026-12-22');
+      INSERT INTO inspections (id, technician_id, equipment_id, version_id,
+          assignment_id, started_at)
+        VALUES ('draft', 'ana', 'e1', 'v1', 'a1', '2026-12-22T14:05:00.000Z');
+      INSERT INTO downloads VALUES
+        ('ana', '2026-12-22T14:00:00.000Z', '"same"');
+    ''');
+    final database = PhoneDatabase(schema.newConnection());
+    await verifier.migrateAndValidate(database, 4);
+    expect(await DownloadStore(database).versionOf('ana'), isNull);
+
+    await DownloadStore(database).apply(
+      phoneData(
+        checklists: [
+          checklist(items: [item('i1')]),
+        ],
+        assignments: [assignment('e1', id: 'a1')],
+        corrections: [correction('e1')],
+      ),
+      now,
+    );
+    final store = InspectionStore(database, FakeDeviceKey());
+    await store.start('e1', 'ana', now, assignmentId: 'c-e1');
+    final drafts = (await store.watchWork('ana').first).drafts;
+    expect(drafts.map((item) => item.assignment?.id), {'a1', 'c-e1'});
+    await database.close();
+  });
+
   test('work saved by the first version is kept and can be sent', () async {
     final verifier = SchemaVerifier(GeneratedHelper());
     final schema = await verifier.schemaAt(1);
@@ -126,7 +162,7 @@ void main() {
     ''');
 
     final database = PhoneDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(database, 3);
+    await verifier.migrateAndValidate(database, 4);
 
     final inspections = InspectionStore(database, FakeDeviceKey());
     final work = await inspections.watchWork('ana').first;
@@ -156,7 +192,7 @@ void main() {
     ''');
 
     final database = PhoneDatabase(schema.newConnection());
-    await verifier.migrateAndValidate(database, 3);
+    await verifier.migrateAndValidate(database, 4);
     final sealed = (await InspectionStore(
       database,
       FakeDeviceKey(),

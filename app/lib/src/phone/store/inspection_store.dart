@@ -21,6 +21,7 @@ class WorkItem {
     this.files = const [],
     this.receipt,
     this.previous,
+    this.review,
   });
 
   final Equipment equipment;
@@ -39,6 +40,21 @@ class WorkItem {
 
   /// The last one that this person finished on the same equipment.
   final Inspection? previous;
+
+  final Review? review;
+
+  String get key => assignment?.id ?? inspection?.id ?? equipment.id;
+
+  /// The returned inspection that this work answers.
+  String? get correctionOf => switch (inspection) {
+    final inspection? => inspection.correctionOf,
+    null => assignment?.correctionOf,
+  };
+
+  String? get returnReason => switch (inspection) {
+    final inspection? => inspection.returnReason,
+    null => assignment?.reason,
+  };
 
   WorkItem withInspection(Inspection inspection) => WorkItem(
     equipment: equipment,
@@ -155,8 +171,12 @@ class InspectionStore {
   Stream<Work> watchWork(String technicianId) =>
       _watch(() => _loadWork(technicianId));
 
-  Stream<WorkItem?> watchEquipment(String equipmentId, String technicianId) =>
-      _watch(() => _loadEquipment(equipmentId, technicianId));
+  /// The same equipment can wait for an inspection and for a correction.
+  Stream<WorkItem?> watchEquipment(
+    String equipmentId,
+    String technicianId, {
+    String? assignmentId,
+  }) => _watch(() => _loadEquipment(equipmentId, technicianId, assignmentId));
 
   Stream<WorkItem?> watchInspection(String id, String technicianId) =>
       _watch(() async {
@@ -183,22 +203,32 @@ class InspectionStore {
           .getSingleOrNull();
 
   /// Continues the draft of this equipment, if there is one.
-  Future<String> start(String equipmentId, String technicianId, DateTime now) =>
-      _db.transaction(() async {
-        final item = (await _loadEquipment(equipmentId, technicianId))!;
-        if (item.inspection case final draft?) return draft.id;
-        final inspection = Inspection(
-          id: const Uuid().v4(),
-          technicianId: technicianId,
-          equipmentId: equipmentId,
-          versionId: item.version!.id,
-          assignmentId: item.assignment?.id,
-          startedAt: now,
-          delivery: Delivery.waiting,
-        );
-        await _db.into(_db.inspections).insert(inspection);
-        return inspection.id;
-      });
+  Future<String> start(
+    String equipmentId,
+    String technicianId,
+    DateTime now, {
+    String? assignmentId,
+  }) => _db.transaction(() async {
+    final item = (await _loadEquipment(
+      equipmentId,
+      technicianId,
+      assignmentId,
+    ))!;
+    if (item.inspection case final draft?) return draft.id;
+    final inspection = Inspection(
+      id: const Uuid().v4(),
+      technicianId: technicianId,
+      equipmentId: equipmentId,
+      versionId: item.version!.id,
+      assignmentId: item.assignment?.id,
+      startedAt: now,
+      delivery: Delivery.waiting,
+      correctionOf: item.assignment?.correctionOf,
+      returnReason: item.assignment?.reason,
+    );
+    await _db.into(_db.inspections).insert(inspection);
+    return inspection.id;
+  });
 
   /// The site signed the old answers for the old assignment.
   Future<void> continueForAssignment(String id) => _db.transaction(() async {
@@ -217,8 +247,14 @@ class InspectionStore {
   Future<String> startAgain(String id, DateTime now) =>
       _db.transaction(() async {
         final inspection = await _requireDraft(id);
+        final assignment = await _assignmentOf(inspection);
         await discard(id);
-        return start(inspection.equipmentId, inspection.technicianId, now);
+        return start(
+          inspection.equipmentId,
+          inspection.technicianId,
+          now,
+          assignmentId: assignment?.id,
+        );
       });
 
   /// Tells if the signature of the site was dropped, because it was given to
@@ -410,6 +446,7 @@ class InspectionStore {
             (row) =>
                 row.technicianId.equals(inspection.technicianId) &
                 row.equipmentId.equals(inspection.equipmentId) &
+                row.correctionOf.equalsNullable(inspection.correctionOf) &
                 row.finishedAt.isNull(),
           ))
           .getSingleOrNull() !=
@@ -493,7 +530,11 @@ class InspectionStore {
     for (final inspection in inspections) {
       final assignment = inspection.finishedAt == null
           ? assignments
-                .where((item) => item.equipmentId == inspection.equipmentId)
+                .where(
+                  (item) =>
+                      item.equipmentId == inspection.equipmentId &&
+                      item.correctionOf == inspection.correctionOf,
+                )
                 .firstOrNull
           : null;
       items.add(
@@ -523,19 +564,25 @@ class InspectionStore {
   Future<WorkItem?> _loadEquipment(
     String equipmentId,
     String technicianId,
+    String? assignmentId,
   ) async {
-    final work = await _loadWork(technicianId);
-    final open = work.open
-        .where((item) => item.equipment.id == equipmentId)
-        .firstOrNull;
+    final own = (await _loadWork(technicianId)).open
+        .where((item) => item.equipment.id == equipmentId);
+    final open =
+        own.where((item) => item.assignment?.id == assignmentId).firstOrNull ??
+        own.firstOrNull;
     if (open?.inspection != null) return open;
+    final returned = open?.correctionOf;
     final previous =
         await (_db.select(_db.inspections)
               ..where(
                 (row) =>
                     row.technicianId.equals(technicianId) &
                     row.equipmentId.equals(equipmentId) &
-                    row.finishedAt.isNotNull(),
+                    row.finishedAt.isNotNull() &
+                    (returned == null
+                        ? const Constant(true)
+                        : row.id.equals(returned)),
               )
               ..orderBy([(row) => OrderingTerm.desc(row.finishedAt)])
               ..limit(1))
@@ -551,7 +598,8 @@ class InspectionStore {
       (_db.select(_db.assignments)..where(
             (row) =>
                 row.technicianId.equals(inspection.technicianId) &
-                row.equipmentId.equals(inspection.equipmentId),
+                row.equipmentId.equals(inspection.equipmentId) &
+                row.correctionOf.equalsNullable(inspection.correctionOf),
           ))
           .getSingleOrNull();
 
@@ -598,6 +646,11 @@ class InspectionStore {
         : await (_db.select(_db.receipts)
                 ..where((row) => row.inspectionId.equals(inspection.id)))
               .getSingleOrNull();
+    final review = inspection == null
+        ? null
+        : await (_db.select(_db.reviews)
+                ..where((row) => row.inspectionId.equals(inspection.id)))
+              .getSingleOrNull();
     return WorkItem(
       equipment: equipment,
       site: site,
@@ -609,6 +662,7 @@ class InspectionStore {
       files: files,
       receipt: receipt?.sequence,
       previous: previous,
+      review: review,
     );
   }
 
@@ -624,6 +678,7 @@ class InspectionStore {
           _db.answers,
           _db.evidenceFiles,
           _db.receipts,
+          _db.reviews,
         },
       )
       .watch()

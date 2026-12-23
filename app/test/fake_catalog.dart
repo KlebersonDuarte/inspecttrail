@@ -53,6 +53,10 @@ class FakeCatalog {
   final arriving = <Json>[];
   final cancelled = <Json>[];
   final completed = <Json>[];
+
+  /// What the phone receives about returned and approved inspections.
+  final corrections = <Json>[];
+  final reviews = <Json>[];
   final abandoned = <Json>[];
 
   void arrive(
@@ -298,7 +302,9 @@ class FakeCatalog {
   Json _phoneData() {
     final own = [
       for (final assignment in assignments)
-        if (assignment['technicianId'] == 't1') assignment,
+        if (assignment['technicianId'] == 't1' &&
+            assignment['correctionOf'] == null)
+          assignment,
     ];
     return {
       'technicianId': 't1',
@@ -326,6 +332,8 @@ class FakeCatalog {
             },
       ],
       'assignments': own,
+      'corrections': corrections,
+      'reviews': reviews,
     };
   }
 
