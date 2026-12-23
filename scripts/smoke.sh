@@ -102,6 +102,7 @@ openssl pkey -in "$work/phone.pem" -pubout -outform DER -out "$work/phone.der"
 answer=$(call /api/v1/devices -H "Authorization: Bearer $ana" -H 'Content-Type: application/json' \
   -d "{\"publicKey\":\"$(openssl base64 -A -in "$work/phone.der")\",\"model\":\"Smoke\"}")
 check "phone key is registered" "$(sha "$work/phone.der")" "$(field keySha256 <<<"$answer")"
+check "supervisor accepts the phone" 200 "$(status "$(send POST "/devices/$(field id <<<"$answer")/restore" '{}')")"
 
 published=$(call /api/v1/sync -H "Authorization: Bearer $ana" \
   | grep -o "{[^{}]*\"checklistId\":\"$checklist\"[^{}]*\"items\":\[{[^}]*}")
