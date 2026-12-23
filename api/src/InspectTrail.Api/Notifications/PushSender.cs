@@ -30,7 +30,6 @@ public sealed class FirebasePushSender(
         return FirebaseMessaging.GetMessaging(app);
     }
 
-    /// <summary>Without a collapse key, only the last message waits for a phone that has no network.</summary>
     public static MulticastMessage Compose(
         IReadOnlyList<string> installations, PushMessage message, DateTimeOffset now) => new()
         {
@@ -41,7 +40,6 @@ public sealed class FirebasePushSender(
             {
                 Priority = Priority.High,
                 TimeToLive = message.UsefulFor,
-                CollapseKey = message.Tag,
                 Notification = new AndroidNotification
                 {
                     ChannelId = Channel,

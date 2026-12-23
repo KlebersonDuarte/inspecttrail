@@ -53,6 +53,19 @@ public sealed class NotificationTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_notification_tells_how_many_inspections_are_open()
+    {
+        await CatalogDriver.OkAsync(ana.KeepAddressAsync(NewId()));
+        await catalog.AssignAsync(await catalog.EquipmentAsync(), bruno.Technician.Id);
+
+        await catalog.AssignAsync(await catalog.EquipmentAsync(), ana.Technician.Id);
+        Assert.DoesNotContain("open", (await sender.NextAsync()).Message.Body, StringComparison.Ordinal);
+
+        await catalog.AssignAsync(await catalog.EquipmentAsync(), ana.Technician.Id);
+        Assert.EndsWith(". You have 2 open inspections.", (await sender.NextAsync()).Message.Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Only_a_new_technician_or_a_reopened_assignment_notifies_again()
     {
         var (anas, brunos) = (NewId(), NewId());

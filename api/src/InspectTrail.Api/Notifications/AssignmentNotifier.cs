@@ -67,10 +67,14 @@ public sealed class NotificationWorker(
             .ToListAsync(cancellation);
         if (phones.Count == 0) return;
 
+        // Google keeps only the last notification for a phone without network, so each one tells the total.
+        var open = await db.Assignments.CountAsync(
+            a => a.TechnicianId == work.TechnicianId && a.Status == AssignmentStatus.Open, cancellation);
+        var total = open > 1 ? $". You have {open} open inspections." : "";
         var due = work.DueOn.ToString("MMM d", CultureInfo.InvariantCulture);
         var gone = await sender.SendAsync(phones, new PushMessage(
             work.CorrectionOf is null ? "New inspection for you" : "An inspection needs correction",
-            $"{work.Code}, due {due}", assignmentId.ToString(), UsefulFor,
+            $"{work.Code}, due {due}{total}", assignmentId.ToString(), UsefulFor,
             new Dictionary<string, string>
             {
                 ["assignmentId"] = assignmentId.ToString(),
