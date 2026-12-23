@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using InspectTrail.Api.Evidence;
+using InspectTrail.Api.Inspections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -387,11 +390,11 @@ public sealed class EvidenceTests(ApiFixture fixture)
     public async Task Keys_cannot_be_registered_without_end()
     {
         using var ana = await PhoneDriver.CreateAsync(fixture);
-        for (var i = 0; i < 9; i++) await CatalogDriver.OkAsync(ana.RegisterAsync(NewKey()));
+        for (var i = 0; i < 49; i++) await CatalogDriver.OkAsync(ana.RegisterAsync(NewKey()));
 
         using var refused = await ana.RegisterAsync(NewKey());
 
-        await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "too_many_devices");
+        await ProblemAssert.IsAsync(refused, HttpStatusCode.TooManyRequests, "too_many_devices");
         await CatalogDriver.OkAsync(ana.RegisterAsync());
     }
 
@@ -548,12 +551,33 @@ public sealed class EvidenceTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Storage_that_never_answers_is_noticed_before_the_phone_gives_up()
+    {
+        using var silent = new TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        var storage = EvidenceStorage.Connect("DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;" +
+            $"AccountKey={Convert.ToBase64String(new byte[64])};" +
+            $"BlobEndpoint=http://{silent.LocalEndpoint}/devstoreaccount1;");
+        var file = new EvidenceFile
+        {
+            Id = Guid.NewGuid(), InspectionId = Guid.NewGuid(), ItemId = null, Kind = FileKind.Photo, Type = "image/jpeg", Size = 1,
+            Sha256 = new byte[32]
+        };
+        var watch = Stopwatch.StartNew();
+
+        await Assert.ThrowsAsync<StorageUnavailableException>(() => storage.HasAsync(file, Cancellation));
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 10);
+    }
+
+    [Fact]
     public async Task Receipt_moved_out_of_the_chain_is_found()
     {
         using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
         using var ana = await PhoneDriver.CreateAsync(fixture);
         var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
         await ana.SendAsync(document);
+        await ana.SendAsync(await ana.InspectAsync(await supervisor.EquipmentAsync()));
         await fixture.TamperAsync("ALTER TABLE receipts DROP CONSTRAINT ck_receipts_sequence");
         var sequence = 0L;
         await fixture.InDatabaseAsync(async db => sequence = await db.Receipts
@@ -566,6 +590,7 @@ public sealed class EvidenceTests(ApiFixture fixture)
         finally
         {
             await fixture.TamperAsync("UPDATE receipts SET sequence = @p1 WHERE inspection_id = @p0", Id(document), sequence);
+            await fixture.TamperAsync("ALTER TABLE receipts ADD CONSTRAINT ck_receipts_sequence CHECK (sequence > 0)");
         }
     }
 

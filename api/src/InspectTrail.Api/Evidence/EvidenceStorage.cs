@@ -9,6 +9,9 @@ public sealed class StorageUnavailableException(Exception cause) : Exception("Th
 
 public sealed class EvidenceStorage(BlobContainerClient container)
 {
+    /// <summary>Shorter than the 15 seconds that the phone waits, so it learns what failed.</summary>
+    private static readonly TimeSpan QuickAnswer = TimeSpan.FromSeconds(5);
+
     public static EvidenceStorage Connect(string? connection)
     {
         if (string.IsNullOrEmpty(connection))
@@ -54,9 +57,11 @@ public sealed class EvidenceStorage(BlobContainerClient container)
     public Task<bool> HasAsync(EvidenceFile file, CancellationToken cancellation) =>
         GuardAsync(async () =>
         {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            limit.CancelAfter(QuickAnswer);
             try
             {
-                var stored = await Find(file.InspectionId, file.Id).GetPropertiesAsync(cancellationToken: cancellation);
+                var stored = await Find(file.InspectionId, file.Id).GetPropertiesAsync(cancellationToken: limit.Token);
                 return stored.Value.ContentLength == file.Size;
             }
             catch (RequestFailedException e) when (e.Status == StatusCodes.Status404NotFound)

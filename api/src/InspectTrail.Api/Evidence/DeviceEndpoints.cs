@@ -14,7 +14,7 @@ public sealed record DeviceSummary(
 
 public static class DeviceEndpoints
 {
-    private const int NewKeysPerDay = 10;
+    private const int NewKeysPerDay = 50;
 
     public static void MapDevices(this IEndpointRouteBuilder api)
     {
@@ -43,7 +43,7 @@ public static class DeviceEndpoints
             var now = time.GetUtcNow();
             var known = db.Devices.Where(d => d.TechnicianId == current.User.Id);
             if (await known.CountAsync(d => d.RegisteredAt > now.AddDays(-1), cancellation) >= NewKeysPerDay)
-                return Problems.Create(StatusCodes.Status409Conflict, "too_many_devices",
+                return Problems.Create(StatusCodes.Status429TooManyRequests, "too_many_devices",
                     "Too many new phones today. Try again tomorrow.");
 
             // Otherwise a blocked phone would come back just by clearing the data of the app.

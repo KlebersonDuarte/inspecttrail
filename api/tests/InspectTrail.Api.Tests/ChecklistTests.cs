@@ -90,6 +90,23 @@ public sealed class ChecklistTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Draft_saved_before_the_limit_of_photos_is_not_published()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        var checklist = await supervisor.ChecklistAsync(published: false);
+        var items = Enumerable.Range(1, 41).Select(i => CatalogDriver.PassFail($"Item {i}"));
+        await CatalogDriver.OkAsync(supervisor.PutAsync($"/checklists/{checklist}/draft", new { version = 1, items }));
+        await fixture.TamperAsync("""
+            UPDATE checklist_items SET photo_on_failure = true
+            WHERE version_id IN (SELECT id FROM checklist_versions WHERE checklist_id = @p0)
+            """, checklist);
+
+        using var refused = await supervisor.PostAsync($"/checklists/{checklist}/publish", new { version = 1 });
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task Empty_draft_is_not_published()
     {
         using var api = await CatalogDriver.ForSupervisorAsync(fixture);

@@ -254,7 +254,7 @@ public static class InspectionEndpoints
         join technician in db.Users on inspection.TechnicianId equals technician.Id
         join device in db.Devices on inspection.DeviceId equals device.Id
         where inspection.Status == InspectionStatus.Receiving
-        orderby inspection.ReceivedAt, inspection.Id
+        orderby inspection.ReceivedAt descending, inspection.Id
         select new ArrivingInspection(
             inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
             inspection.Result, inspection.ReceivedAt, inspection.Files.Count(f => f.StoredAt == null),
