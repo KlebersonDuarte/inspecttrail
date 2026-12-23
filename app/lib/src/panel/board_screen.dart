@@ -425,6 +425,29 @@ class _BoardTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final tape = catalog.tapeOf(catalog.siteOf(equipment));
     final color = assignment == null ? const Color(0xFFE9F0EE) : null;
+    final note = assignment?.isCorrection ?? false
+        ? Row(
+            spacing: 5,
+            children: [
+              const Icon(
+                Icons.published_with_changes_sharp,
+                size: 15,
+                color: Palette.tagStamp,
+              ),
+              Expanded(
+                child: Text(
+                  'Correction',
+                  style: archivo(
+                    12,
+                    weight: 740,
+                    height: 1.2,
+                    color: Palette.tagStamp,
+                  ),
+                ),
+              ),
+            ],
+          )
+        : null;
     final tag = Tooltip(
       message: '${equipment.name}\n${catalog.siteOf(equipment).name}',
       waitDuration: const Duration(milliseconds: 600),
@@ -434,6 +457,7 @@ class _BoardTag extends StatelessWidget {
         tape: tape,
         color: color,
         compact: true,
+        note: note,
         onTap: () =>
             showAssignmentDialog(context, equipment, assignment: assignment),
       ),
@@ -447,6 +471,7 @@ class _BoardTag extends StatelessWidget {
           tape: tape,
           color: color,
           compact: true,
+          note: note,
           lifted: true,
         ),
       ),
@@ -462,7 +487,7 @@ class _BoardTag extends StatelessWidget {
       stringLength: 14,
       stringColor: assignment == null ? Palette.metal : null,
       holeRadius: 4.5,
-      degrees: equipment.id.hashCode.isEven ? 5 : -4,
+      degrees: (assignment?.id ?? equipment.id).hashCode.isEven ? 5 : -4,
       followsPointer: true,
       child: touch
           ? LongPressDraggable<_Dragged>(

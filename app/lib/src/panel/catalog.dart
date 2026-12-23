@@ -33,9 +33,18 @@ class Catalog {
   Equipment equipmentOf(Assignment assignment) =>
       equipment.firstWhere((item) => item.id == assignment.equipmentId);
 
+  /// A correction does not take the place of the next inspection.
   Assignment? assignmentOf(Equipment equipment) => assignments
-      .where((assignment) => assignment.equipmentId == equipment.id)
+      .where((item) => item.equipmentId == equipment.id && !item.isCorrection)
       .firstOrNull;
+
+  List<Assignment> correctionsOf(Equipment equipment) => [
+    for (final item in assignments)
+      if (item.equipmentId == equipment.id && item.isCorrection) item,
+  ];
+
+  Assignment? assignmentWith(String id) =>
+      assignments.where((item) => item.id == id).firstOrNull;
 
   ChecklistSummary checklistOf(Equipment equipment) =>
       checklists.firstWhere((item) => item.id == equipment.checklistId);
@@ -135,6 +144,10 @@ class CatalogController extends AsyncNotifier<Catalog> {
       const {},
       (json) => (json! as Json)['status'] == 'completed',
     ),
+  );
+
+  Future<void> askAgain(String assignmentId) => _change(
+    () => _api.post('/assignments/$assignmentId/reopen', const {}, _ignore),
   );
 
   Future<void> saveSite(

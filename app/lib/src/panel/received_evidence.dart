@@ -132,18 +132,19 @@ class SealReport extends ConsumerStatefulWidget {
 }
 
 class _SealReportState extends ConsumerState<SealReport> {
-  bool _downloading = false;
+  String? _downloading;
 
-  Future<void> _download() async {
+  Future<void> _download(String path, String name, String type) async {
     final summary = widget.details.summary;
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _downloading = true);
+    setState(() => _downloading = name);
     await attempt(context, () async {
-      final package = await ref
+      final file = await ref
           .read(apiClientProvider)
-          .bytes('/inspections/${summary.id}/package');
+          .bytes('/inspections/${summary.id}/$path');
       final id = summary.id.substring(0, min(8, summary.id.length));
-      if (!saveFile('evidence-${summary.code}-$id.zip', package)) {
+      final ending = type.split('/').last;
+      if (!saveFile('$name-${summary.code}-$id.$ending', type, file)) {
         messenger.showSnackBar(
           const SnackBar(
             content: Text('Open the panel in a browser to save the file.'),
@@ -151,7 +152,7 @@ class _SealReportState extends ConsumerState<SealReport> {
         );
       }
     });
-    if (mounted) setState(() => _downloading = false);
+    if (mounted) setState(() => _downloading = null);
   }
 
   @override
@@ -193,12 +194,36 @@ class _SealReportState extends ConsumerState<SealReport> {
           spacing: 10,
           runSpacing: 10,
           children: [
-            if (!broken)
-              OutlinedButton.icon(
-                onPressed: _downloading ? null : _download,
-                icon: const Icon(Icons.download_sharp),
-                label: Text(_downloading ? 'Preparing' : 'Download proof'),
+            for (final (path, name, type, icon, shown) in [
+              (
+                'report?${Uri(queryParameters: {'timeZone': ?localTimeZone()}).query}',
+                'report',
+                'application/pdf',
+                Icons.description_sharp,
+                seal.state == SealState.whole,
               ),
+              (
+                'package',
+                'evidence',
+                'application/zip',
+                Icons.download_sharp,
+                !broken,
+              ),
+            ])
+              if (shown)
+                OutlinedButton.icon(
+                  onPressed: _downloading != null
+                      ? null
+                      : () => _download(path, name, type),
+                  icon: Icon(icon),
+                  label: Text(
+                    _downloading == name
+                        ? 'Preparing'
+                        : name == 'report'
+                        ? 'Download report'
+                        : 'Download proof',
+                  ),
+                ),
             const TextButton(
               onPressed: openVerifier,
               child: Text('Open the verifier'),

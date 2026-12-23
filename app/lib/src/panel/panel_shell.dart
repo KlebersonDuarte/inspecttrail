@@ -45,8 +45,8 @@ class PanelShell extends ConsumerWidget {
       SignedIn(:final profile) => profile.displayName,
       _ => '',
     };
-    final arrivals = ref.watch(
-      receivedProvider.select((received) => received.value?.unseen ?? 0),
+    final toReview = ref.watch(
+      receivedProvider.select((received) => received.value?.toReview ?? 0),
     );
     final tagWidth = wide || scale > 1.3
         ? 118 * scale
@@ -83,7 +83,7 @@ class PanelShell extends ConsumerWidget {
             child: _NavigationTag(
               width: tagWidth,
               label: label,
-              count: label == 'Received' ? arrivals : 0,
+              count: label == 'Received' ? toReview : 0,
               selected: navigation.currentIndex == index,
               onTap: () => navigation.goBranch(
                 index,
@@ -170,7 +170,7 @@ class _NavigationTag extends StatelessWidget {
   final double width;
   final String label;
 
-  /// What arrived since this section was last open.
+  /// What waits for the supervisor in this section.
   final int count;
   final bool selected;
   final VoidCallback onTap;
@@ -210,7 +210,7 @@ class _NavigationTag extends StatelessWidget {
                     if (count > 0)
                       TextSpan(
                         text: count > 99 ? '  99+' : '  $count',
-                        semanticsLabel: ', $count new',
+                        semanticsLabel: ', $count to review',
                         style: const TextStyle(color: Palette.tagStamp),
                       ),
                   ],

@@ -51,24 +51,32 @@ class Assignment {
     required this.equipmentId,
     required this.technicianId,
     required this.dueOn,
+    this.correctionOf,
   });
 
   Assignment.fromJson(Json json)
     : id = json['id']! as String,
       equipmentId = json['equipmentId']! as String,
       technicianId = json['technicianId']! as String,
-      dueOn = DateTime.parse(json['dueOn']! as String);
+      dueOn = DateTime.parse(json['dueOn']! as String),
+      correctionOf = json['correctionOf'] as String?;
 
   final String id;
   final String equipmentId;
   final String technicianId;
   final DateTime dueOn;
 
+  /// The returned inspection that this work corrects.
+  final String? correctionOf;
+
+  bool get isCorrection => correctionOf != null;
+
   Assignment moveTo(String technicianId, DateTime dueOn) => Assignment(
     id: id,
     equipmentId: equipmentId,
     technicianId: technicianId,
     dueOn: dueOn,
+    correctionOf: correctionOf,
   );
 }
 

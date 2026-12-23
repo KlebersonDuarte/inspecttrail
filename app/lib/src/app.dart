@@ -22,12 +22,20 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) {
       final location = state.matchedLocation;
       return switch (session.value) {
-        SessionOpening() || SessionUnreachable() => '/opening',
+        SessionOpening() || SessionUnreachable() =>
+          location == '/opening'
+              ? null
+              : Uri(
+                  path: '/opening',
+                  queryParameters: {'from': '${state.uri}'},
+                ).toString(),
         SignedOut() => '/sign-in',
-        SignedIn() when location == '/opening' || location == '/sign-in' => '/',
+        SignedIn() when location == '/opening' => _asked(state.uri),
+        SignedIn() when location == '/sign-in' => '/',
         SignedIn() => null,
       };
     },
+    onException: (_, _, router) => router.go('/'),
     routes: [
       ref.read(homeRouteProvider),
       GoRoute(path: '/opening', builder: (_, _) => const OpeningScreen()),
@@ -40,6 +48,12 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+/// Where the person was before the page was reloaded.
+String _asked(Uri opening) => switch (opening.queryParameters['from']) {
+  final from? when from.startsWith('/') && !from.startsWith('//') => from,
+  _ => '/',
+};
 
 class InspectTrailApp extends ConsumerWidget {
   const InspectTrailApp({super.key});

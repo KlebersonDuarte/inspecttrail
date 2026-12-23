@@ -108,6 +108,29 @@ class EquipmentDetails extends ConsumerWidget {
                 assignment == null ? 'Assign inspection' : 'Change inspection',
               ),
             ),
+          for (final correction in catalog.correctionsOf(equipment))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${catalog.technicianOf(correction).name} has to correct the '
+                    'last inspection. '
+                    '${dueText(ref.watch(todayProvider), correction.dueOn)}.',
+                    style: archivo(15, weight: 580, color: palette.ink),
+                  ),
+                  TextButton(
+                    onPressed: () => showAssignmentDialog(
+                      context,
+                      equipment,
+                      assignment: correction,
+                    ),
+                    child: const Text('Change correction'),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 10),
           Row(
             children: [
