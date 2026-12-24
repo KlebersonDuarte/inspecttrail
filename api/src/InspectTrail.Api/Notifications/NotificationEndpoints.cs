@@ -47,8 +47,10 @@ public static class NotificationEndpoints
     private static async Task<IResult> ForgetAsync(
         NotifiedPhoneInput input, CurrentUser current, InspectTrailDb db, CancellationToken cancellation)
     {
+        if (new Validation().Text(input.InstallationId, "installationId", MaximumId).Problem is { } problem) return problem;
+        var installation = input.InstallationId!.Trim();
         await db.NotifiedPhones
-            .Where(p => p.InstallationId == input.InstallationId && p.TechnicianId == current.User.Id)
+            .Where(p => p.InstallationId == installation && p.TechnicianId == current.User.Id)
             .ExecuteDeleteAsync(cancellation);
         return Results.Ok(new { registered = false });
     }

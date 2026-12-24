@@ -51,6 +51,7 @@ builder.Services.AddReports();
 builder.Services.AddTickets(SupportFlowSettings.Read(builder.Configuration, builder.Environment.IsDevelopment()));
 builder.Services.AddNotifications(builder.Configuration["Notifications:CredentialFile"]);
 builder.Services.AddProblemDetails();
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddExceptionHandler<UnavailableServiceHandler>();
 builder.Services.ConfigureHttpJsonOptions(json =>
     json.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower, false)));
