@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 import 'phone/open_phone.dart';
+import 'tap.dart';
 
 class _FullStore implements ProfileStore {
   @override
@@ -246,9 +247,7 @@ void main() {
     await tester.ensureVisible(passwordField);
     await tester.enterText(passwordField, password);
     await tester.ensureVisible(signInButton);
-    await tester.pumpAndSettle();
-    await tester.tap(signInButton);
-    await tester.pumpAndSettle();
+    await tap(tester, signInButton);
 
     expect(tester.takeException(), isNull);
     expect(

@@ -12,6 +12,7 @@ import '../fake_catalog.dart';
 import '../fakes.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
+import '../tap.dart';
 
 class FakePush implements PushService {
   FakePush(this.answer);
@@ -351,5 +352,6 @@ void main() {
     );
     expect(find.text(question), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await expectEveryControlNamed(tester);
   });
 }

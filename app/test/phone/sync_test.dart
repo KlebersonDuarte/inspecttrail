@@ -30,6 +30,7 @@ import '../fake_catalog.dart';
 import '../fakes.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
+import '../tap.dart';
 
 typedef Answering = FutureOr<http.Response> Function(http.Request request);
 
@@ -913,12 +914,10 @@ void main() {
     ]) {
       await tester.scrollUntilVisible(find.text(title), 150);
       expect(tester.takeException(), isNull);
+      await expectEveryControlNamed(tester);
     }
     await tester.scrollUntilVisible(find.textContaining('Sent today at'), 100);
-    await tester.ensureVisible(find.textContaining('Sent today at'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Sent today at'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.textContaining('Sent today at'));
     expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

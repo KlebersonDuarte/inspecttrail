@@ -9,4 +9,9 @@ Future<void> tap(WidgetTester tester, Finder finder) async {
   if (find.byType(SettlingDialog).evaluate().isNotEmpty) {
     await tester.pump(SettlingDialog.length);
   }
+  await expectEveryControlNamed(tester);
 }
+
+/// A screen reader has nothing to say about a control without a name.
+Future<void> expectEveryControlNamed(WidgetTester tester) =>
+    expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

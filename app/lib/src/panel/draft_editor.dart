@@ -328,22 +328,25 @@ class _ItemEditor extends StatelessWidget {
         : _limit(text);
   }
 
-  Widget _check(String label, bool value, ValueChanged<bool> change) => InkWell(
-    onTap: () => onChanged(() => change(!value)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ExcludeFocus(
-          child: Checkbox(
-            value: value,
-            onChanged: (checked) => onChanged(() => change(checked!)),
+  Widget _check(String label, bool value, ValueChanged<bool> change) =>
+      MergeSemantics(
+        child: InkWell(
+          onTap: () => onChanged(() => change(!value)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ExcludeFocus(
+                child: Checkbox(
+                  value: value,
+                  onChanged: (checked) => onChanged(() => change(checked!)),
+                ),
+              ),
+              Flexible(child: Text(label)),
+              const SizedBox(width: 10),
+            ],
           ),
         ),
-        Flexible(child: Text(label)),
-        const SizedBox(width: 10),
-      ],
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) {
