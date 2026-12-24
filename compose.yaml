@@ -79,6 +79,18 @@ services:
       timeout: 5s
       retries: 20
 
+  retention:
+    image: inspecttrail-api
+    profiles: [retention]
+    command: [delete-expired]
+    environment:
+      ConnectionStrings__InspectTrail: Host=postgres;GSS Encryption Mode=Disable;Database=inspecttrail;Username=inspecttrail_owner;Password=${OWNER_PASSWORD:-local-owner}
+      ConnectionStrings__Storage: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://storage
+      Retention__Days: ${RETENTION_DAYS:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_started }
+
 volumes:
   database:
   evidence:

@@ -10,6 +10,7 @@ using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
 using InspectTrail.Api.Notifications;
 using InspectTrail.Api.Reports;
+using InspectTrail.Api.Retention;
 using InspectTrail.Api.Synchronization;
 using InspectTrail.Api.Tickets;
 
@@ -26,6 +27,10 @@ if (args is ["create-key", var keyFile])
     Console.WriteLine(ServerKey.Create(keyFile) ? "Server key created." : "The server key already exists.");
     return 0;
 }
+
+if (args is [RetentionCommand.Name] or [RetentionCommand.Name, "--confirm"])
+    return await RetentionCommand.RunAsync(
+        builder.Configuration, args.Length == 2, Console.Out, TimeProvider.System);
 
 var firebase = FirebaseSettings.Create(
     builder.Configuration["Firebase:ProjectId"],

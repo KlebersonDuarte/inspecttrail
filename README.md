@@ -132,6 +132,16 @@ These accounts exist only in the local emulator. The API refuses to start if the
 
 Stop it with `docker compose down`. Add `-v` to delete the local database too.
 
+## Delete expired inspections
+
+Answers, photos, names and signatures should not stay forever. The period is a decision of whoever uses the system, so there is no default. This command shows what is older than five years:
+
+```powershell
+$env:RETENTION_DAYS = 1825; docker compose run --rm retention
+```
+
+Nothing is deleted until you add `delete-expired --confirm` at the end. An inspection leaves together with its corrections, assignment, photos and tickets. It stays when it still waits for a review, a correction or a ticket. The receipt also stays, without names or answers, so the chain can still be checked. Backups, downloaded reports and tickets in SupportFlow are outside its reach.
+
 ## Technician app
 
 Each pull request builds a debug APK, available as the `inspecttrail-debug-apk` artifact of its CI run. With a phone or an emulator connected:

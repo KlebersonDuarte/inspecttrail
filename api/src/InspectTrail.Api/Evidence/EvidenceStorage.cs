@@ -70,6 +70,17 @@ public sealed class EvidenceStorage(BlobContainerClient container)
             }
         }, cancellation);
 
+    /// <summary>Follows the folder and not a list, so that nothing is left behind.</summary>
+    public Task DeleteAllAsync(Guid inspectionId, CancellationToken cancellation) =>
+        GuardAsync(async () =>
+        {
+            if (!await container.ExistsAsync(cancellation)) return true;
+            var options = new GetBlobsOptions { Prefix = $"{inspectionId}/" };
+            await foreach (var blob in container.GetBlobsAsync(options, cancellation))
+                await container.DeleteBlobIfExistsAsync(blob.Name, cancellationToken: cancellation);
+            return true;
+        }, cancellation);
+
     private BlobClient Find(Guid inspectionId, Guid fileId) => container.GetBlobClient($"{inspectionId}/{fileId}");
 
     private static async Task<T> GuardAsync<T>(Func<Task<T>> work, CancellationToken cancellation)

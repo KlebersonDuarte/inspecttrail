@@ -15,6 +15,16 @@ public sealed class Receipt
     public required byte[] PreviousSha256 { get; init; }
     public required byte[] Signature { get; init; }
     public required string KeyId { get; init; }
+
+    public string? FindProblem(ServerKey key, Guid inspectionId, out ReceiptContent? content)
+    {
+        content = ReceiptContent.Read(Content);
+        if (KeyId != key.Id) return "server_key_unknown";
+        return P256.IsSignedBy(key.PublicKey, Content, Signature) &&
+               content?.InspectionId == inspectionId && content.Sequence == Sequence
+            ? null
+            : "receipt_changed";
+    }
 }
 
 public sealed record SignedReceipt(long Sequence, byte[] Content, byte[] Signature, string KeyId)

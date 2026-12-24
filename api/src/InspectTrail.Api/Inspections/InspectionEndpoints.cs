@@ -142,16 +142,31 @@ public static class InspectionEndpoints
     {
         var stored = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
             .Select(i => new { i.TechnicianId, i.DocumentSha256 }).SingleOrDefaultAsync(cancellation);
-        if (stored is null) return null;
+        if (stored is null) return await FindDeletedAsync(id, sha256, db, cancellation);
         if (stored.TechnicianId != technicianId) return Problems.NotFound();
         if (!stored.DocumentSha256.AsSpan().SequenceEqual(sha256))
-            return Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
-                "The server already has this inspection with other answers.");
+            return Differs();
         var state = await ReadStateAsync(id, db, cancellation);
         return Results.Ok(state with
         {
             MissingFiles = [.. state.MissingFiles, .. await FindLostFilesAsync(id, db, storage, cancellation)]
         });
+    }
+
+    private static IResult Differs() => Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
+        "The server already has this inspection with other answers.");
+
+    /// <summary>A phone that never got the answer still receives its receipt, and nothing is stored again.</summary>
+    private static async Task<IResult?> FindDeletedAsync(
+        Guid id, byte[] sha256, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var receipt = await db.Receipts.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.InspectionId == id && db.Deletions.Any(d => d.InspectionId == id), cancellation);
+        if (receipt is null || ReceiptContent.Read(receipt.Content) is not { } content) return null;
+        return content.DocumentSha256 == Convert.ToHexStringLower(sha256)
+            ? Results.Ok(new InspectionState(
+                id, InspectionStatus.Submitted, content.Flags, [], SignedReceipt.From(receipt)))
+            : Differs();
     }
 
     /// <summary>After the receipt the phone deletes its photos, so the storage is asked and not only the table.</summary>
