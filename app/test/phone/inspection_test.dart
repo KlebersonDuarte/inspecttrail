@@ -264,6 +264,22 @@ void main() {
       expect(asked.last, isEmpty);
     });
 
+    testWidgets('the keyboard stays closed after a photo', (tester) async {
+      await openQuestion(tester);
+      await tap(tester, find.text('Fail'));
+      final note = field('What did you find?');
+      await tester.ensureVisible(note);
+      await tester.enterText(note, 'The pin is missing');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tap(tester, find.text('Take a photo'));
+      await tap(tester, shutter());
+      await tap(tester, find.text('Done'));
+      expect(find.text('The pin is missing'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('a large screen that stays lying down opens the camera', (
       tester,
     ) async {

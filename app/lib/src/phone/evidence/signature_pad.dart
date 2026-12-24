@@ -134,7 +134,7 @@ class _SignaturePadState extends State<SignaturePad> {
               onPointerDown: (event) {
                 if (_finger != null) return;
                 _finger = event.pointer;
-                FocusScope.of(context).unfocus();
+                closeKeyboard();
                 widget.drawing.begin(place(event));
               },
               onPointerMove: (event) {

@@ -62,7 +62,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
   /// A tap while the page turns is a hurried repetition of the last one.
   Future<void> _show(int page) async {
     if (_turning) return;
-    FocusScope.of(context).unfocus();
+    closeKeyboard();
     if (reducesMotion(context)) return _pages!.jumpToPage(page);
     _turning = true;
     await _pages!.animateToPage(
@@ -377,7 +377,7 @@ class _InspectionScreenState extends ConsumerState<InspectionScreen> {
           ? '$maximumPhotos photos is the limit for one inspection.'
           : null,
       onTakePhoto: () {
-        FocusScope.of(context).unfocus();
+        closeKeyboard();
         context.push('/inspection/${widget.id}/photo/${item.id}');
       },
       onRemovePhoto: _removePhoto,

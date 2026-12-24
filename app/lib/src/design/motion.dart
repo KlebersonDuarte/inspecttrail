@@ -3,6 +3,10 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+/// Leaves the field itself. Leaving only the screen would give the field, and
+/// the keyboard, back to whoever returns to it.
+void closeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
 bool reducesMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context);
 
