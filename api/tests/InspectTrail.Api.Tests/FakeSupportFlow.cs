@@ -22,6 +22,7 @@ public sealed class FakeSupportFlow : HttpMessageHandler
     public List<Ticket> Tickets { get; } = [];
     public int SignIns { get; private set; }
     public bool Down { get; set; }
+    public bool WrongAddress { get; set; }
     public bool LoseNextAnswer { get; set; }
     public bool RefusePassword { get; set; }
     public bool RefusePhotos { get; set; }
@@ -33,6 +34,7 @@ public sealed class FakeSupportFlow : HttpMessageHandler
         HttpRequestMessage request, CancellationToken cancellation)
     {
         if (Down) throw new HttpRequestException("refused");
+        if (WrongAddress) return new HttpResponseMessage(HttpStatusCode.NotFound);
         var path = request.RequestUri!.AbsolutePath;
         if (path.EndsWith("/auth/login", StringComparison.Ordinal))
         {
@@ -47,8 +49,8 @@ public sealed class FakeSupportFlow : HttpMessageHandler
             return Answer(HttpStatusCode.OK, new[] { new { id = 7, name = Category } });
         if (request.Method == HttpMethod.Get)
             return Tickets.SingleOrDefault(t => path.EndsWith($"/{t.Protocol}", StringComparison.Ordinal)) is { } known
-                ? Answer(HttpStatusCode.OK, new { protocol = known.Protocol, status = known.Status })
-                : Problem(HttpStatusCode.NotFound, "TICKET_NOT_FOUND");
+                ? Answer(HttpStatusCode.OK, new { protocol = known.Protocol, status = known.Status, title = known.Title })
+                : Problem(HttpStatusCode.NotFound, "RESOURCE_NOT_FOUND");
         return await OpenAsync(request, cancellation);
     }
 
@@ -95,7 +97,7 @@ public sealed class FakeSupportFlow : HttpMessageHandler
             throw new HttpRequestException("reset");
         }
 
-        return Answer(HttpStatusCode.Created, new { protocol = ticket.Protocol, status = ticket.Status });
+        return Answer(HttpStatusCode.Created, new { protocol = ticket.Protocol, status = ticket.Status, title = ticket.Title });
     }
 
     private static HttpResponseMessage Problem(HttpStatusCode status, string code) => Answer(status, new { code });

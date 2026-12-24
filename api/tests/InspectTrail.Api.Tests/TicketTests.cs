@@ -1,11 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Data;
 using InspectTrail.Api.Tickets;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -333,6 +335,135 @@ public sealed class TicketTests(ApiFixture fixture) : IAsyncLifetime
         time.Ahead += TimeSpan.FromMinutes(6);
         Assert.False(await WorkAsync());
         Assert.Equal("InProgress", (await OnlyAsync()).GetProperty("remoteStatus").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Photo_lost_between_two_attempts_does_not_block_anything(bool firstArrived)
+    {
+        var equipment = await EquipmentAsync();
+        var document = await phone.InspectAsync(equipment, failed: true);
+        var photo = phone.AddPhoto(document);
+        await phone.SendAsync(document);
+        supportFlow.LoseNextAnswer = true;
+        await WorkAsync();
+        if (!firstArrived) supportFlow.Tickets.Clear();
+        await fixture.DeleteStoredFileAsync(document["inspectionId"]!.GetValue<Guid>(), photo);
+        time.Ahead += TimeSpan.FromMinutes(1);
+
+        await WorkAsync();
+
+        Assert.Equal(firstArrived ? "attention" : "opened", (await OnlyAsync()).GetProperty("state").GetString());
+        Assert.Equal(firstArrived ? 1 : 0, Assert.Single(supportFlow.Tickets).Photos);
+        await FailAsync(equipment);
+        await WorkAsync();
+        Assert.Contains(await ListAsync(), t => t.GetProperty("state").GetString() == "opened");
+        Assert.DoesNotContain(await ListAsync(), t => t.GetProperty("state").GetString() == "waiting");
+    }
+
+    [Fact]
+    public async Task Wrong_address_does_not_make_tickets_disappear()
+    {
+        await FailAsync(await EquipmentAsync());
+        await WorkAsync();
+        supportFlow.WrongAddress = true;
+        time.Ahead += TimeSpan.FromMinutes(6);
+
+        await WorkAsync();
+
+        Assert.Equal("Open", (await OnlyAsync()).GetProperty("remoteStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Ticket_that_SupportFlow_lost_can_be_opened_again()
+    {
+        await FailAsync(await EquipmentAsync());
+        await WorkAsync();
+        supportFlow.Tickets.Clear();
+        time.Ahead += TimeSpan.FromMinutes(6);
+        await WorkAsync();
+        var gone = await OnlyAsync();
+        Assert.Equal("NotFound", gone.GetProperty("remoteStatus").GetString());
+
+        await CatalogDriver.OkAsync(catalog.PostAsync($"/tickets/{gone.GetProperty("id").GetGuid()}/retry"));
+        await WorkAsync();
+
+        Assert.Single(supportFlow.Tickets);
+        Assert.Equal("Open", (await OnlyAsync()).GetProperty("remoteStatus").GetString());
+    }
+
+    [Fact]
+    public async Task Number_used_again_by_a_recreated_SupportFlow_is_another_ticket()
+    {
+        var pump = await EquipmentAsync("Pump");
+        await FailAsync(pump);
+        await WorkAsync();
+        supportFlow.Tickets.Clear();
+        await FailAsync(await EquipmentAsync("Fan"));
+        await WorkAsync();
+        Assert.Equal("SF-000001", Assert.Single(supportFlow.Tickets).Protocol);
+        supportFlow.Tickets[0].Status = "InProgress";
+
+        await FailAsync(pump);
+        await WorkAsync();
+
+        Assert.Equal(2, supportFlow.Tickets.Count);
+        Assert.Contains("Pump", supportFlow.Tickets[1].Description, StringComparison.Ordinal);
+        time.Ahead += TimeSpan.FromMinutes(6);
+        for (var i = 0; i < 4; i++) await WorkAsync();
+        var shown = (await ListAsync()).Select(t =>
+            (t.GetProperty("equipmentName").GetString(), t.GetProperty("remoteStatus").GetString())).ToHashSet();
+        Assert.Equal([("Pump", "Open"), ("Fan", "InProgress"), ("Pump", "NotFound")], shown);
+    }
+
+    [Fact]
+    public async Task Oldest_waiting_ticket_never_falls_off_the_list()
+    {
+        await FailAsync(await EquipmentAsync("Forgotten"));
+        await fixture.InDatabaseAsync(async db =>
+        {
+            var waiting = await db.FailureTickets.AsNoTracking().SingleAsync(Cancellation);
+            var item = await db.Set<ChecklistItem>().AsNoTracking().SingleAsync(i => i.Id == waiting.ItemId, Cancellation);
+            for (var i = 1; i <= 200; i++)
+            {
+                var other = new ChecklistItem
+                {
+                    Id = Guid.NewGuid(),
+                    VersionId = item.VersionId,
+                    ItemKey = Guid.NewGuid(),
+                    Position = i + 1,
+                    Prompt = "x",
+                    Kind = item.Kind,
+                    Required = true,
+                    PhotoOnFailure = false,
+                    Critical = true
+                };
+                db.Add(other);
+                db.Add(new FailureTicket
+                {
+                    Id = Guid.NewGuid(),
+                    InspectionId = waiting.InspectionId,
+                    ItemId = other.Id,
+                    EquipmentId = waiting.EquipmentId,
+                    ItemKey = other.ItemKey,
+                    CreatedAt = waiting.CreatedAt.AddMinutes(i),
+                    NextAttemptAt = waiting.CreatedAt,
+                    State = TicketState.Opened,
+                    Protocol = $"SF-{i}"
+                });
+            }
+
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE checklist_items DISABLE TRIGGER checklist_items_published", Cancellation);
+            await db.SaveChangesAsync(Cancellation);
+        }, api);
+
+        var list = await catalog.ReadAsync("/tickets");
+
+        Assert.Equal("waiting", list.GetProperty("items")[0].GetProperty("state").GetString());
+        Assert.Equal(200, list.GetProperty("items").GetArrayLength());
+        Assert.Equal((1, true), (list.GetProperty("unopened").GetInt32(), list.GetProperty("hasMore").GetBoolean()));
     }
 
     [Fact]

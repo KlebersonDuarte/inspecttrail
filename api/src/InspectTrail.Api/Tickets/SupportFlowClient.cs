@@ -4,8 +4,11 @@ using System.Text.Json;
 
 namespace InspectTrail.Api.Tickets;
 
-public sealed record RemoteTicket(string Protocol, string Status)
+public sealed record RemoteTicket(string Protocol, string Status, string Title)
 {
+    /// <summary>Our own word for a ticket that SupportFlow no longer has.</summary>
+    public const string Gone = "NotFound";
+
     public bool IsActive => Status is "Open" or "InProgress";
 }
 
@@ -29,6 +32,7 @@ public sealed class SupportFlowSession
 public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings settings, SupportFlowSession session)
 {
     public const string SignInRefused = "SIGN_IN_REFUSED";
+    private const string TicketMissing = "RESOURCE_NOT_FOUND";
 
     public async Task<int?> FindCategoryAsync(CancellationToken cancellation)
     {
@@ -39,6 +43,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
             .Select(c => (int?)c.GetProperty("id").GetInt32()).FirstOrDefault());
     }
 
+    /// <summary>Any other 404 comes from a wrong address or from a proxy, and says nothing about the ticket.</summary>
     public async Task<RemoteTicket?> FindAsync(string protocol, CancellationToken cancellation)
     {
         try
@@ -47,7 +52,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
                 () => new(HttpMethod.Get, $"api/v1/tickets/{Uri.EscapeDataString(protocol)}"), cancellation);
             return ReadTicket(ticket);
         }
-        catch (SupportFlowRefusedException e) when (e.Status == HttpStatusCode.NotFound)
+        catch (SupportFlowRefusedException e) when (e is { Status: HttpStatusCode.NotFound, Code: TicketMissing })
         {
             return null;
         }
@@ -158,7 +163,9 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
     }
 
     private static RemoteTicket ReadTicket(JsonDocument answer) => Read(answer, root =>
-        new RemoteTicket(root.GetProperty("protocol").GetString()!, root.GetProperty("status").GetString()!));
+        new RemoteTicket(
+            root.GetProperty("protocol").GetString()!, root.GetProperty("status").GetString()!,
+            root.GetProperty("title").GetString()!));
 
     private static T Read<T>(JsonDocument answer, Func<JsonElement, T> read)
     {
