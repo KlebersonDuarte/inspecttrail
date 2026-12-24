@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_catalog.dart';
 import 'open_panel.dart';
+import 'tap.dart';
 
 /// What happens when two things happen at once: other people, late answers,
 /// another window size and a person who does not wait.

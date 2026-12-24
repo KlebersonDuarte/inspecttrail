@@ -31,13 +31,6 @@ Future<FakeCatalog> openPanel(
   return server;
 }
 
-Future<void> tap(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
-  await tester.pumpAndSettle();
-  await tester.tap(finder);
-  await tester.pumpAndSettle();
-}
-
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
 /// Holds the answers that match, until the test lets them go.

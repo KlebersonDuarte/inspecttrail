@@ -20,6 +20,7 @@ import 'contrast.dart';
 import 'fake_catalog.dart';
 import 'fakes.dart';
 import 'open_panel.dart';
+import 'tap.dart';
 
 final _mouse = TargetPlatformVariant.only(TargetPlatform.windows);
 
@@ -697,6 +698,26 @@ void main() {
       expect(hung('i2'), findsNothing);
       await tap(tester, find.text('All'));
       expect(hung('i2'), findsOneWidget);
+    });
+
+    testWidgets('a double click opens a dialog and leaves it open', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+      final button = tester.getCenter(find.text('Approve'));
+      final confirm = find.text('Approve inspection');
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(confirm, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(confirm, findsOneWidget);
+      expect(server.changes, isEmpty);
+
+      await tester.tapAt(button);
+      await tester.pumpAndSettle();
+      expect(confirm, findsNothing);
     });
 
     testWidgets('a double tap approves once', (tester) async {

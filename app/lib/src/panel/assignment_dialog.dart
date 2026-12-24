@@ -19,6 +19,7 @@ Future<DateTime?> pickDueDate(
   lastDate: addDays(today, 730),
   initialDate: initial == null || initial.isBefore(today) ? today : initial,
   helpText: 'Inspection due on',
+  builder: (_, child) => SettlingDialog(child: child!),
 );
 
 Future<bool> assignEquipment(

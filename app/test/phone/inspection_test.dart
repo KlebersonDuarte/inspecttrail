@@ -17,17 +17,11 @@ import 'package:inspecttrail/src/phone/store/phone_database.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../contrast.dart';
+import '../tap.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
-  }
-
   Finder field(String label) => find.widgetWithText(TextField, label);
   Finder shelf(String label) => find.widgetWithText(FilledButton, label);
 
