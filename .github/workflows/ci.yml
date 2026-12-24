@@ -62,12 +62,21 @@ jobs:
         env:
           GOOGLE_SERVICES: ${{ secrets.GOOGLE_SERVICES }}
         run: if [ -n "$GOOGLE_SERVICES" ]; then printf '%s' "$GOOGLE_SERVICES" > android/app/google-services.json; fi
-      - run: flutter build apk --debug --target-platform android-arm64,android-x64 --dart-define-from-file config/local.json
+      - name: Signing key, absent in forks
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: |
+          if [ -n "$RELEASE_KEY" ]; then
+            base64 -d <<<"$RELEASE_KEY" > "$RUNNER_TEMP/release.keystore"
+            echo "RELEASE_KEY_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+      - run: flutter build apk --target-platform android-arm64,android-x64 --dart-define-from-file config/local.json
+        env:
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'pull_request'
         with:
-          name: inspecttrail-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          name: inspecttrail-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 3
 
   verifier:
@@ -92,7 +101,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait --wait-timeout 180
-      - run: docker build --target verify -t inspecttrail-verify .
       - run: ./scripts/smoke.sh
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
