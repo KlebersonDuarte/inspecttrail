@@ -43,7 +43,7 @@ services:
       Jwt__Key: ${SUPPORTFLOW_JWT_KEY:-LocalDemonstrationKeyOnlyLocalDemonstrationKeyOnly00}
       Hosting__HttpsAtIngress: "true"
       Logging__LogLevel__Microsoft: Warning
-    ports: ["127.0.0.1:5090:8080"]
+    ports: ["127.0.0.1:${SUPPORTFLOW_PORT:-5090}:8080"]
     volumes:
       - supportflow-files:/attachments
     cap_drop: [ALL]

@@ -36,6 +36,7 @@ builder.WebHost.ConfigureKestrel(server => server.AddServerHeader = false);
 builder.Services.AddDbContext<InspectTrailDb>((services, options) =>
     options.UseInspectTrail(services.GetRequiredService<IConfiguration>().RequireConnection()));
 builder.Services.AddAccess(firebase);
+builder.Services.AddDemoSignIn();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEvidence();
 builder.Services.AddReports();
@@ -75,6 +76,7 @@ api.MapEvidence();
 api.MapTickets();
 api.MapNotifications();
 app.MapServerKey();
+app.MapDemoSignIn(firebase);
 app.MapPanel();
 
 if (firebase.UsesEmulator && app.Configuration["Demo:Password"] is { Length: > 0 } demoPassword)

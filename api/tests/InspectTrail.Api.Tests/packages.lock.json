@@ -840,6 +840,14 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "Yarp.ReverseProxy": {
+        "type": "Transitive",
+        "resolved": "2.3.0",
+        "contentHash": "gxtkN3a+9biu9V9Zd5NaTO6VZWXAnS2mhQ0R/VXmSPoTuiQNZsakKikrKpDtKxrL5nUYzbRsHtl40WNq+ZBKKg==",
+        "dependencies": {
+          "System.IO.Hashing": "8.0.0"
+        }
+      },
       "inspecttrail.api": {
         "type": "Project",
         "dependencies": {
@@ -849,7 +857,8 @@
           "Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore": "[10.0.16, )",
           "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
           "QRCoder": "[1.10.0, )",
-          "QuestPDF": "[2026.9.2, )"
+          "QuestPDF": "[2026.9.2, )",
+          "Yarp.ReverseProxy": "[2.3.0, )"
         }
       }
     }

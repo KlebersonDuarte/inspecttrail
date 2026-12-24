@@ -9,7 +9,7 @@ import 'sign_in_service.dart';
 /// notifications only work with the default one.
 Future<SignInService> openSignIn(AppKind kind) async {
   // Without this, a page reload sends the local session to the real service.
-  FirebaseAuth.persistWebEmulatorOrigin = Environment.authEmulator.isNotEmpty;
+  FirebaseAuth.persistWebEmulatorOrigin = Environment.usesDemoSignIn;
   final app = await Firebase.initializeApp(
     name: kind == AppKind.technician ? 'sign-in' : null,
     options: const FirebaseOptions(
@@ -20,11 +20,10 @@ Future<SignInService> openSignIn(AppKind kind) async {
     ),
   );
   final auth = FirebaseAuth.instanceFor(app: app);
-  if (Environment.authEmulator.isNotEmpty) {
-    final emulator = Uri.parse('http://${Environment.authEmulator}');
+  if (Environment.usesDemoSignIn) {
     await auth.useAuthEmulator(
-      emulator.host,
-      emulator.port,
+      Environment.server.host,
+      Environment.server.port,
       automaticHostMapping: false,
     );
   }

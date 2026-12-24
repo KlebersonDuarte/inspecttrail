@@ -18,7 +18,7 @@ final httpClientProvider = Provider<http.Client>((ref) {
 
 final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(
-    baseUrl: Uri.parse(Environment.apiUrl),
+    baseUrl: Environment.server,
     client: ref.watch(httpClientProvider),
     token: ref.watch(signInServiceProvider).token,
   ),

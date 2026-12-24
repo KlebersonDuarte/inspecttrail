@@ -3,5 +3,5 @@
   "FIREBASE_PROJECT_ID": "demo-inspecttrail",
   "FIREBASE_API_KEY": "local-emulator",
   "FIREBASE_APP_ID": "1:1:web:1",
-  "AUTH_EMULATOR": "127.0.0.1:9099"
+  "DEMO_SIGN_IN": true
 }

@@ -7,7 +7,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-admin}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-local-owner}
       APP_PASSWORD: ${APP_PASSWORD:-local-app}
-    ports: ["127.0.0.1:55433:5432"]
     volumes:
       - database:/var/lib/postgresql
       - ./api/database/create-users.sh:/docker-entrypoint-initdb.d/create-users.sh:ro
@@ -22,7 +21,6 @@ services:
       context: .
       dockerfile: sign-in-emulator/Dockerfile
     init: true
-    ports: ["127.0.0.1:9099:9099"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:9099').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 3s
@@ -63,7 +61,7 @@ services:
       Firebase__ProjectId: demo-inspecttrail
       FIREBASE_AUTH_EMULATOR_HOST: sign-in:9099
       Demo__Password: ${DEMO_PASSWORD:-inspect-demo}
-    ports: ["127.0.0.1:5080:8080"]
+    ports: ["127.0.0.1:${INSPECTTRAIL_PORT:-5080}:8080"]
     read_only: true
     tmpfs: [/tmp]
     volumes:

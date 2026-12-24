@@ -116,6 +116,12 @@ docker compose up -d --build --wait
 
 Open <http://127.0.0.1:5080>. The first build downloads Flutter and takes several minutes.
 
+If Docker says that the port is not available, choose another one. Windows sometimes reserves ports when it starts.
+
+```powershell
+$env:INSPECTTRAIL_PORT = 5180; docker compose up -d --wait
+```
+
 | Account | Password | Access |
 |---|---|---|
 | `carla@demo.test` | `inspect-demo` | Supervisor panel |
@@ -132,11 +138,10 @@ Each pull request builds a debug APK, available as the `inspecttrail-debug-apk` 
 
 ```powershell
 adb reverse tcp:5080 tcp:5080
-adb reverse tcp:9099 tcp:9099
 adb install app-debug.apk
 ```
 
-`adb reverse` lets the phone reach the services of the computer without opening them to the network.
+`adb reverse` lets the phone reach the server of the computer without opening it to the network. With another port on the computer, change only the second number.
 
 ## Repair tickets
 

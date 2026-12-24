@@ -1,6 +1,8 @@
 using System.Net;
 using InspectTrail.Api.Access;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace InspectTrail.Api.Tests;
@@ -55,6 +57,17 @@ public sealed class ServiceTests(ApiFixture fixture)
         Assert.Contains("frame-ancestors 'none'", policy);
         Assert.DoesNotContain("127.0.0.1", policy);
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
+    }
+
+    [Fact]
+    public async Task Demonstration_sign_in_does_not_exist_in_production()
+    {
+        using var client = fixture.Api.CreateClient();
+        using var response = await client.PostAsync(
+            "/identitytoolkit.googleapis.com/v1/accounts:signUp", null, Cancellation);
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.DoesNotContain(fixture.Api.Services.GetRequiredService<EndpointDataSource>().Endpoints,
+            endpoint => endpoint.DisplayName?.Contains("googleapis", StringComparison.Ordinal) == true);
     }
 
     [Theory]
