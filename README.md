@@ -219,6 +219,21 @@ A notification carries the equipment code, the date, how many inspections are op
 
 The last six leave records named "Smoke", "Load" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
 
+Measured on 2026-12-24, on one Windows computer with Docker Desktop:
+
+| Check | Result |
+|---|---|
+| 20 phones sending for 40 seconds | 7,109 inspections, each with its receipt. 95% took at most 144 ms, and the goal was 500 ms |
+| Memory of the whole environment, without SupportFlow | About 0.6 GB, and the goal was 2 GB |
+| OWASP ZAP, 21,283 requests | No high finding, and no request broke the server |
+
+What the scan still reports, and why it stays:
+
+- **Inline styles allowed (medium).** Flutter for the web creates its styles while it runs. Inline scripts are refused.
+- **Text returned as it was typed (low).** The API answers JSON that no browser opens as a page, the panel draws text instead of HTML, and the printed label escapes it.
+- **`X-Powered-By` header (low).** It comes from the sign-in emulator, which exists only in the demonstration.
+- **Timestamps (low).** They are the numbers that the test puts in the names it creates.
+
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 
 If Smart App Control blocks Flutter's shader compiler on Windows, use `flutter test --no-test-assets` or the Docker command.
