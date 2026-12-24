@@ -214,9 +214,10 @@ A notification carries the equipment code, the date, how many inspections are op
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 | `./scripts/tickets.sh` | root | With the real SupportFlow: it stops, an answer is lost, and exactly one ticket exists |
 | `./scripts/load.sh` | root | 20 phones send sealed inspections at the same time, and the memory of each container |
+| `./scripts/scan.sh` | root | OWASP ZAP attacks every request that the system uses: nothing breaks and there is no high finding |
 | `./scripts/capture.sh` | root | With the encrypted connection: no answer or token can be read between the phone and the server |
 
-The last five leave records named "Smoke", "Load" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+The last six leave records named "Smoke", "Load" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
 
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 

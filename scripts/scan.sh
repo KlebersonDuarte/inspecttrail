@@ -19,9 +19,10 @@ printf 'proxy = "http://127.0.0.1:%s"\n' "$port" >"$work/.curlrc"
 CURL_HOME=$work API_URL=$target "$(dirname "$0")/smoke.sh" | tail -1
 
 ask "ascan/action/setOptionThreadPerHost/?Integer=4" >/dev/null
-ask "ascan/action/setOptionMaxScanDurationInMins/?Integer=${SCAN_MINUTES:-20}" >/dev/null
+ask "ascan/action/setOptionMaxScanDurationInMins/?Integer=${SCAN_MINUTES:-40}" >/dev/null
+ask "ascan/action/setOptionMaxRuleDurationInMins/?Integer=1" >/dev/null
 # Rules for databases that the project does not have.
-ask "ascan/action/disableScanners/?ids=40019,40020,40021,40024,40027" >/dev/null
+ask "ascan/action/disableScanners/?ids=40019,40020,40021,40027" >/dev/null
 # Files of the panel, and the emulator that exists only in the demonstration.
 ask "ascan/action/excludeFromScan/?regex=$target/(identitytoolkit|assets|canvaskit|fonts|firebase|main.dart).*" >/dev/null
 ask "ascan/action/scan/?url=$target/&recurse=true" >/dev/null
