@@ -46,10 +46,15 @@ public sealed class CatalogDriver(HttpClient client) : IDisposable
     }
 
     public async Task<JsonElement> SaveDraftAsync(Guid checklist, int version, params object[] items) =>
-        await OkAsync(PutAsync($"/checklists/{checklist}/draft", new { version, items }));
+        await OkAsync(PutAsync($"/checklists/{checklist}/draft",
+            new { version, revision = await RevisionAsync(checklist), items }));
 
     public async Task<JsonElement> PublishAsync(Guid checklist, int version) =>
-        await OkAsync(PostAsync($"/checklists/{checklist}/publish", new { version }));
+        await OkAsync(PostAsync($"/checklists/{checklist}/publish",
+            new { version, revision = await RevisionAsync(checklist) }));
+
+    public async Task<string?> RevisionAsync(Guid checklist) =>
+        (await ReadAsync($"/checklists/{checklist}")).GetProperty("draftRevision").GetString();
 
     public async Task<Guid> EquipmentAsync(string name = "Extinguisher", Guid? checklist = null, Guid? site = null) =>
         await CreatedIdAsync(PostAsync("/equipment", new

@@ -5,11 +5,12 @@ using Microsoft.EntityFrameworkCore;
 namespace InspectTrail.Api.Checklists;
 
 public sealed record ChecklistInput(string? Name);
-public sealed record PublishInput(int Version);
-public sealed record DraftInput(int Version, List<DraftItemInput>? Items);
+public sealed record PublishInput(int Version, string? Revision);
+public sealed record DraftInput(int Version, string? Revision, List<DraftItemInput>? Items);
 
 public sealed record ChecklistSummary(Guid Id, string Name, int? PublishedVersion, bool HasDraft, int EquipmentCount);
-public sealed record ChecklistDetails(Guid Id, string Name, int NextVersion, IEnumerable<VersionDetails> Versions);
+public sealed record ChecklistDetails(
+    Guid Id, string Name, int NextVersion, string? DraftRevision, IEnumerable<VersionDetails> Versions);
 public sealed record VersionDetails(int Number, DateTimeOffset? PublishedAt, IEnumerable<ItemDetails> Items);
 
 public sealed record ItemDetails(
@@ -63,6 +64,11 @@ public static class ChecklistEndpoints
         if (DraftItemInput.Validate(items, knownKeys) is { } problem) return problem;
 
         var draft = checklist.Draft;
+        // The answer to the same save can have been lost on the way.
+        if (input.Revision != draft?.Revision)
+            return draft is not null && DraftItemInput.AreIn(items, draft)
+                ? Results.Ok(Describe(checklist))
+                : DraftChanged();
         if (draft is null)
         {
             draft = new ChecklistVersion
@@ -92,6 +98,7 @@ public static class ChecklistEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         if (await LockAsync(id, db, cancellation) is not { } checklist) return Problems.NotFound();
         if (input.Version != checklist.NextNumber) return VersionAlreadyPublished();
+        if (input.Revision != checklist.Draft?.Revision) return DraftChanged();
         if (checklist.Draft is not { Items.Count: > 0 } draft)
             return Problems.Create(StatusCodes.Status409Conflict, "draft_empty", "Add at least one item before publishing.");
         if (DraftItemInput.LimitPhotos(draft.Items.Count(item => item.PhotoOnFailure)).Problem is { } problem) return problem;
@@ -117,8 +124,11 @@ public static class ChecklistEndpoints
         Problems.Create(StatusCodes.Status409Conflict, "version_already_published",
             "This version was already published. Open the checklist again to edit the next one.");
 
+    private static IResult DraftChanged() => Problems.Create(StatusCodes.Status409Conflict, "draft_changed",
+        "Someone else changed this draft after you opened it.");
+
     private static ChecklistDetails Describe(Checklist checklist) => new(
-        checklist.Id, checklist.Name, checklist.NextNumber,
+        checklist.Id, checklist.Name, checklist.NextNumber, checklist.Draft?.Revision,
         checklist.Versions.OrderByDescending(v => v.Number).Select(v => new VersionDetails(
             v.Number, v.PublishedAt,
             v.Items.OrderBy(i => i.Position).Select(i => new ItemDetails(

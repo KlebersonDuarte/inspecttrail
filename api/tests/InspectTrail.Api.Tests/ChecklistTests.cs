@@ -49,14 +49,50 @@ public sealed class ChecklistTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Draft_changed_by_someone_else_is_neither_erased_nor_published()
+    {
+        using var ana = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var bruno = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await ana.ChecklistAsync(published: false);
+        await ana.SaveDraftAsync(id, 1, CatalogDriver.PassFail("A"));
+        var seen = await ana.RevisionAsync(id);
+        await bruno.SaveDraftAsync(id, 1, CatalogDriver.PassFail("B"));
+
+        using var published = await ana.PostAsync($"/checklists/{id}/publish", new { version = 1, revision = seen });
+        using var saved = await ana.PutAsync($"/checklists/{id}/draft",
+            new { version = 1, revision = seen, items = new[] { CatalogDriver.PassFail("C") } });
+        using var withoutRevision = await ana.PutAsync($"/checklists/{id}/draft",
+            new { version = 1, items = new[] { CatalogDriver.PassFail("C") } });
+
+        foreach (var refused in new[] { published, saved, withoutRevision })
+            await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "draft_changed");
+        Assert.Equal(["B"], Prompts(Version(await ana.ReadAsync($"/checklists/{id}"), 1)));
+    }
+
+    [Fact]
+    public async Task Save_repeated_after_a_lost_answer_is_accepted()
+    {
+        using var api = await CatalogDriver.ForSupervisorAsync(fixture);
+        var id = await api.ChecklistAsync(published: false);
+        var request = new { version = 1, items = new[] { CatalogDriver.PassFail(" A "), CatalogDriver.PassFail("B") } };
+
+        var first = await CatalogDriver.OkAsync(api.PutAsync($"/checklists/{id}/draft", request));
+        var second = await CatalogDriver.OkAsync(api.PutAsync($"/checklists/{id}/draft", request));
+
+        Assert.Equal(first.GetRawText(), second.GetRawText());
+    }
+
+    [Fact]
     public async Task Simultaneous_publications_create_one_version()
     {
         using var api = await CatalogDriver.ForSupervisorAsync(fixture);
         var id = await api.ChecklistAsync(published: false);
         await api.SaveDraftAsync(id, 1, CatalogDriver.PassFail("A"));
 
+        var revision = await api.RevisionAsync(id);
+
         var answers = await Task.WhenAll(Enumerable.Range(0, 6)
-            .Select(_ => api.PostAsync($"/checklists/{id}/publish", new { version = 1 })));
+            .Select(_ => api.PostAsync($"/checklists/{id}/publish", new { version = 1, revision })));
 
         Assert.Single(answers, a => a.StatusCode == HttpStatusCode.OK);
         foreach (var refused in answers.Where(a => a.StatusCode != HttpStatusCode.OK))
@@ -101,7 +137,8 @@ public sealed class ChecklistTests(ApiFixture fixture)
             WHERE version_id IN (SELECT id FROM checklist_versions WHERE checklist_id = @p0)
             """, checklist);
 
-        using var refused = await supervisor.PostAsync($"/checklists/{checklist}/publish", new { version = 1 });
+        using var refused = await supervisor.PostAsync($"/checklists/{checklist}/publish",
+            new { version = 1, revision = await supervisor.RevisionAsync(checklist) });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
     }
@@ -113,7 +150,8 @@ public sealed class ChecklistTests(ApiFixture fixture)
         var id = await api.ChecklistAsync(published: false);
         using var withoutDraft = await api.PostAsync($"/checklists/{id}/publish", new { version = 1 });
         await api.SaveDraftAsync(id, 1);
-        using var withoutItems = await api.PostAsync($"/checklists/{id}/publish", new { version = 1 });
+        using var withoutItems = await api.PostAsync($"/checklists/{id}/publish",
+            new { version = 1, revision = await api.RevisionAsync(id) });
 
         await ProblemAssert.IsAsync(withoutDraft, HttpStatusCode.Conflict, "draft_empty");
         await ProblemAssert.IsAsync(withoutItems, HttpStatusCode.Conflict, "draft_empty");

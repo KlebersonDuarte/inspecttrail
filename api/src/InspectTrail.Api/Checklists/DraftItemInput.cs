@@ -43,6 +43,17 @@ public sealed record DraftItemInput(
         return validation.Problem;
     }
 
+    public static bool AreIn(IReadOnlyList<DraftItemInput> items, ChecklistVersion draft)
+    {
+        var saved = draft.Items.OrderBy(i => i.Position).ToList();
+        return items.Count == saved.Count && items.Zip(saved).All(pair => pair.First.IsIn(pair.Second));
+    }
+
+    private bool IsIn(ChecklistItem saved) =>
+        (ItemKey is null || ItemKey == saved.ItemKey) && Prompt!.Trim() == saved.Prompt && Kind == saved.Kind &&
+        Required == saved.Required && Minimum == saved.Minimum && Maximum == saved.Maximum &&
+        Unit?.Trim() == saved.Unit && PhotoOnFailure == saved.PhotoOnFailure && Critical == saved.Critical;
+
     public ChecklistItem ToItem(Guid versionId, int position) => new()
     {
         Id = Guid.CreateVersion7(),

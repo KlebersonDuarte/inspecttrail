@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+
 namespace InspectTrail.Api.Checklists;
 
 public enum ItemKind
@@ -24,6 +26,10 @@ public sealed class ChecklistVersion
     public required int Number { get; init; }
     public DateTimeOffset? PublishedAt { get; set; }
     public List<ChecklistItem> Items { get; } = [];
+
+    /// <summary>Different after each save, because the items are created again.</summary>
+    public string Revision => Convert.ToHexStringLower(SHA256.HashData(
+        [.. Items.OrderBy(i => i.Position).SelectMany(i => i.Id.ToByteArray())]))[..16];
 }
 
 public sealed class ChecklistItem
