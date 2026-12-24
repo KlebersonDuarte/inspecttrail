@@ -64,6 +64,7 @@ namespace InspectTrail.Api.Data.Migrations
                 END $$;
 
                 REVOKE INSERT, UPDATE ON deletions FROM inspecttrail_app;
+                REVOKE UPDATE ON receipts FROM inspecttrail_app;
                 """);
         }
 
@@ -94,6 +95,7 @@ namespace InspectTrail.Api.Data.Migrations
                   END IF;
                   RAISE EXCEPTION 'A received inspection cannot change.' USING ERRCODE = 'restrict_violation';
                 END $$;
+                GRANT UPDATE ON receipts TO inspecttrail_app;
                 """);
 
             migrationBuilder.DropTable(

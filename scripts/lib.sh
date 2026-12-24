@@ -1,6 +1,7 @@
 # Shared by the scripts that check the complete system.
 api=${API_URL:-http://127.0.0.1:${INSPECTTRAIL_PORT:-5080}}
-password=${DEMO_PASSWORD:-inspect-demo}
+saved_password=$([[ -f .env ]] && sed -n 's/^DEMO_PASSWORD=//p' .env | tr -d '\r')
+password=${DEMO_PASSWORD:-${saved_password:-inspect-demo}}
 failures=0
 
 check() {

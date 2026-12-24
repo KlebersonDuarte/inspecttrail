@@ -1,7 +1,12 @@
 name: inspecttrail
 
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   postgres:
+    logging: *logs
     image: postgres:18.7-alpine
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-admin}
@@ -17,6 +22,7 @@ services:
       retries: 20
 
   sign-in:
+    logging: *logs
     build:
       context: .
       dockerfile: sign-in-emulator/Dockerfile
@@ -28,6 +34,7 @@ services:
       retries: 30
 
   storage:
+    logging: *logs
     image: mcr.microsoft.com/azure-storage/azurite:3.38.0
     command: [azurite-blob, --blobHost, 0.0.0.0, --location, /data, --skipApiVersionCheck, --disableTelemetry]
     volumes:
@@ -51,6 +58,7 @@ services:
       postgres: { condition: service_healthy }
 
   api:
+    logging: *logs
     image: inspecttrail-api
     build: .
     environment:

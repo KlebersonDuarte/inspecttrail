@@ -309,6 +309,7 @@ public sealed class RetentionTests(ApiFixture fixture) : IAsyncLifetime
     [InlineData("INSERT INTO deletions (inspection_id, deleted_at) VALUES (gen_random_uuid(), now())")]
     [InlineData("UPDATE deletions SET files_deleted_at = now()")]
     [InlineData("DELETE FROM deletions")]
+    [InlineData("UPDATE receipts SET key_id = 'x'")]
     public Task Server_cannot_delete_or_pretend_that_it_did(string sql) => fixture.InDatabaseAsync(async db =>
     {
         var refused = await Assert.ThrowsAsync<PostgresException>(
