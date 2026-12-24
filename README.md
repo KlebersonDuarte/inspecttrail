@@ -8,7 +8,7 @@ All companies, people and equipment are fictitious.
 
 ## Status
 
-Under construction, in parts.
+Complete, built in parts.
 
 | Part | Scope | State |
 |---|---|---|
@@ -19,7 +19,7 @@ Under construction, in parts.
 | 5 | Photos, signature, seal and independent verifier in Rust | Ready |
 | 6 | Review, correction and PDF report | Ready |
 | 7 | SupportFlow tickets, notifications and sending with the app closed | Ready |
-| 8 | Final tests and release | Next |
+| 8 | Final review, retention, load and security tests, signed release | Ready |
 
 ## How it fits together
 
@@ -132,6 +132,24 @@ These accounts exist only in the local emulator. The API refuses to start if the
 
 Stop it with `docker compose down`. Add `-v` to delete the local database too.
 
+## Accounts
+
+Outside the demonstration, the account and its password are created in Firebase. These commands give it a role, or take the access away at once:
+
+```powershell
+docker compose exec api dotnet InspectTrail.Api.dll add-user <firebase-uid> technician "Name on the reports"
+docker compose exec api dotnet InspectTrail.Api.dll deactivate-user <firebase-uid>
+docker compose exec api dotnet InspectTrail.Api.dll activate-user <firebase-uid>
+```
+
+## Encrypted connection
+
+```powershell
+docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+```
+
+Everything answers at <https://localhost:5443>, and the port without encryption closes. [Caddy](https://caddyserver.com) issues the certificate with its own authority, so the browser warns once. A public server uses the same file with its domain in `https/Caddyfile` and without `tls internal`: Caddy then gets a certificate that phones already trust.
+
 ## Delete expired inspections
 
 Answers, photos, names and signatures should not stay forever. The period is a decision of whoever uses the system, so there is no default. This command shows what is older than five years:
@@ -144,14 +162,16 @@ Nothing is deleted until you add `delete-expired --confirm` at the end. An inspe
 
 ## Technician app
 
-Each pull request builds a debug APK, available as the `inspecttrail-debug-apk` artifact of its CI run. With a phone or an emulator connected:
+The signed APK is in the [releases](https://github.com/KlebersonDuarte/inspecttrail/releases). CI also builds one for each pull request, as the `inspecttrail-apk` artifact. With a phone or an emulator connected:
 
 ```powershell
 adb reverse tcp:5080 tcp:5080
-adb install app-debug.apk
+adb install -r app-release.apk
 ```
 
-`adb reverse` lets the phone reach the server of the computer without opening it to the network. With another port on the computer, change only the second number.
+`adb reverse` lets the phone reach the server of the computer without opening it to the network. With another port on the computer, change only the second number. This APK talks only to that address. For a real server, build it with a file like `app/config/local.json` whose `API_URL` uses HTTPS: any other address is refused.
+
+Every release is signed with the same key, so an update keeps the drafts on the phone. The key is not in Git. CI reads it from the `RELEASE_KEY` and `RELEASE_KEY_PASSWORD` secrets, and a fork without them signs with the debug key of its own machine.
 
 ## Repair tickets
 
@@ -163,7 +183,7 @@ With SupportFlow in the folder next to this one:
 docker compose -f compose.yaml -f compose.supportflow.yaml up -d --build --wait
 ```
 
-SupportFlow answers at <http://127.0.0.1:5090>. Its SQL Server needs about 2 GB of memory. Without this second file everything else works and no ticket is sent.
+SupportFlow answers at <http://127.0.0.1:5090>. Its SQL Server needs about 2 GB of memory. Without this second file everything else works and no ticket is sent. To stop everything, repeat both files: `docker compose -f compose.yaml -f compose.supportflow.yaml down`.
 
 ## Notifications
 
@@ -178,7 +198,9 @@ They need a Firebase project, on the free plan. Without one, the app and the ser
 docker compose -f compose.yaml -f compose.notifications.yaml up -d --build --wait
 ```
 
-A notification carries the equipment code, the date and two identifiers. It has no names of people and no answers. An app that was force-stopped in the Android settings gets nothing until it is opened again.
+To have tickets and notifications together, name the three files in the same command. On Linux, the container reads the key as another user: `chmod 644 secrets/notifications.json`.
+
+A notification carries the equipment code, the date, how many inspections are open and two identifiers. It has no names of people and no answers. An app that was force-stopped in the Android settings gets nothing until it is opened again.
 
 ## Tests
 
@@ -191,8 +213,10 @@ A notification carries the equipment code, the date and two identifiers. It has 
 | `flutter test test_system` | `app` | The code of the phone against the running API: 20 sealed offline inspections, with photos, arrive exactly once while requests are lost and the API restarts |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 | `./scripts/tickets.sh` | root | With the real SupportFlow: it stops, an answer is lost, and exactly one ticket exists |
+| `./scripts/load.sh` | root | 20 phones send sealed inspections at the same time, and the memory of each container |
+| `./scripts/capture.sh` | root | With the encrypted connection: no answer or token can be read between the phone and the server |
 
-The last three leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+The last five leave records named "Smoke", "Load" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
 
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 
