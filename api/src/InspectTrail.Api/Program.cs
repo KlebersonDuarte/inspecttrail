@@ -28,6 +28,9 @@ if (args is ["create-key", var keyFile])
     return 0;
 }
 
+if (AccountCommand.Matches(args))
+    return await AccountCommand.RunAsync(builder.Configuration.RequireConnection(), args, Console.Out);
+
 if (args is [RetentionCommand.Name] or [RetentionCommand.Name, "--confirm"])
     return await RetentionCommand.RunAsync(
         builder.Configuration, args.Length == 2, Console.Out, TimeProvider.System);
