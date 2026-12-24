@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+docker build -q --target verify -t inspecttrail-verify . >/dev/null
 
 ana=$(token ana)
 carla=$(token carla)

@@ -5,7 +5,8 @@ source "$(dirname "$0")/lib.sh"
 
 compose=${COMPOSE:-docker compose -f compose.yaml -f compose.supportflow.yaml}
 support_flow=${SUPPORTFLOW_URL:-http://127.0.0.1:5090}
-account=${SUPPORTFLOW_ACCOUNT_PASSWORD:-local-inspecttrail-account}
+account=${SUPPORTFLOW_ACCOUNT_PASSWORD:-$(saved SUPPORTFLOW_ACCOUNT_PASSWORD)}
+account=${account:-local-inspecttrail-account}
 run=$(date +%s)
 
 ana=$(token ana)
