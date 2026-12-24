@@ -1,13 +1,17 @@
 name: inspecttrail
 
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
 services:
   postgres:
+    logging: *logs
     image: postgres:18.7-alpine
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-admin}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-local-owner}
       APP_PASSWORD: ${APP_PASSWORD:-local-app}
-    ports: ["127.0.0.1:55433:5432"]
     volumes:
       - database:/var/lib/postgresql
       - ./api/database/create-users.sh:/docker-entrypoint-initdb.d/create-users.sh:ro
@@ -16,20 +20,23 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+      start_period: 5m
 
   sign-in:
+    logging: *logs
     build:
       context: .
       dockerfile: sign-in-emulator/Dockerfile
     init: true
-    ports: ["127.0.0.1:9099:9099"]
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:9099').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 3s
       timeout: 3s
       retries: 30
+      start_period: 5m
 
   storage:
+    logging: *logs
     image: mcr.microsoft.com/azure-storage/azurite:3.38.0
     command: [azurite-blob, --blobHost, 0.0.0.0, --location, /data, --skipApiVersionCheck, --disableTelemetry]
     volumes:
@@ -53,6 +60,7 @@ services:
       postgres: { condition: service_healthy }
 
   api:
+    logging: *logs
     image: inspecttrail-api
     build: .
     environment:
@@ -63,7 +71,7 @@ services:
       Firebase__ProjectId: demo-inspecttrail
       FIREBASE_AUTH_EMULATOR_HOST: sign-in:9099
       Demo__Password: ${DEMO_PASSWORD:-inspect-demo}
-    ports: ["127.0.0.1:5080:8080"]
+    ports: ["127.0.0.1:${INSPECTTRAIL_PORT:-5080}:8080"]
     read_only: true
     tmpfs: [/tmp]
     volumes:
@@ -80,6 +88,19 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 5m
+
+  retention:
+    image: inspecttrail-api
+    profiles: [retention]
+    command: [delete-expired]
+    environment:
+      ConnectionStrings__InspectTrail: Host=postgres;GSS Encryption Mode=Disable;Database=inspecttrail;Username=inspecttrail_owner;Password=${OWNER_PASSWORD:-local-owner}
+      ConnectionStrings__Storage: UseDevelopmentStorage=true;DevelopmentStorageProxyUri=http://storage
+      Retention__Days: ${RETENTION_DAYS:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      storage: { condition: service_started }
 
 volumes:
   database:

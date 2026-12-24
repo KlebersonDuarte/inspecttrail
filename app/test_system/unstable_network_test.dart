@@ -20,7 +20,6 @@ import 'package:inspecttrail/src/session/session.dart';
 import 'package:inspecttrail/src/session/sign_in_service.dart';
 
 final _api = Platform.environment['API_URL'] ?? 'http://127.0.0.1:5080';
-final _signIn = Platform.environment['SIGN_IN_URL'] ?? 'http://127.0.0.1:9099';
 final _restartCommand = Platform.environment['RESTART_COMMAND'];
 
 const _amount = 20;
@@ -65,7 +64,7 @@ class EmulatorSignIn implements SignInService {
   Future<String> token({bool refresh = false}) async {
     final answer = await http.post(
       Uri.parse(
-        '$_signIn/identitytoolkit.googleapis.com/v1/'
+        '$_api/identitytoolkit.googleapis.com/v1/'
         'accounts:signInWithPassword?key=local',
       ),
       headers: {'content-type': 'application/json'},
@@ -176,7 +175,7 @@ void main() {
     final checklist = await supervisor.post('/checklists', {
       'name': 'Unstable network $run',
     }, id);
-    await supervisor.put('/checklists/$checklist/draft', {
+    final draft = await supervisor.put('/checklists/$checklist/draft', {
       'version': 1,
       'items': [
         {
@@ -199,6 +198,7 @@ void main() {
     }, body);
     await supervisor.post('/checklists/$checklist/publish', {
       'version': 1,
+      'revision': draft['draftRevision'],
     }, body);
     final site = await supervisor.post('/sites', {
       'name': 'Unstable network $run',

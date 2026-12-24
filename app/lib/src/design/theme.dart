@@ -28,6 +28,13 @@ TextStyle archivo(
   ],
 );
 
+WidgetStateBorderSide focusRing(Color color, {BorderSide? idle}) =>
+    WidgetStateBorderSide.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? BorderSide(color: color, width: 3)
+          : idle,
+    );
+
 ThemeData inspectTrailTheme(Brightness brightness) {
   final palette = brightness == Brightness.light ? Palette.light : Palette.dark;
   final title = archivo(
@@ -47,13 +54,6 @@ ThemeData inspectTrailTheme(Brightness brightness) {
       UnderlineInputBorder(
         borderRadius: BorderRadius.zero,
         borderSide: BorderSide(color: color, width: width),
-      );
-
-  WidgetStateBorderSide focusRing(Color color, {BorderSide? idle}) =>
-      WidgetStateBorderSide.resolveWith(
-        (states) => states.contains(WidgetState.focused)
-            ? BorderSide(color: color, width: 3)
-            : idle,
       );
 
   return ThemeData(

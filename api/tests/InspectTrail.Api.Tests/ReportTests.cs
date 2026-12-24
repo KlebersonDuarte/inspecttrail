@@ -138,6 +138,53 @@ public sealed class ReportTests(ApiFixture fixture)
     }
 
     /// <summary>Right size and structure, with pixels that cannot be decompressed.</summary>
+    [Fact]
+    public async Task Longest_reason_for_no_signature_continues_on_the_next_page()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        document["siteSignatureAbsence"] = $"a{new string('\n', 495)}last";
+        await ana.SendAsync(document);
+
+        Assert.Contains("last", await TextAsync(supervisor, Id(document)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Report_shows_what_was_sealed_even_if_the_catalog_was_changed_in_the_database()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var equipment = await supervisor.EquipmentAsync();
+        var document = await ana.InspectAsync(equipment);
+        await ana.SendAsync(document);
+        var item = Guid.Parse((string)document["answers"]![0]!["itemId"]!);
+        await fixture.TamperAsync("UPDATE checklist_items SET prompt = 'Forged question' WHERE id = @p0", item);
+        await fixture.TamperAsync("UPDATE equipment SET code = @p1 WHERE id = @p0", equipment, $"F{Guid.NewGuid():N}"[..20]);
+
+        var text = await TextAsync(supervisor, Id(document));
+        var details = await supervisor.ReadAsync($"/inspections/{Id(document)}");
+
+        Assert.Contains("Pin is in place", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Forged question", text, StringComparison.Ordinal);
+        Assert.Contains((string)document["equipment"]!["code"]!, text, StringComparison.Ordinal);
+        Assert.Equal("Pin is in place", details.GetProperty("items")[0].GetProperty("prompt").GetString());
+    }
+
+    [Fact]
+    public async Task Report_tells_apart_the_arrival_and_the_last_photo()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        await ana.SendAsync(document);
+
+        var text = await TextAsync(supervisor, Id(document));
+
+        Assert.Contains("Received by the server", text, StringComparison.Ordinal);
+        Assert.Contains("Complete, with every photo", text, StringComparison.Ordinal);
+    }
+
     private static byte[] BrokenDrawing()
     {
         var drawing = PhoneDriver.Sample("site-signature.png");

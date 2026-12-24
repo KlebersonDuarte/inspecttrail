@@ -100,11 +100,15 @@ class Checklist {
     : id = json['id']! as String,
       name = json['name']! as String,
       nextVersion = json['nextVersion']! as int,
+      draftRevision = json['draftRevision'] as String?,
       versions = listOf(json['versions'], ChecklistVersion.fromJson);
 
   final String id;
   final String name;
   final int nextVersion;
+
+  /// Which draft was read, so that nobody replaces or publishes another one.
+  final String? draftRevision;
 
   /// Newest first.
   final List<ChecklistVersion> versions;

@@ -100,6 +100,21 @@ public sealed class EvidenceTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Inspection_stopped_by_a_deactivated_account_says_so()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        var document = await ana.InspectAsync(await supervisor.EquipmentAsync());
+        ana.AddPhoto(document);
+        await CatalogDriver.OkAsync(ana.StoreAsync(document));
+        Assert.False((await FindArrivingAsync(supervisor, document))!.Value.GetProperty("technicianInactive").GetBoolean());
+
+        await fixture.TamperAsync("UPDATE users SET active = false WHERE id = @p0", ana.Technician.Id);
+
+        Assert.True((await FindArrivingAsync(supervisor, document))!.Value.GetProperty("technicianInactive").GetBoolean());
+    }
+
+    [Fact]
     public async Task Repeated_completion_returns_the_same_receipt()
     {
         using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);

@@ -72,6 +72,16 @@ class TicketsDialog extends ConsumerWidget {
                               Navigator.pop(context, ticket.inspectionId),
                         ),
                       ),
+                    if (value.hasMore)
+                      Text(
+                        'Only the newest tickets are here. Open an inspection '
+                        'to see an older one.',
+                        style: archivo(
+                          14.5,
+                          height: 1.4,
+                          color: palette.softInk,
+                        ),
+                      ),
                   ],
                 ),
                 AsyncError(:final error) => LoadFailure(

@@ -13,14 +13,14 @@ public static class Panel
     public static void UsePanel(this WebApplication app, FirebaseSettings firebase)
     {
         var signIn = firebase.UsesEmulator
-            ? "http://127.0.0.1:9099"
-            : "https://identitytoolkit.googleapis.com https://securetoken.googleapis.com";
+            ? ""
+            : " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com";
         var policy = string.Join("; ",
             "default-src 'self'",
             "script-src 'self' 'wasm-unsafe-eval'",
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:; frame-src blob:",
-            $"connect-src 'self' {signIn}",
+            $"connect-src 'self'{signIn}",
             "worker-src 'self' blob:",
             "object-src 'none'",
             "base-uri 'self'",

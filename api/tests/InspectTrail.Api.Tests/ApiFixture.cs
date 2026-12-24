@@ -32,6 +32,8 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public string AppConnection => Connection("inspecttrail_app", "app-test");
 
+    public string StorageConnection => storage.GetConnectionString();
+
     public WebApplicationFactory<Program> Api { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()

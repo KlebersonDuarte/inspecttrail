@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:inspecttrail/src/api_client.dart';
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/phone/background_sending.dart';
 import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
@@ -29,6 +30,7 @@ import '../fake_catalog.dart';
 import '../fakes.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
+import '../tap.dart';
 
 typedef Answering = FutureOr<http.Response> Function(http.Request request);
 
@@ -574,6 +576,7 @@ void main() {
     ).timeout(const Duration(seconds: 1), onTimeout: () => database);
     await tester.tap(find.byTooltip('Sign out'));
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump(SettlingDialog.length);
     await tester.tap(find.text('Sign out'));
     await tester.pump(const Duration(seconds: 1));
 
@@ -911,12 +914,10 @@ void main() {
     ]) {
       await tester.scrollUntilVisible(find.text(title), 150);
       expect(tester.takeException(), isNull);
+      await expectEveryControlNamed(tester);
     }
     await tester.scrollUntilVisible(find.textContaining('Sent today at'), 100);
-    await tester.ensureVisible(find.textContaining('Sent today at'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Sent today at'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.textContaining('Sent today at'));
     expect(find.textContaining('Your supervisor can see it'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -4,8 +4,11 @@ using System.Text.Json;
 
 namespace InspectTrail.Api.Tickets;
 
-public sealed record RemoteTicket(string Protocol, string Status)
+public sealed record RemoteTicket(string Protocol, string Status, string Title)
 {
+    /// <summary>Our own word for a ticket that SupportFlow no longer has.</summary>
+    public const string Gone = "NotFound";
+
     public bool IsActive => Status is "Open" or "InProgress";
 }
 
@@ -14,11 +17,14 @@ public sealed record TicketPhoto(string Name, string Type, byte[] Content);
 /// <summary>Nobody knows whether the request arrived, so the same one is repeated later.</summary>
 public sealed class SupportFlowUnavailableException(string reason, Exception? cause = null) : Exception(reason, cause);
 
-public sealed class SupportFlowRefusedException(HttpStatusCode status, string code)
+public sealed class SupportFlowRefusedException(HttpStatusCode status, string code, string? protocol = null)
     : Exception($"SupportFlow refused the request: {(int)status} {code}")
 {
     public HttpStatusCode Status => status;
     public string Code => code;
+
+    /// <summary>The ticket that an earlier attempt with the same key opened.</summary>
+    public string? Protocol => protocol;
 }
 
 public sealed class SupportFlowSession
@@ -29,6 +35,8 @@ public sealed class SupportFlowSession
 public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings settings, SupportFlowSession session)
 {
     public const string SignInRefused = "SIGN_IN_REFUSED";
+    private const string TicketMissing = "RESOURCE_NOT_FOUND";
+    private const string KeyReused = "IDEMPOTENCY_KEY_REUSED";
 
     public async Task<int?> FindCategoryAsync(CancellationToken cancellation)
     {
@@ -39,6 +47,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
             .Select(c => (int?)c.GetProperty("id").GetInt32()).FirstOrDefault());
     }
 
+    /// <summary>Any other 404 comes from a wrong address or from a proxy, and says nothing about the ticket.</summary>
     public async Task<RemoteTicket?> FindAsync(string protocol, CancellationToken cancellation)
     {
         try
@@ -47,7 +56,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
                 () => new(HttpMethod.Get, $"api/v1/tickets/{Uri.EscapeDataString(protocol)}"), cancellation);
             return ReadTicket(ticket);
         }
-        catch (SupportFlowRefusedException e) when (e.Status == HttpStatusCode.NotFound)
+        catch (SupportFlowRefusedException e) when (e is { Status: HttpStatusCode.NotFound, Code: TicketMissing })
         {
             return null;
         }
@@ -56,13 +65,24 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
     public async Task<RemoteTicket> OpenAsync(
         Guid key, TicketContent content, IReadOnlyList<TicketPhoto> photos, CancellationToken cancellation)
     {
-        using var ticket = await SendAsync(() =>
+        try
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/tickets") { Content = Write(content, photos) };
-            request.Headers.Add("Idempotency-Key", key.ToString());
-            return request;
-        }, cancellation);
-        return ReadTicket(ticket);
+            using var ticket = await SendAsync(() =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/tickets")
+                {
+                    Content = Write(content, photos)
+                };
+                request.Headers.Add("Idempotency-Key", key.ToString());
+                return request;
+            }, cancellation);
+            return ReadTicket(ticket);
+        }
+        catch (SupportFlowRefusedException e) when (e is { Code: KeyReused, Protocol: not null })
+        {
+            if (await FindAsync(e.Protocol, cancellation) is not { } original) throw;
+            return original;
+        }
     }
 
     private static HttpContent Write(TicketContent content, IReadOnlyList<TicketPhoto> photos)
@@ -133,8 +153,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
                 return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
             if ((int)response.StatusCode is >= 400 and < 500 && response.StatusCode
                     is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests))
-                throw new SupportFlowRefusedException(
-                    response.StatusCode, await ReadCodeAsync(response, cancellation));
+                throw await ReadRefusalAsync(response, cancellation);
             throw new SupportFlowUnavailableException($"SupportFlow answered {(int)response.StatusCode}.");
         }
         catch (Exception e) when (!cancellation.IsCancellationRequested &&
@@ -144,21 +163,27 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
         }
     }
 
-    private static async Task<string> ReadCodeAsync(HttpResponseMessage response, CancellationToken cancellation)
+    private static async Task<SupportFlowRefusedException> ReadRefusalAsync(
+        HttpResponseMessage response, CancellationToken cancellation)
     {
         try
         {
             using var problem = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
-            return problem.RootElement.TryGetProperty("code", out var code) ? code.GetString() ?? "" : "";
+            var root = problem.RootElement;
+            return new SupportFlowRefusedException(response.StatusCode,
+                root.TryGetProperty("code", out var code) ? code.GetString() ?? "" : "",
+                root.TryGetProperty("protocol", out var protocol) ? protocol.GetString() : null);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            return "";
+            return new SupportFlowRefusedException(response.StatusCode, "");
         }
     }
 
     private static RemoteTicket ReadTicket(JsonDocument answer) => Read(answer, root =>
-        new RemoteTicket(root.GetProperty("protocol").GetString()!, root.GetProperty("status").GetString()!));
+        new RemoteTicket(
+            root.GetProperty("protocol").GetString()!, root.GetProperty("status").GetString()!,
+            root.GetProperty("title").GetString()!));
 
     private static T Read<T>(JsonDocument answer, Func<JsonElement, T> read)
     {

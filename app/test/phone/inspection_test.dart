@@ -2,6 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inspecttrail/src/phone/inspection/inspection_screen.dart';
+import 'package:inspecttrail/src/phone/home_screen.dart';
+import 'package:inspecttrail/src/phone/evidence/signature_screen.dart';
+import 'package:inspecttrail/src/app.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/phone/evidence/photo_camera.dart';
 import 'package:inspecttrail/src/phone/evidence/signature_pad.dart';
@@ -12,17 +17,11 @@ import 'package:inspecttrail/src/phone/store/phone_database.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../contrast.dart';
+import '../tap.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
 
 void main() {
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle(const Duration(milliseconds: 100));
-  }
-
   Finder field(String label) => find.widgetWithText(TextField, label);
   Finder shelf(String label) => find.widgetWithText(FilledButton, label);
 
@@ -263,6 +262,22 @@ void main() {
 
       await tap(tester, find.text('Done'));
       expect(asked.last, isEmpty);
+    });
+
+    testWidgets('the keyboard stays closed after a photo', (tester) async {
+      await openQuestion(tester);
+      await tap(tester, find.text('Fail'));
+      final note = field('What did you find?');
+      await tester.ensureVisible(note);
+      await tester.enterText(note, 'The pin is missing');
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      await tap(tester, find.text('Take a photo'));
+      await tap(tester, shutter());
+      await tap(tester, find.text('Done'));
+      expect(find.text('The pin is missing'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isFalse);
     });
 
     testWidgets('a large screen that stays lying down opens the camera', (
@@ -625,6 +640,33 @@ void main() {
       await openOldDraft(tester, size: const Size(320, 568));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('leaving waits for the signature that is being saved', (
+    tester,
+  ) async {
+    final picture = Completer<Uint8List>();
+    final database = await openPhone(tester, signing: () => picture.future);
+    final store = InspectionStore(database, FakeDeviceKey());
+    final id = await store.start('e4', 't1', now);
+    await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
+    await tester.pumpAndSettle();
+    ProviderScope.containerOf(tester.element(find.byType(HomeScreen)))
+        .read(routerProvider)
+        .go('/inspection/$id/signature');
+    await tester.pumpAndSettle();
+    await tester.enterText(field('Full name'), 'Rosa Demo');
+    await signWithFinger(tester);
+    await tester.tap(shelf('Confirm signature'));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(shelf('Confirm signature'), findsOneWidget);
+
+    picture.complete(signature);
+    await tester.pumpAndSettle();
+    expect(find.byType(InspectionScreen), findsOneWidget);
+    expect(find.byType(SignatureScreen), findsNothing);
   });
 
   testWidgets('equipment finished today says so and can be inspected again', (

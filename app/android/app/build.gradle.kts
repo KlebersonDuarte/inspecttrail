@@ -3,6 +3,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseKey: String? = System.getenv("RELEASE_KEY_FILE")
+
 android {
     namespace = "dev.klebersonduarte.inspecttrail"
     compileSdk = flutter.compileSdkVersion
@@ -21,9 +23,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = file(releaseKey)
+            storePassword = System.getenv("RELEASE_KEY_PASSWORD")
+            keyAlias = "inspecttrail"
+            keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+        }
+    }
+
+    // Another key cannot update an installed application, and removing it deletes the drafts.
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

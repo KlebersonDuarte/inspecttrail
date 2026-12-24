@@ -121,6 +121,23 @@ public sealed class InspectionTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Work_given_back_to_who_had_already_finished_it_is_not_asked_again()
+    {
+        using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        using var bruno = await PhoneDriver.CreateAsync(fixture);
+        var (equipment, assignment) = await AssignedAsync(supervisor, ana);
+        var document = await ana.InspectAsync(equipment);
+        await ReassignAsync(supervisor, assignment, bruno);
+        await ana.SendAsync(document);
+
+        await ReassignAsync(supervisor, assignment, ana);
+
+        Assert.Equal("completed", await StatusAsync(supervisor, assignment));
+        Assert.Empty((await ana.ReadDataAsync()).GetProperty("assignments").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Inspection_made_with_old_data_is_stored_with_every_reason()
     {
         using var supervisor = await CatalogDriver.ForSupervisorAsync(fixture);

@@ -702,6 +702,30 @@ namespace InspectTrail.Api.Data.Migrations
                     b.ToTable("notified_phones", (string)null);
                 });
 
+            modelBuilder.Entity("InspectTrail.Api.Retention.Deletion", b =>
+                {
+                    b.Property<Guid>("InspectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("inspection_id");
+
+                    b.Property<DateTimeOffset>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset?>("FilesDeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("files_deleted_at");
+
+                    b.HasKey("InspectionId")
+                        .HasName("pk_deletions");
+
+                    b.HasIndex("DeletedAt")
+                        .HasDatabaseName("ix_deletions_deleted_at")
+                        .HasFilter("files_deleted_at IS NULL");
+
+                    b.ToTable("deletions", (string)null);
+                });
+
             modelBuilder.Entity("InspectTrail.Api.Tickets.FailureTicket", b =>
                 {
                     b.Property<Guid>("Id")
@@ -857,16 +881,6 @@ namespace InspectTrail.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_devices_users_technician_id");
-                });
-
-            modelBuilder.Entity("InspectTrail.Api.Evidence.Receipt", b =>
-                {
-                    b.HasOne("InspectTrail.Api.Inspections.Inspection", null)
-                        .WithOne()
-                        .HasForeignKey("InspectTrail.Api.Evidence.Receipt", "InspectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_receipts_inspections_inspection_id");
                 });
 
             modelBuilder.Entity("InspectTrail.Api.Inspections.EvidenceFile", b =>

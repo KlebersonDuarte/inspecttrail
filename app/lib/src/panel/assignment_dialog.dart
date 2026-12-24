@@ -19,6 +19,7 @@ Future<DateTime?> pickDueDate(
   lastDate: addDays(today, 730),
   initialDate: initial == null || initial.isBefore(today) ? today : initial,
   helpText: 'Inspection due on',
+  builder: (_, child) => SettlingDialog(child: child!),
 );
 
 Future<bool> assignEquipment(
@@ -53,14 +54,21 @@ Future<bool> moveAssignment(
   final today = ref.read(todayProvider);
   final canGoBack =
       dueOn == assignment.dueOn || !assignment.dueOn.isBefore(today);
+  final messenger = ScaffoldMessenger.of(context);
+  Future<void> move(Assignment from, String technicianId, DateTime day) async {
+    if (await controller.move(from, technicianId, day)) {
+      _tellArrived(messenger, equipment);
+    }
+  }
+
   return attempt(
     context,
-    () => controller.move(assignment, technician.id, dueOn),
+    () => move(assignment, technician.id, dueOn),
     done:
         '${equipment.code} is with ${technician.name}. '
         '${dueText(today, dueOn)}.',
     undo: canGoBack
-        ? () => controller.move(
+        ? () => move(
             assignment.moveTo(technician.id, dueOn),
             assignment.technicianId,
             assignment.dueOn,
@@ -88,17 +96,26 @@ Future<bool> cancelAssignment(
         : 'Inspection of ${equipment.code} cancelled.',
     undo: () async {
       if (await controller.reopen(assignment)) {
-        messenger.showSnackBar(
+        _tellArrived(messenger, equipment);
+      }
+    },
+  );
+}
+
+/// After the message of the change itself, which is shown meanwhile.
+void _tellArrived(ScaffoldMessengerState messenger, Equipment equipment) =>
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!messenger.mounted) return;
+      messenger
+        ..clearSnackBars()
+        ..showSnackBar(
           SnackBar(
             content: Text(
               'The inspection of ${equipment.code} had already arrived.',
             ),
           ),
         );
-      }
-    },
-  );
-}
+    });
 
 Future<void> showAssignmentDialog(
   BuildContext context,

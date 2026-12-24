@@ -40,6 +40,8 @@ class FailureTicket {
       protocol = json['protocol'] as String?,
       remoteStatus = json['remoteStatus'] as String?;
 
+  static const gone = 'NotFound';
+
   final String id;
   final String inspectionId;
   final String itemId;
@@ -56,6 +58,8 @@ class FailureTicket {
   /// How SupportFlow describes it, the last time that this server looked.
   final String? remoteStatus;
 
+  bool get isGone => remoteStatus == gone;
+
   bool hasNewsAfter(FailureTicket before) =>
       state != before.state ||
       problem != before.problem ||
@@ -66,6 +70,8 @@ class TicketList {
   const TicketList({
     required this.connected,
     required this.items,
+    this.notOpened = 0,
+    this.hasMore = false,
     this.trying = const {},
   });
 
@@ -78,8 +84,9 @@ class TicketList {
   /// Asked for again now, still without an answer.
   final Set<String> trying;
 
-  int get notOpened =>
-      items.where((ticket) => ticket.state != TicketState.opened).length;
+  /// Also counts the ones that did not fit in [items].
+  final int notOpened;
+  final bool hasMore;
 
   FailureTicket? find(String id) =>
       items.where((ticket) => ticket.id == id).firstOrNull;
@@ -88,6 +95,8 @@ class TicketList {
       TicketList(
         connected: connected,
         items: items ?? this.items,
+        notOpened: notOpened,
+        hasMore: hasMore,
         trying: trying ?? this.trying,
       );
 }
@@ -182,6 +191,8 @@ class TicketsController extends AsyncNotifier<TicketList> {
       final items = listOf(list['items'], FailureTicket.fromJson);
       return TicketList(
         connected: list['connected']! as bool,
+        notOpened: list['unopened']! as int,
+        hasMore: list['hasMore']! as bool,
         items: [
           for (final state in const [
             TicketState.attention,

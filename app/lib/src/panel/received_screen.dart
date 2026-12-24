@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -146,7 +148,7 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
         ),
         _ViewTabs(
           selected: view,
-          onSelect: ref.read(reviewViewProvider.notifier).show,
+          onSelect: (view) => unawaited(showReceived(ref, view)),
         ),
         if (received == null && error == null)
           const Padding(
@@ -278,6 +280,9 @@ class _ArrivingWall extends StatelessWidget {
     if (item.phoneBlocked)
       'The phone is blocked. If it was found, accept it under Phones to '
           'receive the rest.'
+    else if (item.technicianLeft)
+      'The account of ${item.technician} was deactivated. The rest arrives '
+          'only if the access comes back.'
     else if (item.isLate(now))
       'Ask ${item.technician} to open the app where there is a connection.',
   ].join(' ');
@@ -290,9 +295,7 @@ class _ArrivingWall extends StatelessWidget {
         (
           id: item.id,
           tag: TagCard(
-            color: item.phoneBlocked || item.isLate(now)
-                ? Palette.tag
-                : Palette.idleTag,
+            color: item.needsHelp(now) ? Palette.tag : Palette.idleTag,
             padding: const EdgeInsets.fromLTRB(13, 2, 13, 13),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -315,7 +318,7 @@ class _ArrivingWall extends StatelessWidget {
                   _explain(item),
                   style: archivo(13, weight: 640, height: 1.25),
                 ),
-                if (item.phoneBlocked || item.isLate(now))
+                if (item.needsHelp(now))
                   TextButton(
                     style: TextButton.styleFrom(
                       foregroundColor: Palette.tagInk,

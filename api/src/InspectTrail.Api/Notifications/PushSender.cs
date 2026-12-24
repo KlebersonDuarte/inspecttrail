@@ -21,13 +21,23 @@ public sealed class FirebasePushSender(
 
     public static FirebaseMessaging Connect(string credentialFile)
     {
-        if (!File.Exists(credentialFile))
-            throw new InvalidOperationException("Notifications__CredentialFile does not exist.");
-        var app = FirebaseApp.Create(new AppOptions
-        {
-            Credential = CredentialFactory.FromFile<ServiceAccountCredential>(credentialFile).ToGoogleCredential()
-        }, $"notifications-{Guid.NewGuid():N}");
+        var app = FirebaseApp.Create(
+            new AppOptions { Credential = ReadCredential(credentialFile) }, $"notifications-{Guid.NewGuid():N}");
         return FirebaseMessaging.GetMessaging(app);
+    }
+
+    private static GoogleCredential ReadCredential(string file)
+    {
+        try
+        {
+            return CredentialFactory.FromFile<ServiceAccountCredential>(file).ToGoogleCredential();
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The cause can quote the file, so only its type is told.
+            throw new InvalidOperationException(
+                $"Notifications__CredentialFile cannot be read or is not a service account key ({e.GetType().Name}).");
+        }
     }
 
     public static MulticastMessage Compose(

@@ -11,7 +11,7 @@ public sealed record TicketSummary(
     string SiteName, DateTimeOffset CreatedAt, TicketState State, string? Problem, DateTimeOffset? NextAttemptAt,
     string? Protocol, string? RemoteStatus);
 
-public sealed record TicketList(bool Connected, List<TicketSummary> Items);
+public sealed record TicketList(bool Connected, List<TicketSummary> Items, int Unopened, bool HasMore);
 
 public static class TicketEndpoints
 {
@@ -66,23 +66,32 @@ public static class TicketEndpoints
         join inspection in db.Inspections on ticket.InspectionId equals inspection.Id
         join equipment in db.Equipment on ticket.EquipmentId equals equipment.Id
         join item in db.Set<ChecklistItem>() on ticket.ItemId equals item.Id
-        orderby ticket.State == TicketState.Attention descending, ticket.CreatedAt descending, item.Position
+        orderby ticket.State == TicketState.Attention descending, ticket.State == TicketState.Waiting descending,
+            ticket.CreatedAt descending, item.Position
         select new TicketSummary(
             ticket.Id, inspection.Id, item.Id, item.Prompt, equipment.Code, inspection.EquipmentName,
             inspection.SiteName, ticket.CreatedAt, ticket.State, ticket.Problem,
             ticket.State == TicketState.Waiting ? ticket.NextAttemptAt : null, ticket.Protocol, ticket.RemoteStatus);
 
     private static async Task<IResult> ListAsync(
-        InspectTrailDb db, TicketConnection connection, CancellationToken cancellation) =>
-        Results.Ok(new TicketList(connection.Exists,
-            await Describe(db, db.FailureTickets).Take(MaximumItems).ToListAsync(cancellation)));
+        InspectTrailDb db, TicketConnection connection, CancellationToken cancellation)
+    {
+        var items = await Describe(db, db.FailureTickets).Take(MaximumItems + 1).ToListAsync(cancellation);
+        var unopened = await db.FailureTickets.CountAsync(t => t.State != TicketState.Opened, cancellation);
+        return Results.Ok(new TicketList(
+            connection.Exists, [.. items.Take(MaximumItems)], unopened, items.Count > MaximumItems));
+    }
 
     private static async Task<IResult> RetryAsync(
         Guid id, InspectTrailDb db, TimeProvider time, CancellationToken cancellation)
     {
         var now = time.GetUtcNow();
-        await db.FailureTickets.Where(t => t.Id == id && t.State != TicketState.Opened).ExecuteUpdateAsync(set => set
-            .SetProperty(t => t.State, TicketState.Waiting).SetProperty(t => t.NextAttemptAt, now), cancellation);
+        await db.FailureTickets
+            .Where(t => t.Id == id && (t.State != TicketState.Opened || t.RemoteStatus == RemoteTicket.Gone))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(t => t.State, TicketState.Waiting).SetProperty(t => t.NextAttemptAt, now)
+                .SetProperty(t => t.Protocol, (string?)null).SetProperty(t => t.RemoteStatus, (string?)null)
+                .SetProperty(t => t.CheckedAt, (DateTimeOffset?)null), cancellation);
         return await Describe(db, db.FailureTickets.Where(t => t.Id == id)).SingleOrDefaultAsync(cancellation)
             is { } ticket
             ? Results.Ok(ticket)

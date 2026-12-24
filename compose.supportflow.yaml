@@ -13,6 +13,7 @@ services:
       interval: 4s
       timeout: 8s
       retries: 45
+      start_period: 5m
 
   supportflow-prepare:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -43,7 +44,7 @@ services:
       Jwt__Key: ${SUPPORTFLOW_JWT_KEY:-LocalDemonstrationKeyOnlyLocalDemonstrationKeyOnly00}
       Hosting__HttpsAtIngress: "true"
       Logging__LogLevel__Microsoft: Warning
-    ports: ["127.0.0.1:5090:8080"]
+    ports: ["127.0.0.1:${SUPPORTFLOW_PORT:-5090}:8080"]
     volumes:
       - supportflow-files:/attachments
     cap_drop: [ALL]
@@ -55,6 +56,7 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+      start_period: 5m
 
   supportflow-accounts:
     image: curlimages/curl:8.24.0

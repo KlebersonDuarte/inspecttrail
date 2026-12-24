@@ -5,7 +5,8 @@ source "$(dirname "$0")/lib.sh"
 
 compose=${COMPOSE:-docker compose -f compose.yaml -f compose.supportflow.yaml}
 support_flow=${SUPPORTFLOW_URL:-http://127.0.0.1:5090}
-account=${SUPPORTFLOW_ACCOUNT_PASSWORD:-local-inspecttrail-account}
+account=${SUPPORTFLOW_ACCOUNT_PASSWORD:-$(saved SUPPORTFLOW_ACCOUNT_PASSWORD)}
+account=${account:-local-inspecttrail-account}
 run=$(date +%s)
 
 ana=$(token ana)
@@ -40,9 +41,9 @@ fail_again() {
 
 checklist=$(send POST /checklists "{\"name\":\"Tickets $run\"}" | field id)
 prompt="Pin is in place"
-send PUT "/checklists/$checklist/draft" \
-  "{\"version\":1,\"items\":[{\"prompt\":\"$prompt\",\"kind\":\"pass_fail\",\"required\":true,\"critical\":true}]}" >/dev/null
-send POST "/checklists/$checklist/publish" '{"version":1}' >/dev/null
+answer=$(send PUT "/checklists/$checklist/draft" \
+  "{\"version\":1,\"items\":[{\"prompt\":\"$prompt\",\"kind\":\"pass_fail\",\"required\":true,\"critical\":true}]}")
+send POST "/checklists/$checklist/publish" "{\"version\":1,\"revision\":\"$(field draftRevision <<<"$answer")\"}" >/dev/null
 site=$(send POST /sites "{\"name\":\"Smoke $run\",\"address\":\"1 Test Street\"}" | field id)
 equipment=$(send POST /equipment \
   "{\"name\":\"Smoke $run\",\"siteId\":\"$site\",\"checklistId\":\"$checklist\"}" | field id)

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,12 +23,16 @@ final phoneRoute = GoRoute(
       path: 'equipment/:id',
       builder: (_, state) => EquipmentScreen(
         state.pathParameters['id']!,
+        key: ValueKey(state.uri),
         assignmentId: state.uri.queryParameters['assignment'],
       ),
     ),
     GoRoute(
       path: 'inspection/:id',
-      builder: (_, state) => InspectionScreen(state.pathParameters['id']!),
+      builder: (_, state) {
+        final id = state.pathParameters['id']!;
+        return InspectionScreen(id, key: ValueKey(id));
+      },
       routes: [
         GoRoute(
           path: 'photo/:item',

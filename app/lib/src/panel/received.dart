@@ -152,7 +152,8 @@ class ArrivingInspection {
       failed = json['result'] == 'failed',
       receivedAt = DateTime.parse(json['receivedAt']! as String).toLocal(),
       missingFiles = json['missingFiles']! as int,
-      phoneBlocked = json['phoneBlocked']! as bool;
+      phoneBlocked = json['phoneBlocked']! as bool,
+      technicianLeft = json['technicianInactive']! as bool;
 
   static const _patience = Duration(hours: 1);
 
@@ -164,8 +165,11 @@ class ArrivingInspection {
   final DateTime receivedAt;
   final int missingFiles;
   final bool phoneBlocked;
+  final bool technicianLeft;
 
   bool isLate(DateTime now) => now.difference(receivedAt) > _patience;
+
+  bool needsHelp(DateTime now) => phoneBlocked || technicianLeft || isLate(now);
 }
 
 enum SealState { whole, copyDiffers, broken }
@@ -328,6 +332,20 @@ class ReviewViewController extends Notifier<ReviewView> {
   void show(ReviewView view) => state = view;
 }
 
+/// The board follows too, because the new list may already have inspections
+/// that the board still shows as open work.
+Future<void> showReceived(WidgetRef ref, ReviewView view) async {
+  final catalog = ref.read(catalogProvider.notifier);
+  if (view == ref.read(reviewViewProvider)) return;
+  ref.read(reviewViewProvider.notifier).show(view);
+  try {
+    await ref.read(receivedProvider.future);
+  } on Exception {
+    return;
+  }
+  await catalog.refreshQuietly();
+}
+
 final receivedProvider =
     AsyncNotifierProvider<ReceivedController, ReceivedList>(
       ReceivedController.new,
@@ -419,7 +437,12 @@ class ReceivedController extends AsyncNotifier<ReceivedList> {
     try {
       await guardSession(
         ref,
-        () => _api.post('/inspections/$id/$decision', body, (_) {}),
+        () => _api.post(
+          '/inspections/$id/$decision',
+          body,
+          (_) {},
+          timeout: ApiClient.waitForFile,
+        ),
       );
       decided = true;
     } on RefusedException catch (refusal) {

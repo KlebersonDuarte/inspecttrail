@@ -1,6 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+
+/// Leaves the field itself. Leaving only the screen would give the field, and
+/// the keyboard, back to whoever returns to it.
+void closeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 
 bool reducesMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context);
@@ -173,6 +178,53 @@ class _SlidingSectionState extends State<SlidingSection>
   );
 }
 
+/// Closes the dialog of [context] and whatever is open over it. A dialog that
+/// the person already closed must not take the screen below with it.
+void closeDialog<T>(BuildContext context, [T? result]) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  Navigator.of(context)
+    ..popUntil((other) => other == route)
+    ..pop(result);
+}
+
+/// The second click of a double click must not close what the first one opened,
+/// or confirm it.
+class SettlingDialog extends StatefulWidget {
+  const SettlingDialog({required this.child, super.key});
+
+  static const length = Duration(milliseconds: 400);
+
+  final Widget child;
+
+  @override
+  State<SettlingDialog> createState() => _SettlingDialogState();
+}
+
+class _SettlingDialogState extends State<SettlingDialog> {
+  bool _settled = false;
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(
+      SettlingDialog.length,
+      () => setState(() => _settled = true),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      AbsorbPointer(absorbing: !_settled, child: widget.child);
+}
+
 /// Lowers a dialog on its string and pulls it back up when it closes.
 Future<T?> showHangingDialog<T>({
   required BuildContext context,
@@ -216,30 +268,35 @@ class _HangingDialogRoute<T> extends DialogRoute<T> {
       ),
       child: child,
     );
-    if (reducesMotion(context)) return fade;
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (_, child) {
-        final closing = animation.status == AnimationStatus.reverse;
-        final progress = animation.value;
-        final drop = closing
-            ? Curves.easeIn.transform(1 - progress)
-            : 1 - Curves.easeOutBack.transform(progress);
-        final swing = closing
-            ? 0.0
-            : 0.045 * pow(1 - progress, 1.4) * cos(progress * 3 * pi);
-        return Transform.translate(
-          offset: Offset(0, -90 * drop),
-          child: Transform.rotate(
-            angle: swing,
-            alignment: Alignment.topCenter,
-            child: child,
-          ),
-        );
-      },
-      child: fade,
+    // Outside of the movement, which leaves part of the screen uncovered.
+    return SettlingDialog(
+      child: reducesMotion(context) ? fade : _lowered(animation, fade),
     );
   }
+
+  Widget _lowered(Animation<double> animation, Widget dialog) =>
+      AnimatedBuilder(
+        animation: animation,
+        builder: (_, child) {
+          final closing = animation.status == AnimationStatus.reverse;
+          final progress = animation.value;
+          final drop = closing
+              ? Curves.easeIn.transform(1 - progress)
+              : 1 - Curves.easeOutBack.transform(progress);
+          final swing = closing
+              ? 0.0
+              : 0.045 * pow(1 - progress, 1.4) * cos(progress * 3 * pi);
+          return Transform.translate(
+            offset: Offset(0, -90 * drop),
+            child: Transform.rotate(
+              angle: swing,
+              alignment: Alignment.topCenter,
+              child: child,
+            ),
+          );
+        },
+        child: dialog,
+      );
 }
 
 /// The label sinks under the finger, like the face of a real button.

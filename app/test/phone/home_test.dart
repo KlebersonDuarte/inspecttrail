@@ -12,6 +12,7 @@ import 'package:inspecttrail/src/session/session_problem.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../fakes.dart';
+import '../tap.dart';
 import 'open_phone.dart';
 import 'phone_fixture.dart';
 
@@ -205,15 +206,13 @@ void main() {
     await store.saveAnswer(answer(id, 'c2-v1-0', value: passValue));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Sign out'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Sign out'));
     expect(find.text('1 inspection was not sent'), findsOneWidget);
     await tester.tap(find.text('Stay'));
     await tester.pumpAndSettle();
     expect(find.text('Hello, Ana Demo'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Sign out'));
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Sign out'));
     await tester.tap(find.text('Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Hello, Ana Demo'), findsNothing);

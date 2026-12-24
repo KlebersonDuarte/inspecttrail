@@ -6,6 +6,7 @@ using InspectTrail.Api.Checklists;
 using InspectTrail.Api.Evidence;
 using InspectTrail.Api.Inspections;
 using InspectTrail.Api.Notifications;
+using InspectTrail.Api.Retention;
 using InspectTrail.Api.Tickets;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -25,6 +26,7 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
     public DbSet<Receipt> Receipts => Set<Receipt>();
     public DbSet<FailureTicket> FailureTickets => Set<FailureTicket>();
     public DbSet<NotifiedPhone> NotifiedPhones => Set<NotifiedPhone>();
+    public DbSet<Deletion> Deletions => Set<Deletion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -178,9 +180,16 @@ public sealed class InspectTrailDb(DbContextOptions<InspectTrailDb> options) : D
             receipt.HasKey(r => r.Sequence);
             receipt.Property(r => r.Sequence).ValueGeneratedNever();
             receipt.Property(r => r.KeyId).HasMaxLength(64);
-            receipt.HasOne<Inspection>().WithOne().HasForeignKey<Receipt>(r => r.InspectionId)
-                .OnDelete(DeleteBehavior.Restrict);
+            // No foreign key: the receipt outlives its inspection.
+            receipt.HasIndex(r => r.InspectionId).IsUnique();
             receipt.HasIndex(r => r.PreviousSha256).IsUnique();
+        });
+
+        modelBuilder.Entity<Deletion>(deletion =>
+        {
+            deletion.HasKey(d => d.InspectionId);
+            deletion.Property(d => d.InspectionId).ValueGeneratedNever();
+            deletion.HasIndex(d => d.DeletedAt).HasFilter("files_deleted_at IS NULL");
         });
 
         modelBuilder.Entity<FailureTicket>(ticket =>

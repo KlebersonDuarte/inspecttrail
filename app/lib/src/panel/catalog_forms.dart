@@ -36,11 +36,8 @@ class _FormDialogState extends State<FormDialog> {
     setState(() => _busy = true);
     final saved = await widget.onSave();
     if (!mounted) return;
-    if (saved) {
-      Navigator.pop(context, true);
-    } else {
-      setState(() => _busy = false);
-    }
+    if (saved) return closeDialog(context, true);
+    setState(() => _busy = false);
   }
 
   @override
@@ -99,7 +96,7 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
       context,
       () => ref
           .read(catalogProvider.notifier)
-          .saveSite(widget.site?.id, name: _name.text, address: _address.text),
+          .saveSite(widget.site, name: _name.text, address: _address.text),
       done: '${_name.text.trim()} saved.',
     ),
     children: [
@@ -160,7 +157,7 @@ class _EquipmentDialogState extends ConsumerState<_EquipmentDialog> {
         () => ref
             .read(catalogProvider.notifier)
             .saveEquipment(
-              equipment?.id,
+              equipment,
               name: _name.text,
               siteId: _siteId!,
               checklistId: _checklistId!,

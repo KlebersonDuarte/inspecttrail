@@ -37,6 +37,7 @@ Future<PhoneDatabase> openPhone(
   FakeDeviceKey? key,
   PushService push = const NoPushService(),
   FakeBackgroundSending? background,
+  Future<Uint8List> Function()? signing,
   DateTime Function()? clock,
   Size size = const Size(390, 844),
   bool animations = false,
@@ -82,7 +83,9 @@ Future<PhoneDatabase> openPhone(
         preparation ?? (original, _) async => original,
       ),
       photoTurnsProvider.overrideWith((ref) => turns),
-      signatureImageProvider.overrideWithValue((_) async => signature),
+      signatureImageProvider.overrideWithValue(
+        (_) async => await signing?.call() ?? signature,
+      ),
     ],
   );
   return kept;

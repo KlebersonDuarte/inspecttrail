@@ -8,7 +8,7 @@ All companies, people and equipment are fictitious.
 
 ## Status
 
-Under construction, in parts.
+Complete, built in parts.
 
 | Part | Scope | State |
 |---|---|---|
@@ -19,7 +19,7 @@ Under construction, in parts.
 | 5 | Photos, signature, seal and independent verifier in Rust | Ready |
 | 6 | Review, correction and PDF report | Ready |
 | 7 | SupportFlow tickets, notifications and sending with the app closed | Ready |
-| 8 | Final tests and release | Next |
+| 8 | Final review, retention, load and security tests, signed release | Ready |
 
 ## How it fits together
 
@@ -116,6 +116,12 @@ docker compose up -d --build --wait
 
 Open <http://127.0.0.1:5080>. The first build downloads Flutter and takes several minutes.
 
+If Docker says that the port is not available, choose another one. Windows sometimes reserves ports when it starts.
+
+```powershell
+$env:INSPECTTRAIL_PORT = 5180; docker compose up -d --wait
+```
+
 | Account | Password | Access |
 |---|---|---|
 | `carla@demo.test` | `inspect-demo` | Supervisor panel |
@@ -126,17 +132,46 @@ These accounts exist only in the local emulator. The API refuses to start if the
 
 Stop it with `docker compose down`. Add `-v` to delete the local database too.
 
+## Accounts
+
+Outside the demonstration, the account and its password are created in Firebase. These commands give it a role, or take the access away at once:
+
+```powershell
+docker compose exec api dotnet InspectTrail.Api.dll add-user <firebase-uid> technician "Name on the reports"
+docker compose exec api dotnet InspectTrail.Api.dll deactivate-user <firebase-uid>
+docker compose exec api dotnet InspectTrail.Api.dll activate-user <firebase-uid>
+```
+
+## Encrypted connection
+
+```powershell
+docker compose -f compose.yaml -f compose.https.yaml up -d --build --wait
+```
+
+Everything answers at <https://localhost:5443>, and the port without encryption closes. [Caddy](https://caddyserver.com) issues the certificate with its own authority, so the browser warns once. A public server uses the same file with its domain in `https/Caddyfile` and without `tls internal`: Caddy then gets a certificate that phones already trust.
+
+## Delete expired inspections
+
+Answers, photos, names and signatures should not stay forever. The period is a decision of whoever uses the system, so there is no default. This command shows what is older than five years:
+
+```powershell
+$env:RETENTION_DAYS = 1825; docker compose run --rm retention
+```
+
+Nothing is deleted until you add `delete-expired --confirm` at the end. An inspection leaves together with its corrections, assignment, photos and tickets. It stays when it still waits for a review, a correction or a ticket. The receipt also stays, without names or answers, so the chain can still be checked. Backups, downloaded reports and tickets in SupportFlow are outside its reach.
+
 ## Technician app
 
-Each pull request builds a debug APK, available as the `inspecttrail-debug-apk` artifact of its CI run. With a phone or an emulator connected:
+The signed APK is in the [releases](https://github.com/KlebersonDuarte/inspecttrail/releases). CI also builds one for each pull request, as the `inspecttrail-apk` artifact. With a phone or an emulator connected:
 
 ```powershell
 adb reverse tcp:5080 tcp:5080
-adb reverse tcp:9099 tcp:9099
-adb install app-debug.apk
+adb install -r app-release.apk
 ```
 
-`adb reverse` lets the phone reach the services of the computer without opening them to the network.
+`adb reverse` lets the phone reach the server of the computer without opening it to the network. With another port on the computer, change only the second number. This APK talks only to that address. For a real server, build it with a file like `app/config/local.json` whose `API_URL` uses HTTPS: any other address is refused.
+
+Every release is signed with the same key, so an update keeps the drafts on the phone. The key is not in Git. CI reads it from the `RELEASE_KEY` and `RELEASE_KEY_PASSWORD` secrets, and a fork without them signs with the debug key of its own machine.
 
 ## Repair tickets
 
@@ -148,7 +183,7 @@ With SupportFlow in the folder next to this one:
 docker compose -f compose.yaml -f compose.supportflow.yaml up -d --build --wait
 ```
 
-SupportFlow answers at <http://127.0.0.1:5090>. Its SQL Server needs about 2 GB of memory. Without this second file everything else works and no ticket is sent.
+SupportFlow answers at <http://127.0.0.1:5090>. Its SQL Server needs about 2 GB of memory. Without this second file everything else works and no ticket is sent. To stop everything, repeat both files: `docker compose -f compose.yaml -f compose.supportflow.yaml down`.
 
 ## Notifications
 
@@ -163,7 +198,9 @@ They need a Firebase project, on the free plan. Without one, the app and the ser
 docker compose -f compose.yaml -f compose.notifications.yaml up -d --build --wait
 ```
 
-A notification carries the equipment code, the date and two identifiers. It has no names of people and no answers. An app that was force-stopped in the Android settings gets nothing until it is opened again.
+To have tickets and notifications together, name the three files in the same command. On Linux, the container reads the key as another user: `chmod 644 secrets/notifications.json`.
+
+A notification carries the equipment code, the date, how many inspections are open and two identifiers. It has no names of people and no answers. An app that was force-stopped in the Android settings gets nothing until it is opened again.
 
 ## Tests
 
@@ -176,8 +213,26 @@ A notification carries the equipment code, the date and two identifiers. It has 
 | `flutter test test_system` | `app` | The code of the phone against the running API: 20 sealed offline inspections, with photos, arrive exactly once while requests are lost and the API restarts |
 | `./scripts/smoke.sh` | root | The running environment, with real tokens of the emulator |
 | `./scripts/tickets.sh` | root | With the real SupportFlow: it stops, an answer is lost, and exactly one ticket exists |
+| `./scripts/load.sh` | root | 20 phones send sealed inspections at the same time, and the memory of each container |
+| `./scripts/scan.sh` | root | OWASP ZAP attacks every request that the system uses: nothing breaks and there is no high finding |
+| `./scripts/capture.sh` | root | With the encrypted connection: no answer or token can be read between the phone and the server |
 
-The last three leave records named "Smoke" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+The last six leave records named "Smoke", "Load" and "Unstable network" in the local database. `docker compose down -v` followed by a new start brings back the original demonstration data.
+
+Measured on 2026-12-24, on one Windows computer with Docker Desktop:
+
+| Check | Result |
+|---|---|
+| 20 phones sending for 40 seconds | 7,109 inspections, each with its receipt. 95% took at most 144 ms, and the goal was 500 ms |
+| Memory of the whole environment, without SupportFlow | About 0.6 GB, and the goal was 2 GB |
+| OWASP ZAP, 21,283 requests | No high finding, and no request broke the server |
+
+What the scan still reports, and why it stays:
+
+- **Inline styles allowed (medium).** Flutter for the web creates its styles while it runs. Inline scripts are refused.
+- **Text returned as it was typed (low).** The API answers JSON that no browser opens as a page, the panel draws text instead of HTML, and the printed label escapes it.
+- **`X-Powered-By` header (low).** It comes from the sign-in emulator, which exists only in the demonstration.
+- **Timestamps (low).** They are the numbers that the test puts in the names it creates.
 
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 

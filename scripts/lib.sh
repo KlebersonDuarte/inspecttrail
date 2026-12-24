@@ -1,7 +1,8 @@
 # Shared by the scripts that check the complete system.
-api=${API_URL:-http://127.0.0.1:5080}
-sign_in=${SIGN_IN_URL:-http://127.0.0.1:9099}
-password=${DEMO_PASSWORD:-inspect-demo}
+api=${API_URL:-http://127.0.0.1:${INSPECTTRAIL_PORT:-5080}}
+saved() { [[ ! -f .env ]] || sed -n "s/^$1=//p" .env | tr -d '\r'; }
+password=${DEMO_PASSWORD:-$(saved DEMO_PASSWORD)}
+password=${password:-inspect-demo}
 failures=0
 
 check() {
@@ -15,7 +16,7 @@ contains() {
 field() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" | head -1; }
 
 token() {
-  curl -fsS "$sign_in/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local" \
+  curl -fsS "$api/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=local" \
     -H 'Content-Type: application/json' \
     -d "{\"email\":\"$1@demo.test\",\"password\":\"$password\",\"returnSecureToken\":true}" | field idToken
 }

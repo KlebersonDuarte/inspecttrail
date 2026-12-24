@@ -11,12 +11,8 @@ public sealed record StoredSeal(
     public string? FindProblem()
     {
         if (Receipt is null) return "receipt_missing";
-        if (Receipt.KeyId != ServerKey.Id) return "server_key_unknown";
-        if (!P256.IsSignedBy(ServerKey.PublicKey, Receipt.Content, Receipt.Signature) ||
-            ReceiptContent.Read(Receipt.Content) is not { } content ||
-            content.InspectionId != InspectionId || content.Sequence != Receipt.Sequence)
-            return "receipt_changed";
-        if (content.DocumentSha256 != P256.Fingerprint(Document)) return "document_changed";
+        if (Receipt.FindProblem(ServerKey, InspectionId, out var content) is { } problem) return problem;
+        if (content!.DocumentSha256 != P256.Fingerprint(Document)) return "document_changed";
         if (content.SignatureSha256 != P256.Fingerprint(Signature) ||
             content.DeviceKeySha256 != P256.Fingerprint(PublicKey) ||
             !P256.IsSignedBy(PublicKey, Document, Signature))

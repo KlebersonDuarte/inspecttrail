@@ -27,12 +27,14 @@ public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore
 
 /// <summary>What happened after an inspection was returned.</summary>
 public sealed record InspectionCorrection(
-    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, DateOnly DueOn, Guid? InspectionId);
+    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, bool TechnicianInactive, DateOnly DueOn,
+    Guid? InspectionId);
 
 /// <summary>The answers are on the server, but some photos did not arrive yet.</summary>
 public sealed record ArrivingInspection(
     Guid Id, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
-    InspectionResult Result, DateTimeOffset ReceivedAt, int MissingFiles, bool PhoneBlocked);
+    InspectionResult Result, DateTimeOffset ReceivedAt, int MissingFiles, bool PhoneBlocked,
+    bool TechnicianInactive);
 
 public sealed record InspectedItem(
     Guid Id, int Position, string Prompt, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
@@ -142,16 +144,31 @@ public static class InspectionEndpoints
     {
         var stored = await db.Inspections.AsNoTracking().Where(i => i.Id == id)
             .Select(i => new { i.TechnicianId, i.DocumentSha256 }).SingleOrDefaultAsync(cancellation);
-        if (stored is null) return null;
+        if (stored is null) return await FindDeletedAsync(id, sha256, db, cancellation);
         if (stored.TechnicianId != technicianId) return Problems.NotFound();
         if (!stored.DocumentSha256.AsSpan().SequenceEqual(sha256))
-            return Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
-                "The server already has this inspection with other answers.");
+            return Differs();
         var state = await ReadStateAsync(id, db, cancellation);
         return Results.Ok(state with
         {
             MissingFiles = [.. state.MissingFiles, .. await FindLostFilesAsync(id, db, storage, cancellation)]
         });
+    }
+
+    private static IResult Differs() => Problems.Create(StatusCodes.Status409Conflict, "inspection_content_differs",
+        "The server already has this inspection with other answers.");
+
+    /// <summary>A phone that never got the answer still receives its receipt, and nothing is stored again.</summary>
+    private static async Task<IResult?> FindDeletedAsync(
+        Guid id, byte[] sha256, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var receipt = await db.Receipts.AsNoTracking()
+            .SingleOrDefaultAsync(r => r.InspectionId == id && db.Deletions.Any(d => d.InspectionId == id), cancellation);
+        if (receipt is null || ReceiptContent.Read(receipt.Content) is not { } content) return null;
+        return content.DocumentSha256 == Convert.ToHexStringLower(sha256)
+            ? Results.Ok(new InspectionState(
+                id, InspectionStatus.Submitted, content.Flags, [], SignedReceipt.From(receipt)))
+            : Differs();
     }
 
     /// <summary>After the receipt the phone deletes its photos, so the storage is asked and not only the table.</summary>
@@ -294,7 +311,7 @@ public static class InspectionEndpoints
         select new ArrivingInspection(
             inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
             inspection.Result, inspection.ReceivedAt, inspection.Files.Count(f => f.StoredAt == null),
-            device.RevokedAt != null)).Take(PageSize).ToListAsync(cancellation);
+            device.RevokedAt != null, !technician.Active)).Take(PageSize).ToListAsync(cancellation);
 
     private static async Task<IResult> ReadAsync(
         Guid id, InspectTrailDb db, SealCheck seals, CancellationToken cancellation)
@@ -306,10 +323,11 @@ public static class InspectionEndpoints
             .Include(i => i.Answers).Include(i => i.Flags).Include(i => i.Files)
             .SingleAsync(i => i.Id == id, cancellation);
         var seal = await seals.ReadAsync(id, cancellation);
-        var isReadable = SealedDocument.Read(stored.Document) is not null;
-        var items = await ReadItemsAsync(stored.ChecklistVersionId, db, cancellation);
+        var document = SealedDocument.Read(stored.Document);
+        if (document is not null) summary = summary with { EquipmentCode = document.Equipment.Code };
+        var items = await ReadItemsAsync(stored.ChecklistVersionId, document, db, cancellation);
         return Results.Ok(new InspectionDetails(
-            summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
+            summary, document is not null ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
             new InspectionSeal(
                 seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
                 seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt)),
@@ -318,22 +336,31 @@ public static class InspectionEndpoints
                 .ToListAsync(cancellation)));
     }
 
-    public static Task<List<InspectedItem>> ReadItemsAsync(
-        Guid versionId, InspectTrailDb db, CancellationToken cancellation) =>
-        db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
+    /// <summary>The question is the one that was sealed, even if the checklist was changed in the database.</summary>
+    public static async Task<List<InspectedItem>> ReadItemsAsync(
+        Guid versionId, SealedDocument? document, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var items = await db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
             .Select(item => new InspectedItem(
                 item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
             .ToListAsync(cancellation);
+        return [.. items.Select(item => item with
+        {
+            Prompt = document?.Answers.SingleOrDefault(a => a?.ItemId == item.Id)?.Prompt ?? item.Prompt
+        })];
+    }
 
+    /// <summary>One that came late from an earlier technician counts only while there is no other.</summary>
     public static Task<InspectionCorrection?> FindCorrectionAsync(
         Guid id, InspectTrailDb db, CancellationToken cancellation) => (
         from assignment in db.Assignments
         join technician in db.Users on assignment.TechnicianId equals technician.Id
         where assignment.CorrectionOf == id
         select new InspectionCorrection(
-            assignment.Id, assignment.Status, technician.DisplayName, assignment.DueOn,
+            assignment.Id, assignment.Status, technician.DisplayName, !technician.Active, assignment.DueOn,
             db.Inspections.Where(i => i.CorrectionOf == id && i.Status == InspectionStatus.Submitted)
-                .OrderBy(i => i.SubmittedAt).Select(i => (Guid?)i.Id).FirstOrDefault()))
+                .OrderBy(i => i.Flags.Any(f => f.Reason == FlagReason.Reassigned)).ThenBy(i => i.SubmittedAt)
+                .Select(i => (Guid?)i.Id).FirstOrDefault()))
         .SingleOrDefaultAsync(cancellation);
 
     public static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>

@@ -96,7 +96,7 @@ public sealed class TicketDesk(
         catch (SupportFlowRefusedException e)
         {
             logger.LogWarning("SupportFlow refused ticket {Ticket}: {Status} {Code}", ticket.Id, (int)e.Status, e.Code);
-            if (e.Status != HttpStatusCode.Conflict) ticket.Content = null;
+            ticket.Content = null;
             ticket.State = TicketState.Attention;
             ticket.Problem = "refused";
             ticket.Attempts++;
@@ -126,9 +126,9 @@ public sealed class TicketDesk(
         var earlier = await db.FailureTickets.AsNoTracking()
             .Where(t => t.EquipmentId == ticket.EquipmentId && t.ItemKey == ticket.ItemKey && t.Protocol != null)
             .OrderByDescending(t => t.CreatedAt).Select(t => t.Protocol).FirstOrDefaultAsync(cancellation);
-        if (earlier is not null && await supportFlow.FindAsync(earlier, cancellation) is { } known)
+        if (earlier is not null && await FindSameAsync(earlier, ticket, cancellation) is { } known)
         {
-            await KeepStatusAsync(known.Protocol, known.Status, cancellation);
+            await KeepStatusAsync(ticket, known.Protocol, known.Status, cancellation);
             if (known.IsActive)
             {
                 Accept(ticket, known);
@@ -172,8 +172,12 @@ public sealed class TicketDesk(
         var photos = new List<TicketPhoto>();
         foreach (var file in content.PhotoIds.Select(id => files.Single(f => f.Id == id)))
         {
-            var bytes = await ReadAsync(file, cancellation)
-                        ?? throw new SupportFlowRefusedException(HttpStatusCode.Conflict, "PHOTO_LOST");
+            if (await ReadAsync(file, cancellation) is not { } bytes)
+            {
+                logger.LogWarning("A photo of ticket {Ticket} was lost before it opened", ticket.Id);
+                return await OpenWithoutPhotosAsync(ticket, content, cancellation);
+            }
+
             photos.Add(new TicketPhoto($"foto-{photos.Count + 1}.jpg", file.Type, bytes));
         }
 
@@ -184,16 +188,37 @@ public sealed class TicketDesk(
         catch (SupportFlowRefusedException e) when (photos.Count > 0 && IsAboutFiles(e))
         {
             logger.LogWarning("SupportFlow refused the photos of ticket {Ticket}: {Code}", ticket.Id, e.Code);
-            ticket.Content = content with
-            {
-                PhotoIds = [],
-                Description = $"{content.Description[..Math.Min(content.Description.Length, 3900)]}\n" +
-                              "As fotos não puderam ser anexadas. Elas estão no InspectTrail."
-            };
-            await db.SaveChangesAsync(cancellation);
-            return await supportFlow.OpenAsync(ticket.Id, ticket.Content, [], cancellation);
+            return await OpenWithoutPhotosAsync(ticket, content, cancellation);
         }
     }
+
+    private async Task<RemoteTicket> OpenWithoutPhotosAsync(
+        FailureTicket ticket, TicketContent content, CancellationToken cancellation)
+    {
+        ticket.Content = content with
+        {
+            PhotoIds = [],
+            Description = $"{content.Description[..Math.Min(content.Description.Length, 3900)]}\n" +
+                          "As fotos não puderam ser anexadas. Elas estão no InspectTrail."
+        };
+        await db.SaveChangesAsync(cancellation);
+        return await supportFlow.OpenAsync(ticket.Id, ticket.Content, [], cancellation);
+    }
+
+    /// <summary>
+    /// SupportFlow numbers its tickets again after returning to an older database, so the title is compared too.
+    /// </summary>
+    private async Task<RemoteTicket?> FindSameAsync(
+        string protocol, FailureTicket ticket, CancellationToken cancellation)
+    {
+        var sent = await SameTicket(ticket, protocol).AsNoTracking().Where(t => t.Content != null)
+            .Select(t => t.Content).FirstOrDefaultAsync(cancellation);
+        var remote = await supportFlow.FindAsync(protocol, cancellation);
+        return sent is null || remote?.Title.Trim() == sent.Title.Trim() ? remote : null;
+    }
+
+    private IQueryable<FailureTicket> SameTicket(FailureTicket ticket, string protocol) => db.FailureTickets
+        .Where(t => t.Protocol == protocol && t.EquipmentId == ticket.EquipmentId && t.ItemKey == ticket.ItemKey);
 
     private static bool IsAboutFiles(SupportFlowRefusedException e) =>
         e.Status is HttpStatusCode.RequestEntityTooLarge or HttpStatusCode.UnsupportedMediaType
@@ -221,27 +246,27 @@ public sealed class TicketDesk(
         var known = await db.FailureTickets.AsNoTracking()
             .Where(t => t.State == TicketState.Opened && t.CheckedAt < old
                         && (t.RemoteStatus == "Open" || t.RemoteStatus == "InProgress" || t.RemoteStatus == "Resolved"))
-            .OrderBy(t => t.CheckedAt).Select(t => new { t.Protocol, t.RemoteStatus })
-            .FirstOrDefaultAsync(cancellation);
+            .OrderBy(t => t.CheckedAt).FirstOrDefaultAsync(cancellation);
         if (known is null) return false;
         try
         {
-            var remote = await supportFlow.FindAsync(known.Protocol!, cancellation);
-            await KeepStatusAsync(known.Protocol!, remote?.Status ?? "NotFound", cancellation);
+            var remote = await FindSameAsync(known.Protocol!, known, cancellation);
+            await KeepStatusAsync(known, known.Protocol!, remote?.Status ?? RemoteTicket.Gone, cancellation);
             return true;
         }
         catch (Exception e) when (e is SupportFlowUnavailableException or SupportFlowRefusedException)
         {
             logger.LogWarning("The status of {Protocol} was not read: {Reason}", known.Protocol, e.Message);
-            await KeepStatusAsync(known.Protocol!, known.RemoteStatus!, cancellation);
+            await KeepStatusAsync(known, known.Protocol!, known.RemoteStatus!, cancellation);
             return false;
         }
     }
 
-    private Task KeepStatusAsync(string protocol, string status, CancellationToken cancellation)
+    private Task KeepStatusAsync(
+        FailureTicket ticket, string protocol, string status, CancellationToken cancellation)
     {
         var now = time.GetUtcNow();
-        return db.FailureTickets.Where(t => t.Protocol == protocol).ExecuteUpdateAsync(set => set
+        return SameTicket(ticket, protocol).ExecuteUpdateAsync(set => set
             .SetProperty(t => t.RemoteStatus, status).SetProperty(t => t.CheckedAt, now), cancellation);
     }
 }

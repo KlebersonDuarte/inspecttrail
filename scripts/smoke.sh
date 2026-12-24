@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
+docker build -q --target verify -t inspecttrail-verify . >/dev/null
 
 ana=$(token ana)
 carla=$(token carla)
 guest=$(token guest)
 as_carla=(-H "Authorization: Bearer $carla" -H 'Content-Type: application/json')
+
+answer=$(call "/www.googleapis.com/identitytoolkit/v3/relyingparty/verifyPassword?key=local" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"ana@demo.test\",\"password\":\"$password\",\"returnSecureToken\":true}")
+check "the Android library signs in" 200 "$(status "$answer")"
 
 answer=$(call /api/v1/me)
 check "no token is refused" 401 "$(status "$answer")"
@@ -31,13 +37,17 @@ run=$(date +%s)
 
 checklist=$(send POST /checklists "{\"name\":\"Smoke $run\"}" | field id)
 items='[{"prompt":"First text","kind":"pass_fail","required":true}]'
-check "draft is saved" 200 "$(status "$(send PUT "/checklists/$checklist/draft" "{\"version\":1,\"items\":$items}")")"
-check "version 1 is published" 200 "$(status "$(send POST "/checklists/$checklist/publish" '{"version":1}')")"
+answer=$(send PUT "/checklists/$checklist/draft" "{\"version\":1,\"items\":$items}")
+check "draft is saved" 200 "$(status "$answer")"
+check "a draft changed by someone else is not published" draft_changed \
+  "$(field code <<<"$(send POST "/checklists/$checklist/publish" '{"version":1,"revision":"other"}')")"
+publish() { send POST "/checklists/$checklist/publish" "{\"version\":$1,\"revision\":\"$(field draftRevision <<<"$answer")\"}"; }
+check "version 1 is published" 200 "$(status "$(publish 1)")"
 answer=$(send PUT "/checklists/$checklist/draft" "{\"version\":1,\"items\":[]}")
 check "published version does not change" 409 "$(status "$answer")"
 check "published version refusal code" version_already_published "$(field code <<<"$answer")"
-send PUT "/checklists/$checklist/draft" "{\"version\":2,\"items\":${items/First/Second}}" >/dev/null
-answer=$(send POST "/checklists/$checklist/publish" '{"version":2}')
+answer=$(send PUT "/checklists/$checklist/draft" "{\"version\":2,\"items\":${items/First/Second}}")
+answer=$(publish 2)
 contains "version 2 has the new text" "Second text" "$answer"
 contains "version 1 keeps the old text" "First text" "$answer"
 
@@ -109,7 +119,7 @@ curl -fsS "$api/api/v1/inspections/$inspection/report?timeZone=America/Sao_Paulo
 check "report is a PDF" "%PDF-" "$(head -c 5 "$work/report.pdf")"
 [[ -z "${KEEP_REPORT:-}" ]] || cp "$work/report.pdf" "$KEEP_REPORT"
 
-contains "every stored seal is whole" "0 problems" \
+contains "every stored seal is whole" ", 0 problems." \
   "$(MSYS_NO_PATHCONV=1 ${COMPOSE:-docker compose} exec -T api dotnet InspectTrail.Api.dll verify-store 2>&1 | tail -1)"
 
 as_ana=(-H "Authorization: Bearer $ana" -H 'Content-Type: application/json')

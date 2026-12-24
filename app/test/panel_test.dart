@@ -19,39 +19,12 @@ import 'package:material_ui/material_ui.dart' hide Image;
 import 'contrast.dart';
 import 'fake_catalog.dart';
 import 'fakes.dart';
+import 'open_panel.dart';
+import 'tap.dart';
 
 final _mouse = TargetPlatformVariant.only(TargetPlatform.windows);
 
 void main() {
-  Future<FakeCatalog> openPanel(
-    WidgetTester tester, {
-    FakeCatalog? catalog,
-    Size size = const Size(1360, 900),
-    DateTime Function()? clock,
-    http.Response Function(http.Request request)? answer,
-  }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final server = catalog ?? FakeCatalog();
-    await openApp(
-      tester,
-      signIn: FakeSignInService(signedIn: true),
-      server: answer ?? server.answer,
-      kind: AppKind.panel,
-      home: panelRoute,
-      clock: clock,
-    );
-    return server;
-  }
-
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> drag(WidgetTester tester, String code, Offset target) async {
     final gesture = await tester.startGesture(
       tester.getCenter(find.text(code)),
@@ -70,8 +43,6 @@ void main() {
     tester.getCenter(find.text(technician)).dy + 60,
   );
 
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
-
   final received = find.textContaining('Received').first;
 
   Finder hung(String id) => find.byWidgetPredicate(
@@ -79,6 +50,20 @@ void main() {
   );
 
   group('board', () {
+    testWidgets('work given back to who had finished it says so', (
+      tester,
+    ) async {
+      final server = await openPanel(tester);
+      await drag(tester, 'EQ-000002', cell(tester, 'Bruno Demo', 'Fri'));
+      server.finishedBy.add('t1');
+      await tap(tester, find.text('Undo'));
+      expect(
+        find.text('The inspection of EQ-000002 had already arrived.'),
+        findsOneWidget,
+      );
+      expect(find.text('EQ-000002'), findsOneWidget);
+    }, variant: _mouse);
+
     testWidgets('a dropped tag changes technician and day, and can go back', (
       tester,
     ) async {
@@ -630,6 +615,22 @@ void main() {
       expect(find.textContaining('answers cannot be shown'), findsOneWidget);
     });
 
+    testWidgets('an account that was deactivated explains the wait', (
+      tester,
+    ) async {
+      await openPanel(
+        tester,
+        catalog: FakeCatalog()..arrive(1, since: today, left: true),
+        clock: () => today.add(const Duration(minutes: 5)),
+      );
+      await tap(tester, received);
+      expect(
+        find.textContaining('account of Ana Demo was deactivated'),
+        findsOneWidget,
+      );
+      expect(find.text('Stop waiting'), findsOneWidget);
+    });
+
     testWidgets('forty photos and one very tall fit', (tester) async {
       final server = FakeCatalog()..photos = 40;
       final tall = encodePng(Image(width: 60, height: 6000));
@@ -697,6 +698,26 @@ void main() {
       expect(hung('i2'), findsNothing);
       await tap(tester, find.text('All'));
       expect(hung('i2'), findsOneWidget);
+    });
+
+    testWidgets('a double click opens a dialog and leaves it open', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+      final button = tester.getCenter(find.text('Approve'));
+      final confirm = find.text('Approve inspection');
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tapAt(button);
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.tap(confirm, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(confirm, findsOneWidget);
+      expect(server.changes, isEmpty);
+
+      await tester.tapAt(button);
+      await tester.pumpAndSettle();
+      expect(confirm, findsNothing);
     });
 
     testWidgets('a double tap approves once', (tester) async {
@@ -808,6 +829,34 @@ void main() {
       await tap(tester, find.text('Open the returned one'));
       expect(find.text('No access'), findsOneWidget);
       expect(find.text('Correction'), findsOneWidget);
+    });
+
+    testWidgets('a late correction does not hide who still has to do it', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Return'));
+      await tester.enterText(field('What to correct'), 'No access');
+      await tap(tester, find.text('Return inspection'));
+      server
+        ..correctionTechnician = 'Bruno Demo'
+        ..receive(2, correctionOf: 'i1');
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('arrived late'), findsOneWidget);
+      expect(
+        find.textContaining('Bruno Demo still has to correct it'),
+        findsOneWidget,
+      );
+      expect(find.text('Change correction'), findsOneWidget);
+
+      server
+        ..technicianLeft = true
+        ..receive(3);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no longer has access'), findsOneWidget);
     });
 
     testWidgets('the report is downloaded', (tester) async {
@@ -930,6 +979,25 @@ void main() {
       await tap(tester, find.text('See inspection'));
       expect(find.text('9.2 bar'), findsOneWidget);
       expect(find.text('Tickets'), findsOneWidget);
+    });
+
+    testWidgets('a ticket that SupportFlow lost is opened again', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(1, failed: true);
+      server
+        ..ticket(1, state: 'opened', protocol: 'SF-000007', status: 'NotFound')
+        ..hiddenTickets = 3;
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('Tickets, 3 not opened'));
+      expect(find.textContaining('Only the newest tickets'), findsOneWidget);
+
+      await tester.tap(find.text('Open it again'));
+      await tester.pump();
+      expect(server.changes.single.url.path, endsWith('/retry'));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('trying again stops when nothing changes', (tester) async {

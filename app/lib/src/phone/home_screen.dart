@@ -51,8 +51,8 @@ class HomeScreen extends ConsumerWidget {
                 : '$kept inspections were not sent',
           ),
           content: const Text(
-            'They stay on this phone and appear again when you sign in here. '
-            'Nobody else sees them.',
+            'Your work stays on this phone and appears again when you sign in '
+            'here. Nobody else sees it.',
           ),
           actions: [
             TextButton(

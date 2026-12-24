@@ -96,21 +96,27 @@ class ReviewNote extends ConsumerWidget {
           ),
         if (correction?.inspectionId case final answered?)
           _Linked(
-            text: 'The correction arrived.',
+            text: correction!.open
+                ? 'A correction arrived late, from an earlier technician.'
+                : 'The correction arrived.',
             label: 'Open the correction',
             onPressed: () => onOpen(answered),
-          )
-        else if (correction != null && correction.cancelled)
+          ),
+        if (correction != null &&
+            correction.cancelled &&
+            correction.inspectionId == null)
           _Linked(
             text: 'The correction was cancelled.',
             label: 'Ask again',
             onPressed: () => unawaited(_askAgain(context, ref)),
-          )
-        else if (correction != null)
+          ),
+        if (correction != null && correction.open)
           _Linked(
-            text:
-                '${correction.technician} still has to correct it. '
-                '${dueText(today, correction.dueOn)}.',
+            text: correction.technicianLeft
+                ? '${correction.technician} no longer has access. Choose who '
+                      'corrects it.'
+                : '${correction.technician} still has to correct it. '
+                      '${dueText(today, correction.dueOn)}.',
             label: 'Change correction',
             onPressed: assignment == null
                 ? null
@@ -210,13 +216,18 @@ class DecisionBar extends StatelessWidget {
                   alignment: WrapAlignment.end,
                   children: [
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.onStructure,
-                        side: BorderSide(
-                          color: palette.onStructure,
-                          width: 1.4,
-                        ),
-                      ),
+                      style:
+                          OutlinedButton.styleFrom(
+                            foregroundColor: palette.onStructure,
+                          ).copyWith(
+                            side: focusRing(
+                              Palette.tag,
+                              idle: BorderSide(
+                                color: palette.onStructure,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
                       onPressed: () => showHangingDialog<void>(
                         context: context,
                         builder: (_) => _ReturnDialog(details.summary),
@@ -229,7 +240,7 @@ class DecisionBar extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: Palette.tag,
                           foregroundColor: Palette.tagInk,
-                        ),
+                        ).copyWith(side: focusRing(Palette.tagInk)),
                         onPressed: () => showHangingDialog<void>(
                           context: context,
                           builder: (_) => _ApproveDialog(details.summary),
@@ -288,11 +299,8 @@ class _ApproveDialogState extends ConsumerState<_ApproveDialog> {
       done: '${inspection.code} approved.',
     );
     if (!mounted) return;
-    if (decided) {
-      Navigator.pop(context);
-    } else {
-      setState(() => _busy = false);
-    }
+    if (decided) return closeDialog(context);
+    setState(() => _busy = false);
   }
 
   @override

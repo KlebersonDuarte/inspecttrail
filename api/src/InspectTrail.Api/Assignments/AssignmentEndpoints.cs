@@ -88,18 +88,24 @@ public static class AssignmentEndpoints
         if (validation.Problem is { } problem) return problem;
 
         var hasNewTechnician = false;
-        var answer = await ChangeOpenAsync(id, db, assignment =>
+        var answer = await ChangeOpenAsync(id, db, async assignment =>
         {
             hasNewTechnician = change.TechnicianId is { } chosen && chosen != assignment.TechnicianId;
             assignment.TechnicianId = change.TechnicianId ?? assignment.TechnicianId;
             assignment.DueOn = change.DueOn ?? assignment.DueOn;
+            if (hasNewTechnician && await HasArrivedAsync(assignment, db, cancellation))
+                assignment.Status = AssignmentStatus.Completed;
         }, cancellation);
         if (hasNewTechnician) notifier.Tell(id);
         return answer;
     }
 
     private static Task<IResult> CancelAsync(Guid id, InspectTrailDb db, CancellationToken cancellation) =>
-        ChangeOpenAsync(id, db, assignment => assignment.Status = AssignmentStatus.Cancelled, cancellation);
+        ChangeOpenAsync(id, db, assignment =>
+        {
+            assignment.Status = AssignmentStatus.Cancelled;
+            return Task.CompletedTask;
+        }, cancellation);
 
     /// <summary>Undoes a cancellation, so that work already sealed for this assignment still closes it.</summary>
     private static async Task<IResult> ReopenAsync(
@@ -113,13 +119,14 @@ public static class AssignmentEndpoints
         if (assignment.CorrectionOf is null &&
             !await db.Equipment.AnyAsync(e => e.Id == assignment.EquipmentId && e.Active, cancellation))
             return Conflict("equipment_inactive", "This equipment is inactive. Activate it before assigning.");
-        if (!await db.Users.AnyAsync(u => u.Id == assignment.TechnicianId && u.Active, cancellation))
+        // Only the open correction of an inspection can be given to someone else.
+        if (assignment.CorrectionOf is null &&
+            !await db.Users.AnyAsync(u => u.Id == assignment.TechnicianId && u.Active, cancellation))
             return Conflict("technician_inactive", "This technician no longer has access. Choose another one.");
 
-        var alreadyArrived = await db.Inspections.AnyAsync(
-            i => i.AssignmentId == id && i.TechnicianId == assignment.TechnicianId &&
-                 i.Status == InspectionStatus.Submitted, cancellation);
-        assignment.Status = alreadyArrived ? AssignmentStatus.Completed : AssignmentStatus.Open;
+        assignment.Status = await HasArrivedAsync(assignment, db, cancellation)
+            ? AssignmentStatus.Completed
+            : AssignmentStatus.Open;
         try
         {
             await db.SaveChangesAsync(cancellation);
@@ -134,15 +141,22 @@ public static class AssignmentEndpoints
         return Results.Ok(assignment);
     }
 
+    /// <summary>The technician may have finished it before losing the assignment for a while.</summary>
+    private static Task<bool> HasArrivedAsync(
+        Assignment assignment, InspectTrailDb db, CancellationToken cancellation) =>
+        db.Inspections.AnyAsync(
+            i => i.AssignmentId == assignment.Id && i.TechnicianId == assignment.TechnicianId &&
+                 i.Status == InspectionStatus.Submitted, cancellation);
+
     private static async Task<IResult> ChangeOpenAsync(
-        Guid id, InspectTrailDb db, Action<Assignment> change, CancellationToken cancellation)
+        Guid id, InspectTrailDb db, Func<Assignment, Task> change, CancellationToken cancellation)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellation);
         var assignment = await LockAsync(id, db, cancellation);
         if (assignment is null) return Problems.NotFound();
         if (assignment.Status != AssignmentStatus.Open) return Closed();
 
-        change(assignment);
+        await change(assignment);
         await db.SaveChangesAsync(cancellation);
         await transaction.CommitAsync(cancellation);
         return Results.Ok(assignment);
