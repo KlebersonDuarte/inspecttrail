@@ -321,10 +321,11 @@ public static class InspectionEndpoints
             .Include(i => i.Answers).Include(i => i.Flags).Include(i => i.Files)
             .SingleAsync(i => i.Id == id, cancellation);
         var seal = await seals.ReadAsync(id, cancellation);
-        var isReadable = SealedDocument.Read(stored.Document) is not null;
-        var items = await ReadItemsAsync(stored.ChecklistVersionId, db, cancellation);
+        var document = SealedDocument.Read(stored.Document);
+        if (document is not null) summary = summary with { EquipmentCode = document.Equipment.Code };
+        var items = await ReadItemsAsync(stored.ChecklistVersionId, document, db, cancellation);
         return Results.Ok(new InspectionDetails(
-            summary, isReadable ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
+            summary, document is not null ? JsonSerializer.Deserialize<JsonElement>(stored.Document) : null, items,
             new InspectionSeal(
                 seal.Receipt?.Sequence ?? 0, P256.Fingerprint(stored.Document),
                 seal.FindProblem() ?? CopyCheck.FindProblem(stored, seal.Receipt)),
@@ -333,12 +334,19 @@ public static class InspectionEndpoints
                 .ToListAsync(cancellation)));
     }
 
-    public static Task<List<InspectedItem>> ReadItemsAsync(
-        Guid versionId, InspectTrailDb db, CancellationToken cancellation) =>
-        db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
+    /// <summary>The question is the one that was sealed, even if the checklist was changed in the database.</summary>
+    public static async Task<List<InspectedItem>> ReadItemsAsync(
+        Guid versionId, SealedDocument? document, InspectTrailDb db, CancellationToken cancellation)
+    {
+        var items = await db.Set<ChecklistItem>().Where(item => item.VersionId == versionId).OrderBy(item => item.Position)
             .Select(item => new InspectedItem(
                 item.Id, item.Position, item.Prompt, item.Kind, item.Minimum, item.Maximum, item.Unit))
             .ToListAsync(cancellation);
+        return [.. items.Select(item => item with
+        {
+            Prompt = document?.Answers.SingleOrDefault(a => a?.ItemId == item.Id)?.Prompt ?? item.Prompt
+        })];
+    }
 
     public static Task<InspectionCorrection?> FindCorrectionAsync(
         Guid id, InspectTrailDb db, CancellationToken cancellation) => (

@@ -39,14 +39,17 @@ public static class ReviewEndpoints
             Decision = ReviewDecision.Approved,
             DecidedAt = time.GetUtcNow()
         };
-        if (await FindDecidedAsync(review, db, cancellation) is { } decided) return decided;
+        if (await FindDecidedAsync(review, null, db, cancellation) is { } decided) return decided;
 
         var seal = await seals.ReadAsync(id, cancellation);
-        var kept = await Task.WhenAll(inspection.Files.Select(file => storage.HasAsync(file, cancellation)));
-        if ((seal.FindProblem() ?? CopyCheck.FindProblem(inspection, seal.Receipt)) is not null || kept.Contains(false))
+        if ((seal.FindProblem() ?? CopyCheck.FindProblem(inspection, seal.Receipt)) is not null)
             return EvidenceEndpoints.Changed();
+        foreach (var file in inspection.Files)
+            if (await storage.ReadAsync(id, file.Id, cancellation) is not { } content ||
+                !EvidenceEndpoints.Matches(file, content))
+                return EvidenceEndpoints.Changed();
 
-        return await DecideAsync(review, null, db, cancellation);
+        return await DecideAsync(review, null, null, db, cancellation);
     }
 
     private static async Task<IResult> ReturnAsync(
@@ -65,7 +68,7 @@ public static class ReviewEndpoints
             Reason = input.Reason?.Trim(),
             DecidedAt = time.GetUtcNow()
         };
-        if (await FindDecidedAsync(review, db, cancellation) is { } decided) return decided;
+        if (await FindDecidedAsync(review, input, db, cancellation) is { } decided) return decided;
 
         var validation = new Validation()
             .Text(input.Reason, "reason", MaximumReason)
@@ -83,14 +86,14 @@ public static class ReviewEndpoints
             DueOn = input.DueOn!.Value,
             CorrectionOf = id
         };
-        var answer = await DecideAsync(review, correction, db, cancellation);
+        var answer = await DecideAsync(review, correction, input, db, cancellation);
         // Without the row, somebody else decided first and nothing is sent.
         notifier.Tell(correction.Id);
         return answer;
     }
 
     private static async Task<IResult> DecideAsync(
-        Review review, Assignment? correction, InspectTrailDb db, CancellationToken cancellation)
+        Review review, Assignment? correction, ReturnInput? input, InspectTrailDb db, CancellationToken cancellation)
     {
         db.Reviews.Add(review);
         if (correction is not null) db.Assignments.Add(correction);
@@ -106,17 +109,20 @@ public static class ReviewEndpoints
             // Somebody decided at the same time.
         }
 
-        return (await FindDecidedAsync(review, db, cancellation))!;
+        return (await FindDecidedAsync(review, input, db, cancellation))!;
     }
 
     /// <summary>A repeated decision gets the same answer, because the first answer can be lost on the way.</summary>
     private static async Task<IResult?> FindDecidedAsync(
-        Review review, InspectTrailDb db, CancellationToken cancellation)
+        Review review, ReturnInput? input, InspectTrailDb db, CancellationToken cancellation)
     {
         var decided = await db.Reviews.AsNoTracking()
             .SingleOrDefaultAsync(r => r.InspectionId == review.InspectionId, cancellation);
         if (decided is null) return null;
-        return decided.Repeats(review)
+        var isSame = decided.Repeats(review) && (input is null || await db.Assignments.AnyAsync(a =>
+            a.CorrectionOf == review.InspectionId && a.TechnicianId == input.TechnicianId && a.DueOn == input.DueOn,
+            cancellation));
+        return isSame
             ? Results.Ok(new { decided.InspectionId, decided.Decision, decided.Reason, decided.DecidedAt })
             : Problems.Create(StatusCodes.Status409Conflict, "already_reviewed",
                 "This inspection was already reviewed. The decision is final.");

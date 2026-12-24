@@ -262,12 +262,43 @@ public sealed class ReviewTests(ApiFixture fixture)
         await fixture.DeleteStoredFileAsync(Id(withoutPhoto), photo);
         var edited = await SentAsync(ana, equipment);
         await fixture.TamperAsync("UPDATE inspection_answers SET note = 'x' WHERE inspection_id = @p0", edited);
+        var damaged = await ana.InspectAsync(equipment);
+        var changed = PhoneDriver.Sample("photo.jpg");
+        var damagedPhoto = ana.AddPhoto(damaged);
+        await ana.SendAsync(damaged);
+        changed[^3] ^= 1;
+        await EvidenceStorage.Connect(fixture.StorageConnection)
+            .SaveAsync(Id(damaged), damagedPhoto, changed, TestContext.Current.CancellationToken);
 
-        foreach (var id in new[] { Id(withoutPhoto), edited })
+        foreach (var id in new[] { Id(withoutPhoto), edited, Id(damaged) })
         {
             using var refused = await carla.PostAsync($"/inspections/{id}/approve");
             await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "evidence_changed");
             await CatalogDriver.OkAsync(ReturnAsync(carla, id, ana));
+        }
+    }
+
+    [Fact]
+    public async Task Return_repeated_with_another_technician_or_date_is_not_reported_as_done()
+    {
+        using var carla = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        using var bruno = await PhoneDriver.CreateAsync(fixture);
+        var id = await SentAsync(ana, await carla.EquipmentAsync());
+        Task<HttpResponseMessage> Return(PhoneDriver technician, int days) => carla.PostAsync(
+            $"/inspections/{id}/return", new
+            {
+                reason = "Dark photo",
+                technicianId = technician.Technician.Id,
+                dueOn = CatalogDriver.Today.AddDays(days)
+            });
+        await CatalogDriver.OkAsync(Return(ana, 1));
+
+        await CatalogDriver.OkAsync(Return(ana, 1));
+        foreach (var different in new[] { Return(bruno, 1), Return(ana, 2) })
+        {
+            using var refused = await different;
+            await ProblemAssert.IsAsync(refused, HttpStatusCode.Conflict, "already_reviewed");
         }
     }
 

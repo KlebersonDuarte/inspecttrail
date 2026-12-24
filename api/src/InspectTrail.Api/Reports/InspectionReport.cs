@@ -13,7 +13,7 @@ namespace InspectTrail.Api.Reports;
 public sealed class InspectionReport(
     ReceivedInspection summary, SealedDocument document, IReadOnlyList<InspectedItem> items,
     InspectionCorrection? correction, IReadOnlyDictionary<Guid, byte[]> files, long receipt, string documentSha256,
-    TimeZoneInfo zone, DateTimeOffset createdAt) : IDocument
+    TimeZoneInfo zone, DateTimeOffset receivedAt, DateTimeOffset createdAt) : IDocument
 {
     private const string Ink = "#0A2328";
     private const string SoftInk = "#44605F";
@@ -50,7 +50,7 @@ public sealed class InspectionReport(
             column.Item().Element(Review);
             if (summary.Flags.Any()) column.Item().Element(Warnings);
             column.Item().Element(Answers);
-            column.Item().ShowEntire().Element(Signature);
+            column.Item().Element(Signature);
             column.Item().ShowEntire().Element(Proof);
         });
         page.Footer().PaddingTop(14).Element(Footer);
@@ -111,7 +111,8 @@ public sealed class InspectionReport(
         Fact("Checklist", $"Version {document.Checklist.Number}");
         Fact("Started", Moment(document.StartedAt));
         Fact("Finished", Moment(document.FinishedAt));
-        Fact("Received by the server", Moment(summary.SubmittedAt));
+        Fact("Received by the server", Moment(receivedAt));
+        Fact("Complete, with every photo", Moment(summary.SubmittedAt));
         Fact("Time zone of this report", $"{zone.Id}, {Offset(document.FinishedAt)} when it was finished");
     });
 
@@ -218,7 +219,7 @@ public sealed class InspectionReport(
         column.Item().Element(Title).Text("Signature of the site");
         if (document.SiteSignature is { } signature)
         {
-            column.Item().Width(190).Height(66).BorderBottom(1).BorderColor(Ink)
+            column.Item().EnsureSpace(100).Width(190).Height(66).BorderBottom(1).BorderColor(Ink)
                 .Element(cell => Picture(cell, signature.FileId, $"Signature of {signature.Name}"));
             column.Item().Text(signature.Name).Bold();
         }

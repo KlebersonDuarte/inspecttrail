@@ -43,12 +43,13 @@ public static class ReportEndpoints
             files[file.Id] = content;
         }
 
-        var summary = await InspectionEndpoints.Describe(db, db.Inspections.Where(i => i.Id == id))
-            .SingleAsync(cancellation);
+        var summary = (await InspectionEndpoints.Describe(db, db.Inspections.Where(i => i.Id == id))
+            .SingleAsync(cancellation)) with
+        { EquipmentCode = document.Equipment.Code };
         var report = new InspectionReport(
-            summary, document, await InspectionEndpoints.ReadItemsAsync(inspection.ChecklistVersionId, db, cancellation),
+            summary, document, await InspectionEndpoints.ReadItemsAsync(inspection.ChecklistVersionId, document, db, cancellation),
             await InspectionEndpoints.FindCorrectionAsync(id, db, cancellation), files, seal.Receipt!.Sequence,
-            P256.Fingerprint(seal.Document), FindZone(timeZone), time.GetUtcNow());
+            P256.Fingerprint(seal.Document), FindZone(timeZone), inspection.ReceivedAt, time.GetUtcNow());
 
         context.Response.Headers.CacheControl = "private, no-store";
         return Results.File(
