@@ -32,7 +32,8 @@ class ApiClient {
     this.timeout = const Duration(seconds: 15),
   });
 
-  static const _waitForFile = Duration(minutes: 1);
+  /// For a request that also reads or sends the photos.
+  static const waitForFile = Duration(minutes: 1);
 
   final Uri baseUrl;
   final http.Client client;
@@ -48,8 +49,10 @@ class ApiClient {
   Future<T> post<T>(
     String path,
     Object? body,
-    T Function(Object? json) parse,
-  ) => _send('POST', path, body, parse);
+    T Function(Object? json) parse, {
+    Duration? timeout,
+  }) async =>
+      _parsed(await _request('POST', path, body, timeout: timeout), parse);
 
   Future<T> put<T>(String path, Object body, T Function(Object? json) parse) =>
       _send('PUT', path, body, parse);
@@ -92,7 +95,7 @@ class ApiClient {
       utf8.decode((await _request('GET', path, null)).bodyBytes);
 
   Future<Uint8List> bytes(String path) async =>
-      (await _request('GET', path, null, timeout: _waitForFile)).bodyBytes;
+      (await _request('GET', path, null, timeout: waitForFile)).bodyBytes;
 
   Future<T> _send<T>(
     String method,

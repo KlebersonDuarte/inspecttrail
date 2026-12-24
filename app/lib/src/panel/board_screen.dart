@@ -53,47 +53,54 @@ class BoardScreen extends ConsumerWidget {
         for (final equipment in catalog.equipment)
           if (catalog.canAssign(equipment)) equipment,
       ];
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, area) => SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    PageHeading(
-                      title: 'Next seven days',
-                      summary: _summary(catalog, today, waiting.length),
-                      actions: [
-                        OutlinedButton.icon(
-                          onPressed: () => attempt(
-                            context,
-                            ref.read(catalogProvider.notifier).refresh,
-                          ),
-                          icon: const Icon(Icons.refresh_sharp),
-                          label: const Text('Refresh'),
+      final tray = _Tray(catalog: catalog, waiting: waiting);
+      return LayoutBuilder(
+        builder: (context, page) {
+          final short = page.maxHeight - _Tray.heightOf(context) < 240;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, area) => SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PageHeading(
+                          title: 'Next seven days',
+                          summary: _summary(catalog, today, waiting.length),
+                          actions: [
+                            OutlinedButton.icon(
+                              onPressed: () => attempt(
+                                context,
+                                ref.read(catalogProvider.notifier).refresh,
+                              ),
+                              icon: const Icon(Icons.refresh_sharp),
+                              label: const Text('Refresh'),
+                            ),
+                          ],
                         ),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: SizedBox(
+                            width: max(
+                              area.maxWidth,
+                              _minimumBoardWidth *
+                                  MediaQuery.textScalerOf(context).scale(1),
+                            ),
+                            child: _Board(catalog: catalog, today: today),
+                          ),
+                        ),
+                        if (short) tray,
                       ],
                     ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: max(
-                          area.maxWidth,
-                          _minimumBoardWidth *
-                              MediaQuery.textScalerOf(context).scale(1),
-                        ),
-                        child: _Board(catalog: catalog, today: today),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ),
-          _Tray(catalog: catalog, waiting: waiting),
-        ],
+              if (!short) tray,
+            ],
+          );
+        },
       );
     },
   );
@@ -512,6 +519,14 @@ class _BoardTag extends StatelessWidget {
 class _Tray extends ConsumerWidget {
   const _Tray({required this.catalog, required this.waiting});
 
+  static const _railHeight = 8.0;
+
+  static double _rowHeight(BuildContext context) =>
+      58 + 90 * MediaQuery.textScalerOf(context).scale(1);
+
+  static double heightOf(BuildContext context) =>
+      _railHeight + _rowHeight(context);
+
   final Catalog catalog;
   final List<Equipment> waiting;
 
@@ -529,9 +544,9 @@ class _Tray extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Rail(height: 8),
+            const Rail(height: _railHeight),
             SizedBox(
-              height: 58 + 90 * scale,
+              height: _rowHeight(context),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -48,6 +48,7 @@ class _TicketSlipState extends ConsumerState<TicketSlip> {
     final connected = list?.connected ?? true;
     final trying = _asking || (list?.trying.contains(ticket.id) ?? false);
     final opened = ticket.state == TicketState.opened;
+    final retries = connected && (!opened || ticket.isGone);
     final (lamp, status) = _status(ticket, connected, trying);
 
     return TicketStub(
@@ -120,14 +121,17 @@ class _TicketSlipState extends ConsumerState<TicketSlip> {
               ),
             ],
           ),
-          if (widget.onOpen != null || (!opened && connected))
+          if (widget.onOpen != null || retries)
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Wrap(
                 spacing: 18,
                 children: [
-                  if (!opened && connected)
-                    _SlipButton('Try now', trying ? null : _tryAgain),
+                  if (retries)
+                    _SlipButton(
+                      ticket.isGone ? 'Open it again' : 'Try now',
+                      trying ? null : _tryAgain,
+                    ),
                   if (widget.onOpen case final onOpen?)
                     _SlipButton('See inspection', onOpen),
                 ],
@@ -145,7 +149,7 @@ class _TicketSlipState extends ConsumerState<TicketSlip> {
         'Resolved' => (_green, 'Resolved in SupportFlow'),
         'Closed' => (_green, 'Closed in SupportFlow'),
         'Cancelled' => (_softInk, 'Cancelled in SupportFlow'),
-        'NotFound' => (_red, 'SupportFlow no longer has this ticket'),
+        FailureTicket.gone => (_red, 'SupportFlow no longer has this ticket'),
         _ => (_orange, 'Open in SupportFlow, not started yet'),
       };
     }

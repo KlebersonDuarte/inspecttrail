@@ -1,40 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api_client.dart';
 import '../design/motion.dart';
 import '../design/palette.dart';
 import '../design/theme.dart';
 import 'attempt.dart';
 import 'catalog.dart';
+import 'draft_guard.dart';
 import 'models.dart';
 
-/// Asks before unsaved changes are lost.
-class DraftGuard {
-  bool changed = false;
-
-  Future<bool> mayLeave(BuildContext context) async {
-    if (!changed) return true;
-    final leave = await showHangingDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard your changes?'),
-        content: const Text('The draft has changes that were not saved.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard changes'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep editing'),
-          ),
-        ],
-      ),
-    );
-    if (leave ?? false) changed = false;
-    return leave ?? false;
-  }
-}
+enum _Conflict { openNewer, replace }
 
 class _EditedItem {
   _EditedItem(ChecklistItem item)
@@ -90,7 +66,6 @@ class DraftEditor extends ConsumerStatefulWidget {
   const DraftEditor({
     required this.checklist,
     required this.initial,
-    required this.isSaved,
     required this.guard,
     required this.onPublished,
     super.key,
@@ -98,7 +73,6 @@ class DraftEditor extends ConsumerStatefulWidget {
 
   final Checklist checklist;
   final List<ChecklistItem> initial;
-  final bool isSaved;
   final DraftGuard guard;
   final VoidCallback onPublished;
 
@@ -129,20 +103,71 @@ class _DraftEditorState extends ConsumerState<DraftEditor> {
     widget.guard.changed = true;
   });
 
-  Future<bool> _save({String? done}) async {
+  ChecklistController get _controller =>
+      ref.read(checklistProvider(widget.checklist.id).notifier);
+
+  Future<bool> _save({String? done, bool replaces = false}) async {
     if (!_form.currentState!.validate()) return false;
     setState(() => _busy = true);
-    final saved = await attempt(
-      context,
-      () => ref.read(checklistProvider(widget.checklist.id).notifier).saveDraft(
-        _version,
-        [for (final item in _items) item.toItem()],
-      ),
-      done: done,
-    );
+    var conflict = false;
+    final saved = await attempt(context, () async {
+      try {
+        await _controller.saveDraft(_version, [
+          for (final item in _items) item.toItem(),
+        ], replaces: replaces);
+      } on RefusedException catch (refusal) {
+        conflict = refusal.code == 'draft_changed';
+        rethrow;
+      }
+    }, done: done);
+    if (!mounted) return false;
     if (saved) widget.guard.changed = false;
-    if (mounted) setState(() => _busy = false);
-    return saved;
+    setState(() => _busy = false);
+    return conflict ? _resolve(done) : saved;
+  }
+
+  Future<bool> _resolve(String? done) async {
+    final choice = await showHangingDialog<_Conflict>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('Someone else changed this draft'),
+        content: const SizedBox(
+          width: 400,
+          child: Text(
+            'Another supervisor saved it after you opened it. Your text is '
+            'still here. Choose which one stays.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(context, _Conflict.replace),
+            child: const Text('Replace it with mine'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _Conflict.openNewer),
+            child: const Text('Open the newer one'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return false;
+    switch (choice) {
+      case _Conflict.replace:
+        return _save(done: done, replaces: true);
+      case _Conflict.openNewer:
+        await attempt(
+          context,
+          () => _controller.reload(before: widget.guard.discard),
+        );
+      case null:
+        break;
+    }
+    return false;
   }
 
   Future<void> _publish() async {
@@ -171,15 +196,12 @@ class _DraftEditorState extends ConsumerState<DraftEditor> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    if ((widget.guard.changed || !widget.isSaved) && !await _save()) return;
-    if (!mounted) return;
+    if (!await _save() || !mounted) return;
     setState(() => _busy = true);
     final onPublished = widget.onPublished;
     final published = await attempt(
       context,
-      () => ref
-          .read(checklistProvider(widget.checklist.id).notifier)
-          .publish(_version),
+      () => _controller.publish(_version),
       done: 'Version $_version published.',
     );
     if (published) {
@@ -194,79 +216,85 @@ class _DraftEditorState extends ConsumerState<DraftEditor> {
     final palette = Palette.of(context);
     return Form(
       key: _form,
-      child: AbsorbPointer(
-        absorbing: _busy,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.checklist.name,
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _version == 1
-                  ? 'Write what the technician checks, in the order of the visit.'
-                  : 'Version ${_version - 1} stays in use until you publish.',
-              style: archivo(14.5, color: palette.softInk),
-            ),
-            const SizedBox(height: 14),
-            ReorderableListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              buildDefaultDragHandles: false,
-              itemCount: _items.length,
-              onReorderItem: (from, to) =>
-                  _change(() => _items.insert(to, _items.removeAt(from))),
-              proxyDecorator: (child, _, _) =>
-                  Material(color: palette.sheet, elevation: 6, child: child),
-              itemBuilder: (_, index) => Arriving(
-                key: _items[index].key,
-                child: _ItemEditor(
-                  index: index,
-                  item: _items[index],
-                  onChanged: _change,
-                  onRemove: () => _change(() {
-                    final removed = _items.removeAt(index);
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => removed.dispose(),
-                    );
-                  }),
+      child: ExcludeFocus(
+        excluding: _busy,
+        child: AbsorbPointer(
+          absorbing: _busy,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.checklist.name,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _version == 1
+                    ? 'Write what the technician checks, in the order of the visit.'
+                    : 'Version ${_version - 1} stays in use until you publish.',
+                style: archivo(14.5, color: palette.softInk),
+              ),
+              const SizedBox(height: 14),
+              ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: _items.length,
+                onReorderItem: (from, to) =>
+                    _change(() => _items.insert(to, _items.removeAt(from))),
+                proxyDecorator: (child, _, _) =>
+                    Material(color: palette.sheet, elevation: 6, child: child),
+                itemBuilder: (_, index) => Arriving(
+                  key: _items[index].key,
+                  child: _ItemEditor(
+                    index: index,
+                    item: _items[index],
+                    onChanged: _change,
+                    onRemove: () => _change(() {
+                      final removed = _items.removeAt(index);
+                      WidgetsBinding.instance.addPostFrameCallback(
+                        (_) => removed.dispose(),
+                      );
+                    }),
+                  ),
                 ),
               ),
-            ),
-            const Divider(),
-            const SizedBox(height: 14),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.add_sharp),
-                label: const Text('Add item'),
-                onPressed: () => _change(
-                  () => _items.add(
-                    _EditedItem(
-                      const ChecklistItem(prompt: '', kind: ItemKind.passFail),
+              const Divider(),
+              const SizedBox(height: 14),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.add_sharp),
+                  label: const Text('Add item'),
+                  onPressed: () => _change(
+                    () => _items.add(
+                      _EditedItem(
+                        const ChecklistItem(
+                          prompt: '',
+                          kind: ItemKind.passFail,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                FilledButton(
-                  onPressed: _busy || _items.isEmpty ? null : _publish,
-                  child: Text('Publish version $_version'),
-                ),
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _save(done: 'Draft saved.'),
-                  child: const Text('Save draft'),
-                ),
-              ],
-            ),
-          ],
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  FilledButton(
+                    onPressed: _busy || _items.isEmpty ? null : _publish,
+                    child: Text('Publish version $_version'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : () => _save(done: 'Draft saved.'),
+                    child: const Text('Save draft'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

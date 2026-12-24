@@ -140,6 +140,7 @@ class FakeCatalog {
   /// What the critical failures ask from SupportFlow.
   final tickets = <Json>[];
   bool supportFlow = true;
+  int hiddenTickets = 0;
 
   Json ticket(
     int number, {
@@ -296,6 +297,7 @@ class FakeCatalog {
     'id': id,
     'name': name,
     'nextVersion': 2,
+    'draftRevision': null,
     'versions': <Json>[
       {'number': 1, 'publishedAt': '2026-12-01T12:00:00+00:00', 'items': items},
     ],
@@ -630,7 +632,14 @@ class FakeCatalog {
       case ('GET', ['inspections', _, 'package']):
         return http.Response.bytes([80, 75, 3, 4], 200);
       case ('GET', ['tickets']):
-        return _json({'connected': supportFlow, 'items': tickets});
+        return _json({
+          'connected': supportFlow,
+          'items': tickets,
+          'unopened':
+              hiddenTickets +
+              tickets.where((item) => item['state'] != 'opened').length,
+          'hasMore': hiddenTickets > 0,
+        });
       case ('POST', ['tickets', final id, 'retry']):
         final ticket = _find(tickets, id);
         ticket['state'] = 'waiting';
@@ -711,12 +720,17 @@ class FakeCatalog {
         checklists.add({
           'id': 'c${checklists.length + 1}',
           'nextVersion': 1,
+          'draftRevision': null,
           'versions': <Json>[],
           ...body,
         });
         return _json(checklists.last, 201);
       case ('PUT', ['checklists', final id, 'draft']):
         final checklist = _find(checklists, id);
+        if (body['revision'] != checklist['draftRevision']) {
+          return _refused(409, 'draft_changed');
+        }
+        checklist['draftRevision'] = 'r${requests.length}';
         _versions(checklist)
           ..removeWhere((version) => version['publishedAt'] == null)
           ..insert(0, {
@@ -730,6 +744,10 @@ class FakeCatalog {
         return _json(checklist);
       case ('POST', ['checklists', final id, 'publish']):
         final checklist = _find(checklists, id);
+        if (body['revision'] != checklist['draftRevision']) {
+          return _refused(409, 'draft_changed');
+        }
+        checklist['draftRevision'] = null;
         _versions(checklist).first['publishedAt'] = '2026-12-22T12:00:00+00:00';
         checklist['nextVersion'] = (checklist['nextVersion']! as int) + 1;
         return _json(checklist);

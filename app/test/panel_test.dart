@@ -19,39 +19,11 @@ import 'package:material_ui/material_ui.dart' hide Image;
 import 'contrast.dart';
 import 'fake_catalog.dart';
 import 'fakes.dart';
+import 'open_panel.dart';
 
 final _mouse = TargetPlatformVariant.only(TargetPlatform.windows);
 
 void main() {
-  Future<FakeCatalog> openPanel(
-    WidgetTester tester, {
-    FakeCatalog? catalog,
-    Size size = const Size(1360, 900),
-    DateTime Function()? clock,
-    http.Response Function(http.Request request)? answer,
-  }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final server = catalog ?? FakeCatalog();
-    await openApp(
-      tester,
-      signIn: FakeSignInService(signedIn: true),
-      server: answer ?? server.answer,
-      kind: AppKind.panel,
-      home: panelRoute,
-      clock: clock,
-    );
-    return server;
-  }
-
-  Future<void> tap(WidgetTester tester, Finder finder) async {
-    await tester.ensureVisible(finder);
-    await tester.pumpAndSettle();
-    await tester.tap(finder);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> drag(WidgetTester tester, String code, Offset target) async {
     final gesture = await tester.startGesture(
       tester.getCenter(find.text(code)),
@@ -69,8 +41,6 @@ void main() {
     tester.getTopLeft(find.text(column)).dx + 60,
     tester.getCenter(find.text(technician)).dy + 60,
   );
-
-  Finder field(String label) => find.widgetWithText(TextFormField, label);
 
   final received = find.textContaining('Received').first;
 
@@ -930,6 +900,25 @@ void main() {
       await tap(tester, find.text('See inspection'));
       expect(find.text('9.2 bar'), findsOneWidget);
       expect(find.text('Tickets'), findsOneWidget);
+    });
+
+    testWidgets('a ticket that SupportFlow lost is opened again', (
+      tester,
+    ) async {
+      final server = FakeCatalog()..receive(1, failed: true);
+      server
+        ..ticket(1, state: 'opened', protocol: 'SF-000007', status: 'NotFound')
+        ..hiddenTickets = 3;
+      await openPanel(tester, catalog: server);
+      await tap(tester, received);
+      await tap(tester, find.text('Tickets, 3 not opened'));
+      expect(find.textContaining('Only the newest tickets'), findsOneWidget);
+
+      await tester.tap(find.text('Open it again'));
+      await tester.pump();
+      expect(server.changes.single.url.path, endsWith('/retry'));
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('trying again stops when nothing changes', (tester) async {

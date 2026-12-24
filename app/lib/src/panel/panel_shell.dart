@@ -12,6 +12,7 @@ import '../design/theme.dart';
 import '../session/session.dart';
 import 'attempt.dart';
 import 'catalog.dart';
+import 'draft_guard.dart';
 import 'received.dart';
 
 /// Every section starts at the same distance from the edge.
@@ -59,7 +60,10 @@ class PanelShell extends ConsumerWidget {
         IconButton(
           tooltip: 'Sign out',
           icon: const Icon(Icons.logout_sharp),
-          onPressed: ref.read(sessionProvider.notifier).signOut,
+          onPressed: () async {
+            final leaves = await ref.read(draftGuardProvider).mayLeave(context);
+            if (leaves) await ref.read(sessionProvider.notifier).signOut();
+          },
         ),
       ],
     );

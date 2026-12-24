@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -146,7 +148,7 @@ class _ReceivedScreenState extends ConsumerState<ReceivedScreen> {
         ),
         _ViewTabs(
           selected: view,
-          onSelect: ref.read(reviewViewProvider.notifier).show,
+          onSelect: (view) => unawaited(showReceived(ref, view)),
         ),
         if (received == null && error == null)
           const Padding(

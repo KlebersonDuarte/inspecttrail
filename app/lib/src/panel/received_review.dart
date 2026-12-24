@@ -210,13 +210,18 @@ class DecisionBar extends StatelessWidget {
                   alignment: WrapAlignment.end,
                   children: [
                     OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: palette.onStructure,
-                        side: BorderSide(
-                          color: palette.onStructure,
-                          width: 1.4,
-                        ),
-                      ),
+                      style:
+                          OutlinedButton.styleFrom(
+                            foregroundColor: palette.onStructure,
+                          ).copyWith(
+                            side: focusRing(
+                              Palette.tag,
+                              idle: BorderSide(
+                                color: palette.onStructure,
+                                width: 1.4,
+                              ),
+                            ),
+                          ),
                       onPressed: () => showHangingDialog<void>(
                         context: context,
                         builder: (_) => _ReturnDialog(details.summary),
@@ -229,7 +234,7 @@ class DecisionBar extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: Palette.tag,
                           foregroundColor: Palette.tagInk,
-                        ),
+                        ).copyWith(side: focusRing(Palette.tagInk)),
                         onPressed: () => showHangingDialog<void>(
                           context: context,
                           builder: (_) => _ApproveDialog(details.summary),
@@ -288,11 +293,8 @@ class _ApproveDialogState extends ConsumerState<_ApproveDialog> {
       done: '${inspection.code} approved.',
     );
     if (!mounted) return;
-    if (decided) {
-      Navigator.pop(context);
-    } else {
-      setState(() => _busy = false);
-    }
+    if (decided) return closeDialog(context);
+    setState(() => _busy = false);
   }
 
   @override

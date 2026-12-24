@@ -173,6 +173,16 @@ class _SlidingSectionState extends State<SlidingSection>
   );
 }
 
+/// Closes the dialog of [context] and whatever is open over it. A dialog that
+/// the person already closed must not take the screen below with it.
+void closeDialog<T>(BuildContext context, [T? result]) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  Navigator.of(context)
+    ..popUntil((other) => other == route)
+    ..pop(result);
+}
+
 /// Lowers a dialog on its string and pulls it back up when it closes.
 Future<T?> showHangingDialog<T>({
   required BuildContext context,

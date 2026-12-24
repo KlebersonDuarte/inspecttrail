@@ -10,19 +10,23 @@ import 'attempt.dart';
 import 'catalog.dart';
 import 'catalog_forms.dart';
 import 'draft_editor.dart';
+import 'draft_guard.dart';
 import 'models.dart';
 import 'panel_shell.dart';
 
-class ChecklistsScreen extends StatefulWidget {
+class ChecklistsScreen extends ConsumerStatefulWidget {
   const ChecklistsScreen({super.key});
 
   @override
-  State<ChecklistsScreen> createState() => _ChecklistsScreenState();
+  ConsumerState<ChecklistsScreen> createState() => _ChecklistsScreenState();
 }
 
-class _ChecklistsScreenState extends State<ChecklistsScreen> {
-  final _draft = DraftGuard();
+class _ChecklistsScreenState extends ConsumerState<ChecklistsScreen> {
+  late final _draft = ref.read(draftGuardProvider);
   final _sheet = GlobalKey();
+
+  /// Keeps what was typed when the window changes from one layout to the other.
+  final _editors = <String, GlobalKey>{};
   String? _selectedId;
 
   Future<void> _select(String id) async {
@@ -45,6 +49,7 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
 
   Future<void> _create() async {
     if (!await _draft.mayLeave(context) || !mounted) return;
+    setState(() {});
     final created = await showHangingDialog<String>(
       context: context,
       builder: (_) => const _NewChecklistDialog(),
@@ -55,6 +60,7 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
   @override
   Widget build(BuildContext context) => CatalogView(
     builder: (context, catalog) {
+      _selectedId ??= catalog.checklists.firstOrNull?.id;
       final selected =
           catalog.checklists
               .where((item) => item.id == _selectedId)
@@ -71,26 +77,25 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
       final sheet = selected == null
           ? null
           : _ChecklistSheet(
-              key: ValueKey(selected.id),
+              key: _editors.putIfAbsent(selected.id, GlobalKey.new),
               id: selected.id,
               draft: _draft,
             );
 
+      final heading = PageHeading(
+        title: 'Checklists',
+        summary: catalog.checklists.isEmpty
+            ? 'Create the first one to start registering equipment.'
+            : 'Technicians always answer the latest published version.',
+        actions: [
+          FilledButton(onPressed: _create, child: const Text('New checklist')),
+        ],
+      );
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeading(
-            title: 'Checklists',
-            summary: catalog.checklists.isEmpty
-                ? 'Create the first one to start registering equipment.'
-                : 'Technicians always answer the latest published version.',
-            actions: [
-              FilledButton(
-                onPressed: _create,
-                child: const Text('New checklist'),
-              ),
-            ],
-          ),
+          if (_isWide) heading,
           Expanded(
             child: _isWide
                 ? Row(
@@ -112,13 +117,21 @@ class _ChecklistsScreenState extends State<ChecklistsScreen> {
                     ],
                   )
                 : SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ...list,
-                        SizedBox(key: _sheet, height: 18),
-                        ?sheet,
+                        heading,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ...list,
+                              SizedBox(key: _sheet, height: 18),
+                              ?sheet,
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -151,7 +164,6 @@ class _NewChecklistDialogState extends ConsumerState<_NewChecklistDialog> {
     title: 'New checklist',
     action: 'Create checklist',
     onSave: () async {
-      final navigator = Navigator.of(context);
       String? id;
       await attempt(context, () async {
         final created = await ref
@@ -159,7 +171,7 @@ class _NewChecklistDialogState extends ConsumerState<_NewChecklistDialog> {
             .createChecklist(_name.text);
         id = created.id;
       });
-      if (id != null) navigator.pop(id);
+      if (id != null && context.mounted) closeDialog(context, id);
       return false;
     },
     children: [
@@ -269,15 +281,18 @@ class _ChecklistSheetState extends ConsumerState<_ChecklistSheet> {
   int? _number;
   int? _justPublished;
 
-  Future<void> _show(int number) async {
-    if (!await widget.draft.mayLeave(context) || !mounted) return;
-    setState(() => _number = number);
+  Future<void> _show(int number, {required int instead}) async {
+    if (number == instead || !await widget.draft.mayLeave(context)) return;
+    if (mounted) setState(() => _number = number);
   }
 
-  void _published(int number) => setState(() {
-    _number = number;
-    _justPublished = number;
-  });
+  void _published(int number) {
+    if (!mounted) return;
+    setState(() {
+      _number = number;
+      _justPublished = number;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -324,13 +339,13 @@ class _ChecklistSheetState extends ConsumerState<_ChecklistSheet> {
                       _VersionTab(
                         label: 'Version ${version.number}',
                         selected: version.number == number,
-                        onTap: () => _show(version.number),
+                        onTap: () => _show(version.number, instead: number),
                       ),
                   if (hasDraftTab)
                     _VersionTab(
                       label: 'Draft of version $draftNumber',
                       selected: number == draftNumber,
-                      onTap: () => _show(draftNumber),
+                      onTap: () => _show(draftNumber, instead: number),
                     ),
                 ],
               ),
@@ -340,10 +355,9 @@ class _ChecklistSheetState extends ConsumerState<_ChecklistSheet> {
               child: _Paper(
                 child: shown == null
                     ? DraftEditor(
-                        key: ValueKey((widget.id, draftNumber)),
+                        key: ValueKey((draftNumber, widget.draft.discards)),
                         checklist: checklist,
                         initial: draft?.items ?? latest?.items ?? const [],
-                        isSaved: draft != null,
                         guard: widget.draft,
                         onPublished: () => _published(draftNumber),
                       )
@@ -352,7 +366,7 @@ class _ChecklistSheetState extends ConsumerState<_ChecklistSheet> {
                         version: shown,
                         slams: _justPublished == shown.number,
                         onEdit: shown.number == latest?.number
-                            ? () => _show(draftNumber)
+                            ? () => _show(draftNumber, instead: number)
                             : null,
                         hasDraft: draft != null,
                       ),
@@ -511,53 +525,65 @@ class _PrintedItem extends StatelessWidget {
       if (item.photoOnFailure) 'Photo when it fails.',
       if (!item.required) 'Optional.',
     ];
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final answer = _AnswerSpace(item: item);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 44,
-            child: Text(
-              '$number',
-              style: archivo(
-                27,
-                weight: 820,
-                width: LetterWidth.condensed,
-                height: 1,
-                color: palette.ink,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.prompt,
+      child: LayoutBuilder(
+        builder: (_, area) {
+          final beside =
+              area.maxWidth - 60 - _AnswerSpace.width * scale >= 140 * scale;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 44,
+                child: Text(
+                  '$number',
                   style: archivo(
-                    16,
-                    weight: 560,
-                    height: 1.3,
+                    27,
+                    weight: 820,
+                    width: LetterWidth.condensed,
+                    height: 1,
                     color: palette.ink,
                   ),
                 ),
-                if (rules.isNotEmpty)
-                  Text(
-                    rules.join(' '),
-                    style: archivo(13.5, color: palette.softInk),
-                  ),
-                if (item.critical)
-                  Text(
-                    'Critical: a failure opens a ticket.',
-                    style: archivo(13.5, weight: 650, color: palette.stamp),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          _AnswerSpace(item: item),
-        ],
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.prompt,
+                      style: archivo(
+                        16,
+                        weight: 560,
+                        height: 1.3,
+                        color: palette.ink,
+                      ),
+                    ),
+                    if (rules.isNotEmpty)
+                      Text(
+                        rules.join(' '),
+                        style: archivo(13.5, color: palette.softInk),
+                      ),
+                    if (item.critical)
+                      Text(
+                        'Critical: a failure opens a ticket.',
+                        style: archivo(13.5, weight: 650, color: palette.stamp),
+                      ),
+                    if (!beside)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: answer,
+                      ),
+                  ],
+                ),
+              ),
+              if (beside) ...[const SizedBox(width: 16), answer],
+            ],
+          );
+        },
       ),
     );
   }
@@ -577,6 +603,8 @@ String? limitsText(ChecklistItem item) {
 /// How the answer looks on the technician's side.
 class _AnswerSpace extends StatelessWidget {
   const _AnswerSpace({required this.item});
+
+  static const width = 92.0;
 
   final ChecklistItem item;
 
@@ -599,7 +627,7 @@ class _AnswerSpace extends StatelessWidget {
       ],
     );
     return SizedBox(
-      width: 92 * MediaQuery.textScalerOf(context).scale(1),
+      width: width * MediaQuery.textScalerOf(context).scale(1),
       child: switch (item.kind) {
         ItemKind.passFail => Row(
           mainAxisAlignment: MainAxisAlignment.end,

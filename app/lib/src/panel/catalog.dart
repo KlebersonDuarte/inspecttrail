@@ -127,7 +127,16 @@ class CatalogController extends AsyncNotifier<Catalog> {
         }, _ignore),
       );
     } on Object {
-      state = AsyncData(before);
+      if (!ref.mounted) rethrow;
+      final now = state.requireValue;
+      state = AsyncData(
+        now.withAssignments([
+          for (final other in now.assignments)
+            other.id == assignment.id ? assignment : other,
+        ]),
+      );
+      // Without an answer, the server may still have moved it.
+      unawaited(refreshQuietly());
       rethrow;
     }
   }
@@ -150,21 +159,26 @@ class CatalogController extends AsyncNotifier<Catalog> {
     () => _api.post('/assignments/$assignmentId/reopen', const {}, _ignore),
   );
 
+  /// Only what the person changed is sent, so that it does not undo what
+  /// someone else changed meanwhile.
   Future<void> saveSite(
-    String? id, {
+    Site? before, {
     required String name,
     required String address,
-  }) => _save('/sites', id, {'name': name, 'address': address});
+  }) => _save('/sites', before?.id, {
+    if (name != before?.name) 'name': name,
+    if (address != before?.address) 'address': address,
+  });
 
   Future<void> saveEquipment(
-    String? id, {
+    Equipment? before, {
     required String name,
     required String siteId,
     required String checklistId,
-  }) => _save('/equipment', id, {
-    'name': name,
-    'siteId': siteId,
-    'checklistId': checklistId,
+  }) => _save('/equipment', before?.id, {
+    if (name != before?.name) 'name': name,
+    if (siteId != before?.siteId) 'siteId': siteId,
+    if (checklistId != before?.checklistId) 'checklistId': checklistId,
   });
 
   Future<void> setActive(Equipment equipment, {required bool active}) =>
@@ -176,11 +190,14 @@ class CatalogController extends AsyncNotifier<Catalog> {
     }, (json) => Checklist.fromJson(json! as Json)),
   );
 
-  Future<void> _save(String path, String? id, Json body) => _change(
-    () => id == null
-        ? _api.post(path, body, _ignore)
-        : _api.patch('$path/$id', body, _ignore),
-  );
+  Future<void> _save(String path, String? id, Json body) async {
+    if (body.isEmpty) return;
+    await _change(
+      () => id == null
+          ? _api.post(path, body, _ignore)
+          : _api.patch('$path/$id', body, _ignore),
+    );
+  }
 
   Future<T> _change<T>(Future<T> Function() request) =>
       guardSession(ref, () async {
@@ -279,23 +296,50 @@ class ChecklistController extends AsyncNotifier<Checklist> {
   ApiClient get _api => ref.read(apiClientProvider);
 
   @override
-  Future<Checklist> build() =>
-      guardSession(ref, () => _api.get('/checklists/$id', _parse));
+  Future<Checklist> build() => guardSession(ref, _read);
 
-  Future<void> saveDraft(int version, List<ChecklistItem> items) => _change(
-    () => _api.put('/checklists/$id/draft', {
-      'version': version,
-      'items': items,
-    }, _parse),
-  );
+  Future<void> saveDraft(
+    int version,
+    List<ChecklistItem> items, {
+    bool replaces = false,
+  }) {
+    final known = state.requireValue;
+    return _change(() async {
+      final before = replaces ? await _read() : known;
+      return _api.put('/checklists/$id/draft', {
+        'version': version,
+        'revision': before.draftRevision,
+        'items': items,
+      }, _parse);
+    });
+  }
 
-  Future<void> publish(int version) => _change(
-    () => _api.post('/checklists/$id/publish', {'version': version}, _parse),
-  );
+  Future<void> publish(int version) {
+    final revision = state.requireValue.draftRevision;
+    return _change(
+      () => _api.post('/checklists/$id/publish', {
+        'version': version,
+        'revision': revision,
+      }, _parse),
+    );
+  }
 
+  /// Runs [before] only when the newer one arrived.
+  Future<void> reload({required void Function() before}) async {
+    final newer = await guardSession(ref, _read);
+    if (!ref.mounted) return;
+    before();
+    state = AsyncData(newer);
+  }
+
+  Future<Checklist> _read() => _api.get('/checklists/$id', _parse);
+
+  /// The person may already be at another checklist when the answer arrives.
   Future<void> _change(Future<Checklist> Function() request) async {
-    state = AsyncData(await guardSession(ref, request));
-    await ref.read(catalogProvider.notifier).refreshQuietly();
+    final catalog = ref.read(catalogProvider.notifier);
+    final changed = await guardSession(ref, request);
+    if (ref.mounted) state = AsyncData(changed);
+    await catalog.refreshQuietly();
   }
 
   static Checklist _parse(Object? json) => Checklist.fromJson(json! as Json);
