@@ -338,10 +338,12 @@ public sealed class TicketTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Photo_lost_between_two_attempts_does_not_block_anything(bool firstArrived)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Photo_lost_between_two_attempts_does_not_block_anything(bool firstArrived, bool olderSupportFlow)
     {
+        supportFlow.HidesOriginal = olderSupportFlow;
         var equipment = await EquipmentAsync();
         var document = await phone.InspectAsync(equipment, failed: true);
         var photo = phone.AddPhoto(document);
@@ -354,7 +356,7 @@ public sealed class TicketTests(ApiFixture fixture) : IAsyncLifetime
 
         await WorkAsync();
 
-        Assert.Equal(firstArrived ? "attention" : "opened", (await OnlyAsync()).GetProperty("state").GetString());
+        Assert.Equal(olderSupportFlow ? "attention" : "opened", (await OnlyAsync()).GetProperty("state").GetString());
         Assert.Equal(firstArrived ? 1 : 0, Assert.Single(supportFlow.Tickets).Photos);
         await FailAsync(equipment);
         await WorkAsync();

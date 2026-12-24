@@ -23,6 +23,7 @@ public sealed class FakeSupportFlow : HttpMessageHandler
     public int SignIns { get; private set; }
     public bool Down { get; set; }
     public bool WrongAddress { get; set; }
+    public bool HidesOriginal { get; set; }
     public bool LoseNextAnswer { get; set; }
     public bool RefusePassword { get; set; }
     public bool RefusePhotos { get; set; }
@@ -80,7 +81,9 @@ public sealed class FakeSupportFlow : HttpMessageHandler
         var content = new StringBuilder(fields["title"]).Append(fields["description"]).AppendJoin('|', photos).ToString();
         var ticket = Tickets.SingleOrDefault(t => t.Key == key);
         if (ticket is not null && ticket.Content != content)
-            return Problem(HttpStatusCode.Conflict, "IDEMPOTENCY_KEY_REUSED");
+            return Answer(HttpStatusCode.Conflict, HidesOriginal
+                ? new { code = "IDEMPOTENCY_KEY_REUSED" }
+                : new { code = "IDEMPOTENCY_KEY_REUSED", protocol = ticket.Protocol });
         if (ticket is null)
             Tickets.Add(ticket = new Ticket
             {

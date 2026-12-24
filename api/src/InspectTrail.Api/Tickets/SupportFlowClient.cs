@@ -17,11 +17,14 @@ public sealed record TicketPhoto(string Name, string Type, byte[] Content);
 /// <summary>Nobody knows whether the request arrived, so the same one is repeated later.</summary>
 public sealed class SupportFlowUnavailableException(string reason, Exception? cause = null) : Exception(reason, cause);
 
-public sealed class SupportFlowRefusedException(HttpStatusCode status, string code)
+public sealed class SupportFlowRefusedException(HttpStatusCode status, string code, string? protocol = null)
     : Exception($"SupportFlow refused the request: {(int)status} {code}")
 {
     public HttpStatusCode Status => status;
     public string Code => code;
+
+    /// <summary>The ticket that an earlier attempt with the same key opened.</summary>
+    public string? Protocol => protocol;
 }
 
 public sealed class SupportFlowSession
@@ -33,6 +36,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
 {
     public const string SignInRefused = "SIGN_IN_REFUSED";
     private const string TicketMissing = "RESOURCE_NOT_FOUND";
+    private const string KeyReused = "IDEMPOTENCY_KEY_REUSED";
 
     public async Task<int?> FindCategoryAsync(CancellationToken cancellation)
     {
@@ -61,13 +65,24 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
     public async Task<RemoteTicket> OpenAsync(
         Guid key, TicketContent content, IReadOnlyList<TicketPhoto> photos, CancellationToken cancellation)
     {
-        using var ticket = await SendAsync(() =>
+        try
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/tickets") { Content = Write(content, photos) };
-            request.Headers.Add("Idempotency-Key", key.ToString());
-            return request;
-        }, cancellation);
-        return ReadTicket(ticket);
+            using var ticket = await SendAsync(() =>
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "api/v1/tickets")
+                {
+                    Content = Write(content, photos)
+                };
+                request.Headers.Add("Idempotency-Key", key.ToString());
+                return request;
+            }, cancellation);
+            return ReadTicket(ticket);
+        }
+        catch (SupportFlowRefusedException e) when (e is { Code: KeyReused, Protocol: not null })
+        {
+            if (await FindAsync(e.Protocol, cancellation) is not { } original) throw;
+            return original;
+        }
     }
 
     private static HttpContent Write(TicketContent content, IReadOnlyList<TicketPhoto> photos)
@@ -138,8 +153,7 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
                 return JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
             if ((int)response.StatusCode is >= 400 and < 500 && response.StatusCode
                     is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests))
-                throw new SupportFlowRefusedException(
-                    response.StatusCode, await ReadCodeAsync(response, cancellation));
+                throw await ReadRefusalAsync(response, cancellation);
             throw new SupportFlowUnavailableException($"SupportFlow answered {(int)response.StatusCode}.");
         }
         catch (Exception e) when (!cancellation.IsCancellationRequested &&
@@ -149,16 +163,20 @@ public sealed class SupportFlowClient(HttpClient http, SupportFlowSettings setti
         }
     }
 
-    private static async Task<string> ReadCodeAsync(HttpResponseMessage response, CancellationToken cancellation)
+    private static async Task<SupportFlowRefusedException> ReadRefusalAsync(
+        HttpResponseMessage response, CancellationToken cancellation)
     {
         try
         {
             using var problem = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
-            return problem.RootElement.TryGetProperty("code", out var code) ? code.GetString() ?? "" : "";
+            var root = problem.RootElement;
+            return new SupportFlowRefusedException(response.StatusCode,
+                root.TryGetProperty("code", out var code) ? code.GetString() ?? "" : "",
+                root.TryGetProperty("protocol", out var protocol) ? protocol.GetString() : null);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            return "";
+            return new SupportFlowRefusedException(response.StatusCode, "");
         }
     }
 
