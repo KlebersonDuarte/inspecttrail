@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:inspecttrail/src/api_client.dart';
 import 'package:inspecttrail/src/app_kind.dart';
+import 'package:inspecttrail/src/design/motion.dart';
 import 'package:inspecttrail/src/phone/background_sending.dart';
 import 'package:inspecttrail/src/phone/evidence/device_key.dart';
 import 'package:inspecttrail/src/phone/inspection/rules.dart';
@@ -574,6 +575,7 @@ void main() {
     ).timeout(const Duration(seconds: 1), onTimeout: () => database);
     await tester.tap(find.byTooltip('Sign out'));
     await tester.pump(const Duration(seconds: 1));
+    await tester.pump(SettlingDialog.length);
     await tester.tap(find.text('Sign out'));
     await tester.pump(const Duration(seconds: 1));
 
