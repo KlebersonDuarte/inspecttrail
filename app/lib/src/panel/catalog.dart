@@ -104,8 +104,9 @@ class CatalogController extends AsyncNotifier<Catalog> {
     }, _ignore),
   );
 
-  /// The tag moves at once and goes back if the server refuses.
-  Future<void> move(
+  /// The tag moves at once and goes back if the server refuses. Tells if the
+  /// inspection of that technician had already arrived.
+  Future<bool> move(
     Assignment assignment,
     String technicianId,
     DateTime dueOn,
@@ -119,12 +120,12 @@ class CatalogController extends AsyncNotifier<Catalog> {
       ]),
     );
     try {
-      await _change(
+      return await _change(
         () => _api.patch('/assignments/${assignment.id}', {
           if (technicianId != assignment.technicianId)
             'technicianId': technicianId,
           if (dueOn != assignment.dueOn) 'dueOn': isoDate(dueOn),
-        }, _ignore),
+        }, _isCompleted),
       );
     } on Object {
       if (!ref.mounted) rethrow;
@@ -151,7 +152,7 @@ class CatalogController extends AsyncNotifier<Catalog> {
     () => _api.post(
       '/assignments/${assignment.id}/reopen',
       const {},
-      (json) => (json! as Json)['status'] == 'completed',
+      _isCompleted,
     ),
   );
 
@@ -280,6 +281,9 @@ class CatalogController extends AsyncNotifier<Catalog> {
   }
 
   static void _ignore(Object? _) {}
+
+  static bool _isCompleted(Object? json) =>
+      (json! as Json)['status'] == 'completed';
 }
 
 final checklistProvider = AsyncNotifierProvider.autoDispose

@@ -207,6 +207,57 @@ public sealed class ReviewTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Cancelled_correction_of_someone_who_left_goes_to_another_technician()
+    {
+        using var carla = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        using var bruno = await PhoneDriver.CreateAsync(fixture);
+        var first = await SentAsync(ana, await carla.EquipmentAsync());
+        await CatalogDriver.OkAsync(ReturnAsync(carla, first, ana));
+        var assignment = (await carla.ReadAsync($"/inspections/{first}"))
+            .GetProperty("correction").GetProperty("assignmentId").GetGuid();
+        await CatalogDriver.OkAsync(carla.PostAsync($"/assignments/{assignment}/cancel"));
+        await fixture.TamperAsync("UPDATE users SET active = false WHERE id = @p0", ana.Technician.Id);
+
+        await CatalogDriver.OkAsync(carla.PostAsync($"/assignments/{assignment}/reopen"));
+
+        var correction = (await carla.ReadAsync($"/inspections/{first}")).GetProperty("correction");
+        Assert.Equal(("open", true),
+            (correction.GetProperty("status").GetString(), correction.GetProperty("technicianInactive").GetBoolean()));
+        await CatalogDriver.OkAsync(
+            carla.PatchAsync($"/assignments/{assignment}", new { technicianId = bruno.Technician.Id }));
+        Assert.Single((await bruno.ReadDataAsync()).GetProperty("corrections").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Late_correction_of_the_earlier_technician_does_not_hide_the_open_one()
+    {
+        using var carla = await CatalogDriver.ForSupervisorAsync(fixture);
+        using var ana = await PhoneDriver.CreateAsync(fixture);
+        using var bruno = await PhoneDriver.CreateAsync(fixture);
+        var equipment = await carla.EquipmentAsync();
+        var first = await SentAsync(ana, equipment);
+        await CatalogDriver.OkAsync(ReturnAsync(carla, first, ana));
+        var late = await ana.InspectAsync(equipment, correctionOf: first);
+        var assignment = (await carla.ReadAsync($"/inspections/{first}"))
+            .GetProperty("correction").GetProperty("assignmentId").GetGuid();
+        await CatalogDriver.OkAsync(
+            carla.PatchAsync($"/assignments/{assignment}", new { technicianId = bruno.Technician.Id }));
+        Assert.Equal(["reassigned"], await ana.SendAsync(late));
+
+        var open = (await carla.ReadAsync($"/inspections/{first}")).GetProperty("correction");
+        Assert.Equal(("open", Id(late), bruno.Technician.DisplayName),
+            (open.GetProperty("status").GetString(), open.GetProperty("inspectionId").GetGuid(),
+                open.GetProperty("technicianName").GetString()));
+
+        var asked = await bruno.InspectAsync(equipment, correctionOf: first);
+        await bruno.SendAsync(asked);
+        var closed = (await carla.ReadAsync($"/inspections/{first}")).GetProperty("correction");
+        Assert.Equal(("completed", Id(asked)),
+            (closed.GetProperty("status").GetString(), closed.GetProperty("inspectionId").GetGuid()));
+    }
+
+    [Fact]
     public async Task Correction_can_be_returned_and_done_twice()
     {
         using var carla = await CatalogDriver.ForSupervisorAsync(fixture);

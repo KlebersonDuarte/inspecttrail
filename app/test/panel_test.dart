@@ -49,6 +49,20 @@ void main() {
   );
 
   group('board', () {
+    testWidgets('work given back to who had finished it says so', (
+      tester,
+    ) async {
+      final server = await openPanel(tester);
+      await drag(tester, 'EQ-000002', cell(tester, 'Bruno Demo', 'Fri'));
+      server.finishedBy.add('t1');
+      await tap(tester, find.text('Undo'));
+      expect(
+        find.text('The inspection of EQ-000002 had already arrived.'),
+        findsOneWidget,
+      );
+      expect(find.text('EQ-000002'), findsOneWidget);
+    }, variant: _mouse);
+
     testWidgets('a dropped tag changes technician and day, and can go back', (
       tester,
     ) async {
@@ -600,6 +614,22 @@ void main() {
       expect(find.textContaining('answers cannot be shown'), findsOneWidget);
     });
 
+    testWidgets('an account that was deactivated explains the wait', (
+      tester,
+    ) async {
+      await openPanel(
+        tester,
+        catalog: FakeCatalog()..arrive(1, since: today, left: true),
+        clock: () => today.add(const Duration(minutes: 5)),
+      );
+      await tap(tester, received);
+      expect(
+        find.textContaining('account of Ana Demo was deactivated'),
+        findsOneWidget,
+      );
+      expect(find.text('Stop waiting'), findsOneWidget);
+    });
+
     testWidgets('forty photos and one very tall fit', (tester) async {
       final server = FakeCatalog()..photos = 40;
       final tall = encodePng(Image(width: 60, height: 6000));
@@ -778,6 +808,34 @@ void main() {
       await tap(tester, find.text('Open the returned one'));
       expect(find.text('No access'), findsOneWidget);
       expect(find.text('Correction'), findsOneWidget);
+    });
+
+    testWidgets('a late correction does not hide who still has to do it', (
+      tester,
+    ) async {
+      final server = await openDetails(tester, FakeCatalog());
+      await tap(tester, find.text('Return'));
+      await tester.enterText(field('What to correct'), 'No access');
+      await tap(tester, find.text('Return inspection'));
+      server
+        ..correctionTechnician = 'Bruno Demo'
+        ..receive(2, correctionOf: 'i1');
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('arrived late'), findsOneWidget);
+      expect(
+        find.textContaining('Bruno Demo still has to correct it'),
+        findsOneWidget,
+      );
+      expect(find.text('Change correction'), findsOneWidget);
+
+      server
+        ..technicianLeft = true
+        ..receive(3);
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no longer has access'), findsOneWidget);
     });
 
     testWidgets('the report is downloaded', (tester) async {

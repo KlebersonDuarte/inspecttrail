@@ -37,15 +37,20 @@ class Correction {
   Correction.fromJson(Json json)
     : assignmentId = json['assignmentId']! as String,
       cancelled = json['status'] == 'cancelled',
+      open = json['status'] == 'open',
       technician = json['technicianName']! as String,
+      technicianLeft = json['technicianInactive']! as bool,
       dueOn = DateTime.parse(json['dueOn']! as String),
       inspectionId = json['inspectionId'] as String?;
 
   final String assignmentId;
   final bool cancelled;
+  final bool open;
   final String technician;
+  final bool technicianLeft;
   final DateTime dueOn;
 
-  /// The inspection that answered, once it arrives.
+  /// The inspection that answered, once it arrives. While the correction is
+  /// open, it is a late one from an earlier technician.
   final String? inspectionId;
 }

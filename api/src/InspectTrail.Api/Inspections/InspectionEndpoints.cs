@@ -27,12 +27,14 @@ public sealed record InspectionPage(List<ReceivedInspection> Items, bool HasMore
 
 /// <summary>What happened after an inspection was returned.</summary>
 public sealed record InspectionCorrection(
-    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, DateOnly DueOn, Guid? InspectionId);
+    Guid AssignmentId, AssignmentStatus Status, string TechnicianName, bool TechnicianInactive, DateOnly DueOn,
+    Guid? InspectionId);
 
 /// <summary>The answers are on the server, but some photos did not arrive yet.</summary>
 public sealed record ArrivingInspection(
     Guid Id, string EquipmentCode, string EquipmentName, string SiteName, string TechnicianName,
-    InspectionResult Result, DateTimeOffset ReceivedAt, int MissingFiles, bool PhoneBlocked);
+    InspectionResult Result, DateTimeOffset ReceivedAt, int MissingFiles, bool PhoneBlocked,
+    bool TechnicianInactive);
 
 public sealed record InspectedItem(
     Guid Id, int Position, string Prompt, ItemKind Kind, decimal? Minimum, decimal? Maximum, string? Unit);
@@ -309,7 +311,7 @@ public static class InspectionEndpoints
         select new ArrivingInspection(
             inspection.Id, equipment.Code, inspection.EquipmentName, inspection.SiteName, technician.DisplayName,
             inspection.Result, inspection.ReceivedAt, inspection.Files.Count(f => f.StoredAt == null),
-            device.RevokedAt != null)).Take(PageSize).ToListAsync(cancellation);
+            device.RevokedAt != null, !technician.Active)).Take(PageSize).ToListAsync(cancellation);
 
     private static async Task<IResult> ReadAsync(
         Guid id, InspectTrailDb db, SealCheck seals, CancellationToken cancellation)
@@ -348,15 +350,17 @@ public static class InspectionEndpoints
         })];
     }
 
+    /// <summary>One that came late from an earlier technician counts only while there is no other.</summary>
     public static Task<InspectionCorrection?> FindCorrectionAsync(
         Guid id, InspectTrailDb db, CancellationToken cancellation) => (
         from assignment in db.Assignments
         join technician in db.Users on assignment.TechnicianId equals technician.Id
         where assignment.CorrectionOf == id
         select new InspectionCorrection(
-            assignment.Id, assignment.Status, technician.DisplayName, assignment.DueOn,
+            assignment.Id, assignment.Status, technician.DisplayName, !technician.Active, assignment.DueOn,
             db.Inspections.Where(i => i.CorrectionOf == id && i.Status == InspectionStatus.Submitted)
-                .OrderBy(i => i.SubmittedAt).Select(i => (Guid?)i.Id).FirstOrDefault()))
+                .OrderBy(i => i.Flags.Any(f => f.Reason == FlagReason.Reassigned)).ThenBy(i => i.SubmittedAt)
+                .Select(i => (Guid?)i.Id).FirstOrDefault()))
         .SingleOrDefaultAsync(cancellation);
 
     public static IQueryable<ReceivedInspection> Describe(InspectTrailDb db, IQueryable<Inspection> inspections) =>

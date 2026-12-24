@@ -64,6 +64,7 @@ class FakeCatalog {
     required DateTime since,
     int missing = 1,
     bool blocked = false,
+    bool left = false,
   }) {
     final equipment = this.equipment[number - 1];
     arriving.add({
@@ -76,6 +77,7 @@ class FakeCatalog {
       'receivedAt': since.toUtc().toIso8601String(),
       'missingFiles': missing,
       'phoneBlocked': blocked,
+      'technicianInactive': left,
     });
   }
 
@@ -140,6 +142,11 @@ class FakeCatalog {
   /// What the critical failures ask from SupportFlow.
   final tickets = <Json>[];
   bool supportFlow = true;
+  String correctionTechnician = 'Ana Demo';
+  bool technicianLeft = false;
+
+  /// Technicians whose inspection arrived before they got the work back.
+  final finishedBy = <String>{};
   int hiddenTickets = 0;
 
   Json ticket(
@@ -199,7 +206,8 @@ class FakeCatalog {
       return {
         'assignmentId': assignment['id'],
         'status': assignment['status'],
-        'technicianName': 'Ana Demo',
+        'technicianName': correctionTechnician,
+        'technicianInactive': technicianLeft,
         'dueOn': assignment['dueOn'],
         'inspectionId': received
             .where((item) => item['correctionOf'] == id)
@@ -694,6 +702,11 @@ class FakeCatalog {
           'equipment' => equipment,
           _ => assignments,
         }, id)..addAll(body);
+        if (kind == 'assignments' &&
+            finishedBy.contains(body['technicianId'])) {
+          record['status'] = 'completed';
+          assignments.remove(record);
+        }
         return _json(record);
       case ('POST', ['assignments']):
         final created = _assign(

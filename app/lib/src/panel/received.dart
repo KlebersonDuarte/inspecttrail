@@ -152,7 +152,8 @@ class ArrivingInspection {
       failed = json['result'] == 'failed',
       receivedAt = DateTime.parse(json['receivedAt']! as String).toLocal(),
       missingFiles = json['missingFiles']! as int,
-      phoneBlocked = json['phoneBlocked']! as bool;
+      phoneBlocked = json['phoneBlocked']! as bool,
+      technicianLeft = json['technicianInactive']! as bool;
 
   static const _patience = Duration(hours: 1);
 
@@ -164,8 +165,11 @@ class ArrivingInspection {
   final DateTime receivedAt;
   final int missingFiles;
   final bool phoneBlocked;
+  final bool technicianLeft;
 
   bool isLate(DateTime now) => now.difference(receivedAt) > _patience;
+
+  bool needsHelp(DateTime now) => phoneBlocked || technicianLeft || isLate(now);
 }
 
 enum SealState { whole, copyDiffers, broken }

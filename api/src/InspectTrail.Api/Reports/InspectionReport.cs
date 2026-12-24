@@ -136,6 +136,9 @@ public sealed class InspectionReport(
                 if (correction is not null)
                     column.Item().PaddingTop(4).Text(correction switch
                     {
+                        { InspectionId: { } late, Status: AssignmentStatus.Open } =>
+                            $"Inspection {late} arrived from an earlier technician. " +
+                            $"{correction.TechnicianName} still has to send the correction.",
                         { InspectionId: { } id } => $"Corrected by inspection {id}.",
                         { Status: AssignmentStatus.Cancelled } => "The correction was cancelled.",
                         _ => $"{correction.TechnicianName} still has to send the correction."
