@@ -175,7 +175,7 @@ void main() {
     final checklist = await supervisor.post('/checklists', {
       'name': 'Unstable network $run',
     }, id);
-    await supervisor.put('/checklists/$checklist/draft', {
+    final draft = await supervisor.put('/checklists/$checklist/draft', {
       'version': 1,
       'items': [
         {
@@ -198,6 +198,7 @@ void main() {
     }, body);
     await supervisor.post('/checklists/$checklist/publish', {
       'version': 1,
+      'revision': draft['draftRevision'],
     }, body);
     final site = await supervisor.post('/sites', {
       'name': 'Unstable network $run',
