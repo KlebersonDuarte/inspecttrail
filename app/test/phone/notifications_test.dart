@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inspecttrail/src/phone/store/inspection_store.dart';
+import 'package:inspecttrail/src/phone/inspection/rules.dart';
 import 'package:http/http.dart' as http;
 import 'package:inspecttrail/src/phone/push_service.dart';
 import 'package:material_ui/material_ui.dart';
@@ -240,6 +242,78 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('EQ-000001'), findsOneWidget);
+  });
+
+  for (final oldFirst in [false, true]) {
+    testWidgets('two drafts opened in a row do not mix, old first: $oldFirst', (
+      tester,
+    ) async {
+      final server = NoticeServer(list([assignment('e1'), assignment('e2')]));
+      final push = FakePush(PushPermission.granted);
+      final database = await openPhone(
+        tester,
+        server: server.answer,
+        push: push,
+      );
+      final store = InspectionStore(database, FakeDeviceKey());
+      await store.start('e1', 't1', now);
+      final old = await store.start(
+        'e2',
+        't1',
+        now.subtract(const Duration(days: 400)),
+      );
+      await store.saveAnswer(answer(old, 'v1-pin', value: failValue));
+      await database.customStatement(
+        "UPDATE inspections SET assignment_id = 'long-ago' WHERE id = ?",
+        [old],
+      );
+      await tester.pumpAndSettle();
+      const first = (assignmentId: 'a-e1', title: 'First', body: '');
+      const earlier = 'These answers are from an earlier assignment';
+
+      for (final notice in oldFirst ? [second, first] : [first, second]) {
+        push.touched.add(notice);
+        await tester.pumpAndSettle();
+        final isOld = notice == second;
+        expect(find.text(earlier), isOld ? findsOneWidget : findsNothing);
+        expect(
+          find.text('Question 1 of 3'),
+          isOld ? findsNothing : findsOneWidget,
+        );
+      }
+    });
+  }
+
+  testWidgets('a late list does not take the person from the work', (
+    tester,
+  ) async {
+    final server = NoticeServer(list([assignment('e1')]));
+    final push = FakePush(PushPermission.granted);
+    Completer<void>? hold;
+    await openPhone(
+      tester,
+      server: (request) async {
+        await hold?.future;
+        return server.answer(request);
+      },
+      push: push,
+    );
+    server.data = list([assignment('e1'), assignment('e2')]);
+    hold = Completer();
+    push.touched.add(second);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(find.text('EQ-000001'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    hold.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Fire extinguisher 1'), findsWidgets);
+    expect(find.text('Fire extinguisher 2'), findsNothing);
+    await tester.tap(find.text('See'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fire extinguisher 2'), findsWidgets);
   });
 
   testWidgets('a touch on something that left the list explains it', (

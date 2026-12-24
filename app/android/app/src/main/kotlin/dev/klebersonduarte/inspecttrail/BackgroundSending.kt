@@ -38,6 +38,7 @@ object BackgroundSending {
     private const val WORK = "send-inspections"
 
     private var application: Pair<BinaryMessenger, MethodChannel>? = null
+    private var asking: Pair<BinaryMessenger, CompletableDeferred<Boolean>>? = null
     private var unattended: UnattendedEngine? = null
 
     fun attach(context: Context, messenger: BinaryMessenger) {
@@ -56,10 +57,11 @@ object BackgroundSending {
 
     fun detach(messenger: BinaryMessenger) {
         if (application?.first === messenger) application = null
+        asking?.takeIf { it.first === messenger }?.second?.complete(false)
     }
 
     suspend fun send(context: Context): Boolean {
-        application?.let { (_, channel) -> return ask(channel) }
+        application?.let { (messenger, channel) -> return ask(messenger, channel) }
         val engine = UnattendedEngine(context, CHANNEL)
         unattended = engine
         try {
@@ -78,8 +80,9 @@ object BackgroundSending {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, request)
     }
 
-    private suspend fun ask(channel: MethodChannel): Boolean {
+    private suspend fun ask(messenger: BinaryMessenger, channel: MethodChannel): Boolean {
         val answer = CompletableDeferred<Boolean>()
+        asking = messenger to answer
         channel.invokeMethod("send", null, object : MethodChannel.Result {
             override fun success(result: Any?) {
                 answer.complete(result == true)
@@ -93,7 +96,11 @@ object BackgroundSending {
                 answer.complete(false)
             }
         })
-        return answer.await()
+        try {
+            return answer.await()
+        } finally {
+            if (asking?.second === answer) asking = null
+        }
     }
 }
 

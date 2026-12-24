@@ -84,45 +84,48 @@ class _SignatureScreenState extends ConsumerState<SignatureScreen> {
   @override
   Widget build(BuildContext context) {
     final work = ref.watch(inspectionProvider(widget.inspectionId)).value;
-    return PhonePage(
-      title: 'Site signature',
-      bottom: ShelfButton(
-        label: 'Confirm signature',
-        icon: Icons.draw_sharp,
-        onPressed: _saving || work == null ? null : _confirm,
-      ),
-      body: LayoutBuilder(
-        builder: (_, area) {
-          final wide = area.maxWidth >= 680;
-          final person = _person(work);
-          final paper = _paper();
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: wide ? 980 : 560),
-                child: Container(
-                  color: Palette.of(context).sheet,
-                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-                  child: wide
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: 24,
-                          children: [
-                            Expanded(flex: 4, child: person),
-                            Expanded(flex: 5, child: paper),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 18,
-                          children: [person, paper],
-                        ),
+    return PopScope(
+      canPop: !_saving,
+      child: PhonePage(
+        title: 'Site signature',
+        bottom: ShelfButton(
+          label: 'Confirm signature',
+          icon: Icons.draw_sharp,
+          onPressed: _saving || work == null ? null : _confirm,
+        ),
+        body: LayoutBuilder(
+          builder: (_, area) {
+            final wide = area.maxWidth >= 680;
+            final person = _person(work);
+            final paper = _paper();
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: wide ? 980 : 560),
+                  child: Container(
+                    color: Palette.of(context).sheet,
+                    padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                    child: wide
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 24,
+                            children: [
+                              Expanded(flex: 4, child: person),
+                              Expanded(flex: 5, child: paper),
+                            ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 18,
+                            children: [person, paper],
+                          ),
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }

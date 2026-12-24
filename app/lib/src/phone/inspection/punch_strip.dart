@@ -45,6 +45,8 @@ class _PunchStripState extends State<PunchStrip> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_scroll.hasClients) return;
         final position = _scroll.position;
+        // Still under another screen, so it waits until it is laid out.
+        if (!position.hasContentDimensions) return _follow(jump: jump);
         final target =
             (widget.current * _step - position.viewportDimension / 2 + _step)
                 .clamp(0.0, position.maxScrollExtent);

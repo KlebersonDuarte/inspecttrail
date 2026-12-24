@@ -139,14 +139,16 @@ class NotificationsController extends Notifier<PushPermission> {
 
   void _announce(AssignmentNotice notice) {
     unawaited(ref.read(syncProvider.notifier).send());
-    _say(
-      [notice.title, notice.body].where((text) => text.isNotEmpty).join('. '),
-      action: SnackBarAction(
-        label: 'See',
-        onPressed: () => unawaited(_open(notice)),
-      ),
-    );
+    _offer(notice);
   }
+
+  void _offer(AssignmentNotice notice) => _say(
+    [notice.title, notice.body].where((text) => text.isNotEmpty).join('. '),
+    action: SnackBarAction(
+      label: 'See',
+      onPressed: () => unawaited(_open(notice)),
+    ),
+  );
 
   Future<void> _open(AssignmentNotice notice) async {
     final router = ref.read(routerProvider);
@@ -163,6 +165,8 @@ class NotificationsController extends Notifier<PushPermission> {
         );
         return;
       }
+      // The person went on with something else while the list was updating.
+      if (router.canPop()) return _offer(notice);
     }
     router.go(locationOf(work));
   }
