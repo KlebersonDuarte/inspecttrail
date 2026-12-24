@@ -20,6 +20,7 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+      start_period: 5m
 
   sign-in:
     logging: *logs
@@ -32,6 +33,7 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+      start_period: 5m
 
   storage:
     logging: *logs
@@ -86,6 +88,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 5m
 
   retention:
     image: inspecttrail-api

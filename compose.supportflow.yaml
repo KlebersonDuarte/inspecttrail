@@ -13,6 +13,7 @@ services:
       interval: 4s
       timeout: 8s
       retries: 45
+      start_period: 5m
 
   supportflow-prepare:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -55,6 +56,7 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+      start_period: 5m
 
   supportflow-accounts:
     image: curlimages/curl:8.24.0
