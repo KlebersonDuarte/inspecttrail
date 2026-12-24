@@ -8,6 +8,11 @@ carla=$(token carla)
 guest=$(token guest)
 as_carla=(-H "Authorization: Bearer $carla" -H 'Content-Type: application/json')
 
+answer=$(call "/www.googleapis.com/identitytoolkit/v3/relyingparty/verifyPassword?key=local" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"ana@demo.test\",\"password\":\"$password\",\"returnSecureToken\":true}")
+check "the Android library signs in" 200 "$(status "$answer")"
+
 answer=$(call /api/v1/me)
 check "no token is refused" 401 "$(status "$answer")"
 check "refusal has a stable code" invalid_token "$(field code <<<"$answer")"

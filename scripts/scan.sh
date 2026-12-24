@@ -24,7 +24,7 @@ ask "ascan/action/setOptionMaxRuleDurationInMins/?Integer=1" >/dev/null
 # Rules for databases that the project does not have.
 ask "ascan/action/disableScanners/?ids=40019,40020,40021,40027" >/dev/null
 # Files of the panel, and the emulator that exists only in the demonstration.
-ask "ascan/action/excludeFromScan/?regex=$target/(identitytoolkit|assets|canvaskit|fonts|firebase|main.dart).*" >/dev/null
+ask "ascan/action/excludeFromScan/?regex=$target/(identitytoolkit|www|assets|canvaskit|fonts|firebase|main.dart).*" >/dev/null
 ask "ascan/action/scan/?url=$target/&recurse=true" >/dev/null
 while [[ $(ask ascan/view/status/ | number status) -lt 100 ]]; do sleep 10; done
 
