@@ -237,3 +237,7 @@ What the scan still reports, and why it stays:
 The PDF is written with [QuestPDF](https://www.questpdf.com/license/), whose community license is free for individuals and for organizations below its revenue limit. A larger company or a public agency needs its own license.
 
 If Smart App Control blocks Flutter's shader compiler on Windows, use `flutter test --no-test-assets` or the Docker command.
+
+## License
+
+The code is available under the [Apache License 2.0](LICENSE). You may use, change and share it, as long as you keep the license and the [credit to the author](NOTICE). The fonts Archivo, Noto Sans and Noto Emoji keep the SIL Open Font License, with its text next to the files. QuestPDF is a dependency with [its own license](https://www.questpdf.com/license/), free for individuals and smaller organizations.
